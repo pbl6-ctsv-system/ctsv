@@ -13,14 +13,20 @@ import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanState.*;
 public class KyBienBanRepository {
     private final EntityManager em;
     private final JdbcTemplate jdbc;
-    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc) { this.em=em;this.jdbc=jdbc; }
+    final KyHoSoPlan plan;
+    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc) { this(em,jdbc,KyHoSoPlan.MINUTES); }
+    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc,KyHoSoPlan plan) { this.em=em;this.jdbc=jdbc;this.plan=plan; }
+    public KyHoSoPlan plan(){return plan;}
     private void tx() { if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Signing requires caller transaction"); }
     public record Source(KiemTraKetQua review,long run,String name,long file) {}
     private static final String FROM=" from KiemTraKetQua r,PhienKetQuaHoiDong h,DotXet d,PhienBanVanBanHocBong v where r.phienId=h.id and r.dotXetId=d.id and r.phienVanBanId=v.id and r.trangThai='confirmed'";
     private static final String SELECT="select r,h.lanXetId,d.name,v.tepId";
     public Source source(long review) {
-        tx();return em.createQuery(SELECT+FROM+" and r.id=:id",Object[].class).setParameter("id",review).getResultStream()
+        tx();var source=em.createQuery(SELECT+FROM+" and r.id=:id",Object[].class).setParameter("id",review).getResultStream()
             .map(KyBienBanRepository::source).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));
+        if(plan==KyHoSoPlan.MINUTES)return source;
+        var ids=jdbc.queryForList("SELECT TOP(1) p.tep_goc_id FROM dbo.hb_tai_lieu_nghiep_vu h JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=h.van_ban_id WHERE h.phien_ket_qua_id=? AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round' ORDER BY p.so_phien_ban DESC",Long.class,source.review().getPhienId());
+        return new Source(source.review(),source.run(),source.name(),ids.isEmpty()?0:ids.getFirst());
     }
     private static Source source(Object[] row) { return new Source((KiemTraKetQua)row[0],(Long)row[1],(String)row[2],(Long)row[3]); }
     public static final String ADAPTER="ctsv-hocbong-minutes-v1";
@@ -33,15 +39,17 @@ public class KyBienBanRepository {
             AND (p.nguoi_dung_noi_bo_id IS NULL OR p.nguoi_dung_noi_bo_id=?))))
         """;
     public List<Source> list(KyBienBanAccess.Actor actor,int[] page) {
-        tx();return jdbc.queryForList("SELECT r.id "+VISIBLE+" ORDER BY r.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,
+        tx();return jdbc.queryForList("SELECT r.id "+visibleSql()+" ORDER BY r.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,
             actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user(),Math.multiplyExact(page[0],page[1]),page[1])
             .stream().map(this::source).toList();
     }
     public long count(KyBienBanAccess.Actor actor) {
-        tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) "+VISIBLE,Long.class,actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user());
+        tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) "+visibleSql(),Long.class,actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user());
     }
     public void lock(long review) {
-        tx();em.flush();jdbc.queryForList("SELECT id FROM dbo.hb_kiem_tra_ket_qua WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Long.class,review);
+        tx();em.flush();
+        if(plan==KyHoSoPlan.AWARDS){long run=source(review).run();new pbl6.ctsv.hocbong.tailieu.repository.TaiLieuRepository(em,jdbc).khoa(run);}
+        jdbc.queryForList("SELECT id FROM dbo.hb_kiem_tra_ket_qua WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Long.class,review);
         Integer result=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"hocbong:minutes-signing:review:"+review);
         if(result==null||result<0)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");em.clear();
     }
@@ -58,14 +66,39 @@ public class KyBienBanRepository {
         JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=v.id AND r.trang_thai='confirmed'
         WHERE q.phien_ban_adapter=?
         """;
+
+    private String requestSql() {
+        return plan==KyHoSoPlan.MINUTES?REQUEST:REQUEST.replace("JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=v.id", "JOIN dbo.hb_tai_lieu_nghiep_vu h ON h.van_ban_id=v.van_ban_id AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round' JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_id=h.phien_ket_qua_id");
+    }
+    private String visibleSql() {
+        return plan==KyHoSoPlan.MINUTES?VISIBLE:VISIBLE.replace("b.thu_tu_ky=2","b.thu_tu_ky=1").replace("p.thu_tu_ky=3","p.thu_tu_ky=2").replace(ADAPTER,plan.adapter).replace("q.phien_ban_van_ban_id=r.phien_van_ban_id", "EXISTS(SELECT 1 FROM dbo.phien_ban_van_ban v JOIN dbo.hb_tai_lieu_nghiep_vu h ON h.van_ban_id=v.van_ban_id WHERE v.id=q.phien_ban_van_ban_id AND h.phien_ket_qua_id=r.phien_id AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA')");
+    }
+    public long version(long review) {
+        tx();if(plan==KyHoSoPlan.MINUTES)return jdbc.queryForObject("SELECT phien_van_ban_id FROM dbo.hb_kiem_tra_ket_qua WHERE id=?",Long.class,review);
+        return jdbc.queryForObject("SELECT TOP(1) v.id FROM dbo.hb_kiem_tra_ket_qua r JOIN dbo.hb_tai_lieu_nghiep_vu h ON h.phien_ket_qua_id=r.phien_id AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round' JOIN dbo.phien_ban_van_ban v ON v.van_ban_id=h.van_ban_id WHERE r.id=? ORDER BY v.so_phien_ban DESC",Long.class,review);
+    }
+    public byte[] contextVersion(Source source) {
+        if(plan==KyHoSoPlan.MINUTES||source.file()==0)return source.review().getPhienBan();
+        return jdbc.queryForObject("SELECT h.phien_ban_ky_thuat FROM dbo.hb_tai_lieu_nghiep_vu h WHERE h.phien_ket_qua_id=? AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round'",byte[].class,source.review().getPhienId());
+    }
+    void prepareDocument(long review,long actor) {
+        if(plan==KyHoSoPlan.MINUTES)return;
+        if(!minutesCompleted(review))throw new HocBongFailure(409,"MINUTES_NOT_SIGNED");
+        long version=version(review);
+        jdbc.update("UPDATE dbo.phien_ban_van_ban SET trang_thai_noi_dung=N'locked',nguoi_chot_id=?,thoi_diem_chot=SYSDATETIMEOFFSET() WHERE id=? AND thoi_diem_chot IS NULL",actor,version);
+        jdbc.update("UPDATE h SET trang_thai=N'locked',cap_nhat_luc=SYSDATETIMEOFFSET() FROM dbo.hb_tai_lieu_nghiep_vu h JOIN dbo.phien_ban_van_ban v ON v.van_ban_id=h.van_ban_id WHERE v.id=? AND h.trang_thai<>N'locked'",version);
+    }
+    public boolean minutesCompleted(long review) {
+        tx();return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_kiem_tra_ket_qua r JOIN dbo.yeu_cau_ky q ON q.phien_ban_van_ban_id=r.phien_van_ban_id AND q.phien_ban_adapter=? WHERE r.id=? AND r.trang_thai='confirmed' AND q.trang_thai='completed' AND (SELECT COUNT(*) FROM dbo.buoc_ky b WHERE b.yeu_cau_ky_id=q.id AND b.trang_thai='completed')=3",Integer.class,ADAPTER,review)==1;
+    }
     private Request mapRequest(java.sql.ResultSet r,int ignored)throws java.sql.SQLException {
         var q=new Request();q.id=r.getLong("id");q.review=r.getLong("review");q.category=uuid(r,"danh_muc_ca_id");q.mode=r.getString("che_do_thuc_hien");
         q.actor=r.getLong("nguoi_yeu_cau_id");q.key=uuid(r,"ma_lenh_noi_bo");q.created=r.getObject("thoi_diem_tao",OffsetDateTime.class);q.updated=r.getObject("thoi_diem_cap_nhat",OffsetDateTime.class);q.version=r.getBytes("phien_ban_ky_thuat");return q;
     }
     private static UUID uuid(java.sql.ResultSet r,String column)throws java.sql.SQLException {String value=r.getString(column);return value==null?null:UUID.fromString(value);}
-    public Optional<Request> request(long review) {tx();return jdbc.query(REQUEST+" AND r.id=?",this::mapRequest,ADAPTER,review).stream().findFirst();}
-    public Optional<Request> prepared(long actor,UUID key) {tx();return jdbc.query(REQUEST+" AND q.nguoi_yeu_cau_id=? AND q.ma_lenh_noi_bo=?",this::mapRequest,ADAPTER,actor,key).stream().findFirst();}
-    public long reviewOf(long request) {tx();return jdbc.query(REQUEST+" AND q.id=?",this::mapRequest,ADAPTER,request).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND")).review;}
+    public Optional<Request> request(long review) {tx();return jdbc.query(requestSql()+" AND r.id=?",this::mapRequest,plan.adapter,review).stream().findFirst();}
+    public Optional<Request> prepared(long actor,UUID key) {tx();return jdbc.query(requestSql()+" AND q.nguoi_yeu_cau_id=? AND q.ma_lenh_noi_bo=?",this::mapRequest,plan.adapter,actor,key).stream().findFirst();}
+    public long reviewOf(long request) {tx();return jdbc.query(requestSql()+" AND q.id=?",this::mapRequest,plan.adapter,request).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND")).review;}
     private static final String STEPS="""
         SELECT b.*,a.id attempt,a.ma_lenh_noi_bo,a.nguoi_thao_tac_noi_bo_id,a.vai_tro_noi_bo_id,
           a.nha_phat_hanh_auth,a.chu_the_auth,a.phien_ban_auth,a.sha256_yeu_cau,a.ma_lien_ket_yeu_cau,
@@ -86,19 +119,20 @@ public class KyBienBanRepository {
         b.certificate=uuid(r,"chung_thu_id");b.caUser=uuid(r,"nguoi_dung_ca_id");b.serial=r.getString("so_seri_chung_thu");b.name=r.getString("ten_nguoi_ky");b.document=uuid(r,"van_ban_ca_luc_goi_id");b.receiptId=uuid(r,"chu_ky_ben_ngoai_id");b.receipt=r.getString("du_lieu_bien_nhan_json");b.output=r.getObject("tep_dau_ra_id",Long.class);b.outputHash=b.output==null?null:r.getString("sha256_pdf_da_ky");b.signedAt=b.output==null?null:r.getObject("thoi_diem_ky",OffsetDateTime.class);
         b.error=r.getString("ma_loi");b.lease=uuid(r,"lease_token");b.leaseUntil=r.getObject("lease_den",OffsetDateTime.class);b.created=r.getObject("thoi_diem_tao",OffsetDateTime.class);b.updated=r.getObject("thoi_diem_cap_nhat",OffsetDateTime.class);return b;
     }
-    public List<Step> steps(long request) {tx();return jdbc.query(STEPS+" AND q.id=? ORDER BY b.thu_tu_ky",this::mapStep,ADAPTER,request);}
-    public Optional<Step> command(long actor,UUID key) {tx();return jdbc.query(STEPS+" AND a.nguoi_thao_tac_noi_bo_id=? AND a.ma_lenh_noi_bo=?",this::mapStep,ADAPTER,actor,key).stream().findFirst();}
+    public List<Step> steps(long request) {tx();return jdbc.query(STEPS+" AND q.id=? ORDER BY b.thu_tu_ky",this::mapStep,plan.adapter,request);}
+    public Optional<Step> command(long actor,UUID key) {tx();return jdbc.query(STEPS+" AND a.nguoi_thao_tac_noi_bo_id=? AND a.ma_lenh_noi_bo=?",this::mapStep,plan.adapter,actor,key).stream().findFirst();}
     public void save(Object entity) {
         tx();em.flush();
         if(entity instanceof Request q) {
+            prepareDocument(q.review,q.actor);
             q.id=jdbc.queryForObject("""
                 DECLARE @ids TABLE(id bigint);
                 INSERT dbo.yeu_cau_ky(ma_yeu_cau,phien_ban_van_ban_id,he_thong_cung_cap_id,che_do_thuc_hien,danh_muc_ca_id,trang_thai,nguoi_yeu_cau_id,ma_lenh_noi_bo,thoi_diem_yeu_cau,thoi_diem_tao,thoi_diem_cap_nhat,phien_ban_adapter)
                 OUTPUT inserted.id INTO @ids
-                SELECT NEWID(),r.phien_van_ban_id,h.id,?,?,N'prepared',?,?,?,?,?,?
+                SELECT NEWID(),?,h.id,?,?,N'prepared',?,?,?,?,?,?
                 FROM dbo.hb_kiem_tra_ket_qua r CROSS JOIN dbo.he_thong_ngoai h
                 WHERE r.id=? AND r.trang_thai='confirmed' AND r.nguoi_gui_id=? AND h.ma=N'CA_DUT';SELECT id FROM @ids;
-                """,Long.class,q.mode,q.category,q.actor,q.key,q.created,q.created,q.updated,ADAPTER,q.review,q.actor);
+                """,Long.class,version(q.review),q.mode,q.category,q.actor,q.key,q.created,q.created,q.updated,plan.adapter,q.review,q.actor);
         } else {
             var b=(Step)entity;
             b.id=jdbc.queryForObject("""
@@ -110,16 +144,16 @@ public class KyBienBanRepository {
     }
     public void saveStep(Step b) {
         tx();em.flush();
-        var q=jdbc.query(REQUEST+" AND q.id=?",this::mapRequest,ADAPTER,b.request).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));
-        long version=jdbc.queryForObject("SELECT phien_van_ban_id FROM dbo.hb_kiem_tra_ket_qua WHERE id=?",Long.class,q.review);
-        new pbl6.ctsv.shared.documents.ManagedSigning(jdbc).requireSlot("HOC_BONG",ADAPTER,version,b.request,b.id);
+        var q=jdbc.query(requestSql()+" AND q.id=?",this::mapRequest,plan.adapter,b.request).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));
+        long version=version(q.review);
+        new pbl6.ctsv.shared.documents.ManagedSigning(jdbc).requireSlot("HOC_BONG",plan.adapter,version,b.request,b.id);
         if(b.key!=null&&b.attempt==null) {
             b.attempt=jdbc.queryForObject("""
                 DECLARE @ids TABLE(id bigint);
                 INSERT dbo.lan_goi_dich_vu_ky(yeu_cau_ky_id,buoc_ky_id,loai_thao_tac,so_thu_tu_lan_goi,ma_lien_ket_yeu_cau,sha256_yeu_cau,sha256_dau_vao_du_kien,
                   thoi_diem_bat_dau,phien_ban_adapter,tep_dau_vao_id,giai_doan_xu_ly,nha_phat_hanh_auth,chu_the_auth,phien_ban_auth,ma_lenh_noi_bo,nguoi_thao_tac_noi_bo_id,vai_tro_noi_bo_id,vung_ky_goc_json)
                 OUTPUT inserted.id INTO @ids VALUES(?,?,N'sign',1,?,?,?,?,?,?,?,?,?,?,?,?,?,?);SELECT id FROM @ids;
-                """,Long.class,b.request,b.id,b.operation,HexFormat.of().formatHex(b.intent),b.inputHash,b.updated,ADAPTER,b.input,b.phase,b.issuer,b.account,b.tokenVersion,b.key,b.actor,b.roleId,b.geometry);
+                """,Long.class,b.request,b.id,b.operation,HexFormat.of().formatHex(b.intent),b.inputHash,b.updated,plan.adapter,b.input,b.phase,b.issuer,b.account,b.tokenVersion,b.key,b.actor,b.roleId,b.geometry);
         }
         jdbc.update("""
             UPDATE dbo.buoc_ky SET nguoi_dung_noi_bo_id=?,trang_thai=CASE WHEN ?='completed' THEN trang_thai ELSE ? END,nguoi_dung_ca_id=?,chung_thu_id=?,so_seri_chung_thu=?,ten_nguoi_ky=?,
@@ -170,18 +204,14 @@ public class KyBienBanRepository {
         jdbc.update("""
             UPDATE dbo.yeu_cau_ky SET thoi_diem_cap_nhat=?,trang_thai=CASE WHEN NOT EXISTS(SELECT 1 FROM dbo.buoc_ky b WHERE b.yeu_cau_ky_id=q.id AND b.trang_thai<>'completed') THEN 'completed' ELSE 'signing' END
             FROM dbo.yeu_cau_ky q WHERE q.id=? AND q.phien_ban_adapter=?
-            """,q.updated,q.id,ADAPTER);
+            """,q.updated,q.id,plan.adapter);
         q.version=jdbc.queryForObject("SELECT phien_ban_ky_thuat FROM dbo.yeu_cau_ky WHERE id=?",byte[].class,q.id);
     }
     public OffsetDateTime now() { tx();return jdbc.queryForObject("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')",(r,n)->r.getObject(1,OffsetDateTime.class)); }
     public List<Long> due() {
-        return jdbc.queryForList("""
-            SELECT DISTINCT TOP(10) r.id FROM dbo.yeu_cau_ky q JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=q.phien_ban_van_ban_id AND r.trang_thai='confirmed'
-            JOIN dbo.lan_goi_dich_vu_ky a ON a.yeu_cau_ky_id=q.id AND a.phien_ban_adapter=q.phien_ban_adapter
-            WHERE q.phien_ban_adapter=? AND a.giai_doan_xu_ly NOT IN('waiting','completed','unknown') AND a.ma_loi IS NULL AND (a.lease_den IS NULL OR a.lease_den<SYSDATETIMEOFFSET()) ORDER BY r.id
-            """,Long.class,ADAPTER);
+        return jdbc.queryForList("SELECT DISTINCT TOP(10) review FROM ("+requestSql().replace("SELECT q.*,r.id review","SELECT r.id review")+" AND EXISTS(SELECT 1 FROM dbo.lan_goi_dich_vu_ky a WHERE a.yeu_cau_ky_id=q.id AND a.phien_ban_adapter=q.phien_ban_adapter AND a.giai_doan_xu_ly NOT IN('waiting','completed','unknown') AND a.ma_loi IS NULL AND (a.lease_den IS NULL OR a.lease_den<SYSDATETIMEOFFSET()))) candidate ORDER BY review",Long.class,plan.adapter);
     }
     public boolean bound(long file) {
-        tx();return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.lan_goi_dich_vu_ky WHERE phien_ban_adapter=? AND (tep_dau_vao_id=? OR tep_dau_ra_id=?)",Integer.class,ADAPTER,file,file)>0;
+        tx();return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.lan_goi_dich_vu_ky WHERE phien_ban_adapter=? AND (tep_dau_vao_id=? OR tep_dau_ra_id=?)",Integer.class,plan.adapter,file,file)>0;
     }
 }

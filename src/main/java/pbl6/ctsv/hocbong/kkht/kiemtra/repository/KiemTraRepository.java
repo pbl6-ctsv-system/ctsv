@@ -29,6 +29,11 @@ public class KiemTraRepository {
         tx();
         return Optional.ofNullable(em.find(KiemTraKetQua.class, id)).orElseThrow(() -> new HocBongFailure(404, "NOT_FOUND"));
     }
+    /** Confirmation belongs to one immutable Council revision, never just a round badge. */
+    public boolean daXacNhan(long round,long revision) {
+        tx();return em.createQuery("select count(v) from KiemTraKetQua v where v.dotXetId=:round and v.phienId=:revision and v.trangThai='confirmed'",Long.class)
+                .setParameter("round",round).setParameter("revision",revision).getSingleResult()==1;
+    }
     public KiemTraKetQua napLai(KiemTraKetQua row) { tx(); em.refresh(row); return row; }
     public OffsetDateTime bayGio() { tx(); return jdbc.queryForObject("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')",(r,n) -> r.getObject(1,OffsetDateTime.class)); }
     public Optional<KiemTraKetQua> moiNhat(long round) {

@@ -428,3 +428,7 @@ Viewer giữ kích thước tờ PDF của cùng tài liệu trong lúc vẽ l�
 Nếu feature đặt viewer trong khung giới hạn chiều cao có overflow:auto, đặt scrollbar-gutter:stable cho khung đó để thanh cuộn native xuất hiện/biến mất không thay đổi chiều rộng được ResizeObserver đo. Tránh xóa cả hộp trang PDF khi repaint vì có thể tạo vòng lặp scrollbar → resize → repaint. Không sửa worker/decoder/API hoặc tắt kiểm hash để xử lý lỗi layout.
 
 Kiểm hồi quy layout bằng Chrome có cửa sổ và thanh cuộn native: headless có thể không tái hiện. Helper dùng chung tools/dev/pdf-layout-browser.cjs đo các thay đổi kích thước/ẩn-hiện khi idle; cần kiểm thêm chuyển trang, zoom/xoay, đổi file và responsive. Không dùng một ảnh chụp hoặc chỉ HTTP200 để kết luận không nhấp nháy.
+
+## 15. Bố cục ký MGHP và Học bổng — 24/12/2026
+
+`frontend/src/shared/ui/signing` cung cấp `PdfSigningWorkspace`, `SigningPanel`, `SigningProgress`, `SigningConfirmation` và `SigningDialog`, tái sử dụng `PdfViewer` ở trên. MGHP và Học bổng cùng dùng bố cục PDF trên trang, tiến trình bên phải, hộp xác nhận nhỏ. Quyền, ETag, số bước, ACK và phục hồi vẫn thuộc từng module; không chuyển chúng vào viewer. Xem [contract và hướng dẫn tích hợp](shared-signing-ui-guide.md). SHCN tiếp tục dùng viewer và giao diện hiện hành.

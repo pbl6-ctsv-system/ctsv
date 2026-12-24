@@ -22,6 +22,13 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.shared.files.FileProblem;
 
 public final class TepHocBongService implements TepHocBongAccess {
+ public static jakarta.servlet.http.HttpServletRequest multipartRequest(jakarta.servlet.http.HttpServletRequest request){
+  var types=java.util.Collections.list(request.getHeaders("Content-Type"));var encodings=java.util.Collections.list(request.getHeaders("Content-Encoding"));
+  if(types.size()>1||encodings.size()>1)throw HocBongFailure.invalid("headers");
+  if(!encodings.isEmpty()&&!encodings.getFirst().equalsIgnoreCase("identity"))throw new HocBongFailure(415,"UNSUPPORTED_MEDIA_TYPE");
+  String type=types.isEmpty()?null:types.getFirst();
+  return new jakarta.servlet.http.HttpServletRequestWrapper(request){@Override public String getContentType(){return type;}};
+ }
  public static final String SCOPE="module:hoc_bong";
  public record LenhTai(UUID requestId,jakarta.servlet.http.HttpServletRequest request){}
  public record DaTai(Tep file,boolean replay){}

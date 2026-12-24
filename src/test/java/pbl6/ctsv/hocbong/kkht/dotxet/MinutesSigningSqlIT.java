@@ -41,7 +41,7 @@ class MinutesSigningSqlIT {
             assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.yeu_cau_ky WHERE phien_ban_adapter=?",Long.class,KyBienBanRepository.ADAPTER)).isEqualTo(requestsBefore);
         }finally{reviews.close();}
     }
-    record Context(long review,KyBienBanService service,KyBienBanWorker worker,Map<Integer,HocBongAccess.Caller> callers,CaDutClient ca,long original,Map<UUID,byte[]> remote) {}
+    record Context(long review,KyBienBanService service,KyBienBanWorker worker,Map<Integer,HocBongAccess.Caller> callers,CaDutClient ca,long original,Map<UUID,byte[]> remote,java.util.function.Function<KyHoSoPlan,KyBienBanService> engines,ManagedFiles files,Map<Long,ManagedFiles.Pdf> pdfs,FoundationAuthzPort authz,FoundationAccess identities,AuthAccess auth) {}
     void fixture(Consumer<Context> action) {
         reviews.fixture(true,c->{
             var db=reviews.db();byte[] bytes;
@@ -78,7 +78,7 @@ class MinutesSigningSqlIT {
             var options=new KyBienBanOptions(new MockEnvironment().withProperty("ctsv.hocbong.signing.category-id",category.toString()));
             var access=new KyBienBanAccess(identities,roles,authz,auth);var repo=new KyBienBanRepository(db.em,db.jdbc);
             var service=new KyBienBanService(repo,access,options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class));
-            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id(),remote));
+            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id(),remote,plan->new KyBienBanService(new KyBienBanRepository(db.em,db.jdbc,plan),new KyBienBanAccess(identities,roles,authz,auth,plan),options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class)),storage,pdfs,authz,identities,auth));
         });
     }
     TaiLieuSqlIT.File newFile(byte[] bytes,long owner,String name) {

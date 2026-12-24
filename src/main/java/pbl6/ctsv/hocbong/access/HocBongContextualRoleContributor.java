@@ -7,10 +7,15 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor;
 
-/** No published-result, TT or DH handler exists yet. Do not invent a student area at login. */
+/** Published KKHT is school-wide read-only; no unpublished/signing permission is implied. */
 @Component
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public final class HocBongContextualRoleContributor implements SubsystemContextualRoleContributor {
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    public HocBongContextualRoleContributor(org.springframework.jdbc.core.JdbcTemplate jdbc){this.jdbc=jdbc;}
     public SubsystemCode subsystem(){return SubsystemCode.HOC_BONG;}
-    public List<DynamicRolePresence> findDynamicRoles(UserIdentity identity){return List.of();}
+    public List<DynamicRolePresence> findDynamicRoles(UserIdentity identity){
+        if(identity==null||identity.studentId()==null||!Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.hb_cong_bo) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",Boolean.class)))return List.of();
+        return List.of(new DynamicRolePresence(DynamicScope.CA_NHAN,DynamicRoleCode.SINH_VIEN,AccessMode.ACTIVE));
+    }
 }

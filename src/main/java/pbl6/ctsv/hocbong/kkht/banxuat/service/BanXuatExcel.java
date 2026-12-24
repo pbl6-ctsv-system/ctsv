@@ -26,7 +26,7 @@ public final class BanXuatExcel {
  BanXuatExcel(Supplier<SXSSFWorkbook> workbooks){this.workbooks=workbooks;}
  public static final class TepTam implements AutoCloseable {
   private final Path path;
-  private TepTam(Path path){this.path=path;}
+  TepTam(Path path){this.path=path;}
   public long kichThuoc()throws IOException{return Files.size(path);}
   public void saoChep(OutputStream output)throws IOException{try(var channel=Files.newByteChannel(path,StandardOpenOption.READ,StandardOpenOption.DELETE_ON_CLOSE);var input=java.nio.channels.Channels.newInputStream(channel)){input.transferTo(output);}}
   Path path(){return path;}
@@ -88,9 +88,9 @@ public final class BanXuatExcel {
    complete=true;return new TepTam(path);
   }finally{if(!complete)Files.deleteIfExists(path);}
  }
- private static void headings(Sheet sheet,CellStyle style,String... labels){sheet.createFreezePane(0,1);var row=sheet.createRow(0);for(int i=0;i<labels.length;i++){var cell=row.createCell(i,CellType.STRING);cell.setCellValue(labels[i]);cell.setCellStyle(style);}}
- private static String text(JsonNode source,String field){var v=source.get(field);if(v==null||v.isNull())return null;if(!v.isTextual())throw invalid();return v.textValue();}
- private static void cell(Row row,int index,Object value,CellStyle decimal){
+ static void headings(Sheet sheet,CellStyle style,String... labels){sheet.createFreezePane(0,1);var row=sheet.createRow(0);for(int i=0;i<labels.length;i++){var cell=row.createCell(i,CellType.STRING);cell.setCellValue(labels[i]);cell.setCellStyle(style);}}
+ static String text(JsonNode source,String field){var v=source.get(field);if(v==null||v.isNull())return null;if(!v.isTextual())throw invalid();return v.textValue();}
+ static void cell(Row row,int index,Object value,CellStyle decimal){
   var cell=row.createCell(index);if(value==null)return;
   if(value instanceof Integer number){cell.setCellValue(number);return;}
   if(value instanceof BigDecimal number){double candidate=number.doubleValue();if(number.stripTrailingZeros().precision()<=15&&Double.isFinite(candidate)&&BigDecimal.valueOf(candidate).compareTo(number)==0){cell.setCellValue(candidate);cell.setCellStyle(decimal);}else cell.setCellValue(number.stripTrailingZeros().toPlainString());return;}

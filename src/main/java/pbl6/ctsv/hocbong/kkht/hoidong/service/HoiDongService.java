@@ -19,7 +19,7 @@ import pbl6.ctsv.hocbong.kkht.hoidong.service.HoiDongEngine.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
 
-/** Caller owns one short transaction. Historical output never reads current Foundation/source data. */
+/** Caller owns one short transaction. Historical decisions/basis stay immutable; row display may resolve the current class through Foundation. */
 public final class HoiDongService implements PhienHoiDongAccess {
  private final HoiDongRepository repo;private final LanXetRepository runs;private final DotXetRepository rounds;private final QuyTacApDungAccess rules;
  private final KetQuaHoanTatService proofs;private final BanXuatService exports;private final FoundationAuthzPort authz;private final ObjectMapper json;private final NhatKyHocBongWriter audit;

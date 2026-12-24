@@ -1,0 +1,1867 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CTSV KKHT final-list signing and publication",
+    "version": "awards-signing-1",
+    "description": "CV uploads a prepared PDF only after the exact minutes are completed. PP then PHT sign; CV publishes only the verified final output. No generated PDF or copied result rows. V129 adds one publication table; signing reuses shared ledger."
+  },
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach": {
+      "get": {
+        "operationId": "listAwardsSigningFinalList",
+        "summary": "Only confirmed dossiers visible to this signer",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}": {
+      "get": {
+        "operationId": "readAwardsSigningFinalList",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/lenh/{requestId}": {
+      "get": {
+        "operationId": "lookupAwardsCommandFinalList",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/chuan-bi": {
+      "post": {
+        "operationId": "prepareAwardsSigningFinalList",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/buoc/{order}": {
+      "post": {
+        "operationId": "acceptAwardsSignatureFinalList",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sign"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/phuc-hoi": {
+      "post": {
+        "operationId": "recoverAwardsSigningFinalList",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success; no-store",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/tep/{fileId}/noi-dung": {
+      "get": {
+        "operationId": "downloadAwardsSigningPdfFinalList",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact authorized private PDF bytes; no-store",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "401": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "403": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "404": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "409": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "412": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "428": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "502": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          },
+          "503": {
+            "description": "Validation, authorization, stale state, integrity or unavailable dependency; application/problem+json"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/hoan-tat": {
+      "get": {
+        "operationId": "readFinalListCompletion",
+        "summary": "Live upload/publication capabilities; never substitute for server authorization",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Completion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/tai-len": {
+      "post": {
+        "operationId": "uploadFinalListPdf",
+        "summary": "CV only; completed exact minutes required BEFORE receiving multipart bytes",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Prepared PDF, maximum10MB; original bytes validated/stored by ManagedFiles"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/gan-tep-da-tai": {
+      "post": {
+        "operationId": "bindStoredFinalListPdf",
+        "summary": "Explicit recovery from the original upload operation; exact actor/review/key/original ETag journal intent required",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ky-danh-sach/{reviewId}/cong-bo": {
+      "post": {
+        "operationId": "publishFinalList",
+        "summary": "CV of the confirmed review; exact completed minutes and two-step list output, immutable and idempotent",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ket-qua-cong-bo": {
+      "get": {
+        "operationId": "listPublishedKkhtManagement",
+        "summary": "Only immutable published results; result.read permission",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5000
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ket-qua-cong-bo/{id}": {
+      "get": {
+        "operationId": "readPublishedKkhtManagement",
+        "summary": "Published metadata; unpublished IDs are not exposed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/ket-qua-cong-bo/{id}/noi-dung": {
+      "get": {
+        "operationId": "downloadPublishedKkhtManagement",
+        "summary": "Exact published signed list PDF; authorize before and after storage read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact signed PDF bytes; no-store",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/kkht/ket-qua-cong-bo": {
+      "get": {
+        "operationId": "listPublishedKkhtStudent",
+        "summary": "Only immutable published results; result.read permission",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5000
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/kkht/ket-qua-cong-bo/{id}": {
+      "get": {
+        "operationId": "readPublishedKkhtStudent",
+        "summary": "Published metadata; unpublished IDs are not exposed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/kkht/ket-qua-cong-bo/{id}/noi-dung": {
+      "get": {
+        "operationId": "downloadPublishedKkhtStudent",
+        "summary": "Exact published signed list PDF; authorize before and after storage read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact signed PDF bytes; no-store",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body/query/geometry"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or role denied"
+          },
+          "404": {
+            "description": "Object unavailable in caller scope"
+          },
+          "409": {
+            "description": "Wrong lifecycle, key reused, or unsigned document"
+          },
+          "412": {
+            "description": "ETag conflict"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]*$"
+      },
+      "Geometry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "File": {
+        "type": "object",
+        "required": [
+          "id",
+          "fileName",
+          "sha256"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "Step": {
+        "type": "object",
+        "required": [
+          "order",
+          "role",
+          "email",
+          "state",
+          "actorId",
+          "signedAt",
+          "output",
+          "geometry",
+          "errorCode"
+        ],
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2
+          },
+          "role": {
+            "enum": [
+              "pho_truong_phong",
+              "pho_hieu_truong"
+            ]
+          },
+          "email": {
+            "enum": [
+              "officer.e@dut.udn.vn",
+              "staff.c@dut.udn.vn"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown"
+            ]
+          },
+          "actorId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Geometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "roundId",
+          "runId",
+          "roundName",
+          "state",
+          "currentStep"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unprepared",
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown",
+              "stopped"
+            ]
+          },
+          "currentStep": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "roundId",
+          "runId",
+          "roundName",
+          "state",
+          "currentStep",
+          "requestId",
+          "mode",
+          "etag",
+          "canPrepare",
+          "canSign",
+          "canRecover",
+          "configured",
+          "original",
+          "input",
+          "steps"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unprepared",
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown",
+              "stopped"
+            ]
+          },
+          "currentStep": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "const": "TEST"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "canPrepare": {
+            "type": "boolean"
+          },
+          "canSign": {
+            "type": "boolean"
+          },
+          "canRecover": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Sign": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "geometry",
+          "confirmReviewed"
+        ],
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/Geometry"
+          },
+          "confirmReviewed": {
+            "const": true
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reviewId",
+          "order"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "Publication": {
+        "type": "object",
+        "required": [
+          "id",
+          "reviewId",
+          "roundName",
+          "publishedAt",
+          "file"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file": {
+            "$ref": "#/components/schemas/File"
+          }
+        }
+      },
+      "Completion": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "minutesCompleted",
+          "canUpload",
+          "canPublish",
+          "publication",
+          "etag"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "minutesCompleted": {
+            "type": "boolean"
+          },
+          "canUpload": {
+            "type": "boolean"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publication"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "PublishedPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Publication"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}
