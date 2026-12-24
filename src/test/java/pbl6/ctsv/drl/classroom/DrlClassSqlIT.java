@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,8 @@ import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.repository.adjustment.DrlAdjustmentRepository;
+import pbl6.ctsv.drl.repository.results.DrlResultRepository;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
 import pbl6.ctsv.drl.service.classroom.DrlClassService;
@@ -319,6 +322,74 @@ class DrlClassSqlIT {
         }
         assertThat(stored(data.ballot(), "DiemLop")).containsExactly(null, null);
         assertThat(ballotAudit(data.ballot())).isEmpty();
+    }
+
+    @Test
+    void resultViewPreservesTheLegacyClassTotalWhenTheSnapshotIsNull() {
+        var data = fixture(true);
+        confirm(data, data.ballot(), "3", "4");
+        service.save(data.leaderIdentity(), data.classRound(), data.ballot(), () -> data.scores("45", "26.5"));
+
+        // The pre-lock row has the same score columns as a pre-V105 ballot, without bypassing closure triggers.
+        var result = new DrlResultRepository(jdbc).require(data.classRound(), data.ballot());
+        assertThat(result.classTotal()).isEqualTo("71.5");
+        assertThat(result.locked()).isNull();
+        assertThat(result.source()).isNull();
+        assertThat(result.score()).isEqualTo("71.5");
+    }
+
+    @Test
+    void personalAndClassListsAndDetailsKeepZeroAdjustmentSeparateFromTheLockedClassScore() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var data = DrlDossierFixture.createWithSixRatings(jdbc);
+            long student = jdbc.queryForObject("SELECT SinhVienID FROM dbo.RLPhieu WHERE ID=?", Long.class, data.first());
+            long user = insert(jdbc, "INSERT dbo.nguoi_dung(ho_ten) VALUES (N'Synthetic leader')");
+            var leader = new UserIdentity(user, student, null);
+            jdbc.update("UPDATE dbo.RLLopDot SET LopTruongID=? WHERE ID=?", student, data.root());
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", data.round());
+            jdbc.update("INSERT dbo.RLPhieuDiemCT(PhieuID,BieuMauCTID,DiemCN) VALUES (?,?,75)",
+                    data.first(), data.criterion());
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV=1,NgayXNSV=SYSDATETIMEOFFSET() WHERE ID=?", data.first());
+            service.save(leader, data.root(), data.first(), () ->
+                    List.of(new CellInput(Long.toString(data.criterion()), "70")));
+            service.close(leader, data.root(), () -> {});
+            DrlDossierFixture.pair(jdbc, data.root());
+            DrlDossierFixture.complete(jdbc, data.root());
+            jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSDATETIMEOFFSET(),NgayKhoaKy=SYSDATETIMEOFFSET() WHERE ID=?",
+                    data.root());
+            long file = insert(jdbc, """
+                    INSERT dbo.tep_dinh_kem(ten_tep,kieu_noi_dung,trang_thai_luu_tru,sha256,pham_vi_hien_thi)
+                    VALUES (N'proposal.pdf',N'application/pdf',N'available',?,N'module:drl')
+                    """, DrlDossierFixture.HASH);
+            long form = jdbc.queryForObject("SELECT BieuMauID FROM dbo.RLDot WHERE ID=?", Long.class, data.round());
+            var change = new DrlAdjustmentRepository.Change(data.first(), form, 1, "70.0", "0.0", "65", "0",
+                    "Điều chỉnh về 0", file, user, UUID.randomUUID(), DrlDossierFixture.HASH, false);
+            new DrlAdjustmentRepository(jdbc).append(data.round(), change);
+
+            var personal = new DrlPersonalService(new DrlPersonalRepository(jdbc), new DrlFormRepository(jdbc),
+                    transactions, access, students);
+            var own = personal.detail(leader, data.first()).ballot();
+            assertThat(personal.list(leader, "ACTIVE", 0, 20).items()).containsExactly(own);
+            assertThat(own.officeTotal()).isEqualTo("0.0");
+            assertThat(own.finalScore()).isEqualTo("0.0");
+            assertThat(own.classTotal()).isEqualTo("70.0");
+            assertThat(own.adjustmentReason()).isEqualTo("Điều chỉnh về 0");
+            assertThat(own.adjustedAt()).isNotNull();
+            assertThat(own.published()).isFalse();
+            assertThat(tree(own).has("supportingFileId")).isFalse();
+
+            var item = service.detail(leader, data.root(), data.first()).ballot();
+            assertThat(service.ballots(leader, data.root(), null, "ALL", 0, 20).items()).contains(item);
+            assertThat(item.officeTotal()).isEqualTo("0.0");
+            assertThat(item.finalScore()).isEqualTo("0.0");
+            assertThat(item.lockedClassTotal()).isEqualTo("70.0");
+            assertThat(item.classRating()).isEqualTo("Khá");
+            assertThat(item.finalRating()).isEqualTo("Kém");
+            assertThat(item.published()).isFalse();
+            assertThat(tree(item).has("supportingFileId")).isFalse();
+            assertThat(tree(item).has("adjustmentReason")).isFalse();
+        });
     }
 
     @Test

@@ -25,6 +25,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 
@@ -50,6 +51,12 @@ public final class DrlProblemAdvice {
     ResponseEntity<ProblemDetail> syncUnavailable(ReadUnavailable failure, HttpServletRequest request,
                                                   HttpServletResponse response) {
         return respond(DrlProblem.syncUnavailable(failure), request, response);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ProblemDetail> payloadTooLarge(MaxUploadSizeExceededException failure, HttpServletRequest request,
+                                                  HttpServletResponse response) {
+        return respond(DrlProblem.payloadTooLarge("Tờ trình vượt quá 10 MB."), request, response);
     }
 
     @ExceptionHandler({DataAccessException.class, TransactionException.class})

@@ -302,6 +302,9 @@ class DrlPersonalSqlIT {
         JsonNode history = tree(service.list(f.identity(), "HISTORY", 0, 20)).path("items");
         assertThat(history).hasSize(1);
         assertThat(history.get(0).path("roundStatus").asText()).isEqualTo("PUBLISHED");
+        assertThat(history.get(0).path("published").asBoolean()).isTrue();
+        assertThat(history.get(0).has("supportingFileId")).isFalse();
+        assertThat(history.get(0).path("officeTotal").isNull()).isTrue();
         assertThat(history.get(0).path("allowedActions")).isEmpty();
         rejects("ROUND_READ_ONLY", () -> service.write(f.identity(), f.ballot(), true, () -> f.scores("5", "6")));
         assertThat(detail(f).path("draftTotal").asText()).isEqualTo("7.0");

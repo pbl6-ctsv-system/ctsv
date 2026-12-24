@@ -1,54 +1,272 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { errorMessage } from '../../../shared/api/error-message';
+import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
-import { Alert } from '../../../shared/ui/Alert';
 import { Button } from '../../../shared/ui/Button';
-import { SplitWorkspace, StatePanel } from '../../../shared/ui/kit';
-import { getReconciliation, listReconciliation, decideReconciliation, type ReconciliationDetail, type ReconciliationPhase, type ReconciliationRow } from '../api/reconciliation';
+import { NoticeBanner, PaginationBar, SplitWorkspace, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import {
+  decideReconciliation, getReconciliation, listReconciliation, type ReconciliationAction,
+  type ReconciliationDecision, type ReconciliationPhase, type ReconciliationQueue,
+} from '../api/reconciliation';
+import { formatShortVnDateTime } from '../shared/format';
 import styles from './ReconciliationPage.module.css';
 
-const actionLabels: Record<string, string> = { recordUploadedDocument: 'Ghi nhận tệp đã tải', acceptSigningReceipt: 'Tiếp nhận biên nhận', confirmNotExecuted: 'Xác nhận chưa thực hiện', retrySave: 'Thử lưu lại' };
-const stateLabels: Record<string, string> = { IN_PROGRESS: 'Đang xử lý', PENDING_RECONCILIATION: 'Chờ đối soát', PENDING_SAVE: 'Chờ lưu' };
-const phaseLabels: Record<string, string> = { UPLOAD: 'Tải lên', SIGN: 'Ký', SAVE: 'Lưu' };
-const idempotencyKey = () => crypto.randomUUID();
+const actionLabels = {
+  recordUploadedDocument: 'Ghi nhận tệp đã tải',
+  acceptSigningReceipt: 'Tiếp nhận biên nhận',
+  confirmNotExecuted: 'Xác nhận chưa thực hiện',
+  retrySave: 'Thử lưu lại',
+};
+const stateLabels = { PENDING_RECONCILIATION: 'Chờ đối soát', PENDING_SAVE: 'Chờ lưu' };
+const phaseLabels = { UPLOAD: 'Tải lên', SIGN: 'Ký', SAVE: 'Lưu' };
+type Detail = Awaited<ReturnType<typeof getReconciliation>>;
+type Intent = {
+  attemptId: string;
+  action: ReconciliationAction;
+  fence: string;
+  etag: string;
+  reason: string;
+  evidenceRef?: string;
+  key: string;
+};
+
+function resultMessage(result: ReconciliationDecision) {
+  switch (result.state) {
+    case 'SIGNED': return 'Đã lưu bản ký.';
+    case 'UPLOAD_RESOLVED': return 'Đã ghi nhận tệp tải lên. Người ký có thể xem lại và ký.';
+    case 'FAILED': return 'Đã xác nhận yêu cầu chưa được thực hiện và đóng lượt cũ.';
+    case 'PENDING_SAVE': return result.action === 'retrySave'
+      ? 'Đã ghi nhận lần thử lưu. Bản ký vẫn đang chờ lưu.'
+      : 'Đã tiếp nhận biên nhận. Bản ký đang chờ lưu.';
+  }
+}
 
 export function ReconciliationPage({ client }: { client: AuthClient }) {
-  const [rows, setRows] = useState<ReconciliationRow[]>([]);
-  const [detail, setDetail] = useState<ReconciliationDetail | null>(null);
-  const [phase, setPhase] = useState<ReconciliationPhase | ''>('');
+  const [query, setQuery] = useState<{ page: number; size: number; phase?: ReconciliationPhase }>({ page: 0, size: 20 });
+  const [queue, setQueue] = useState<ReconciliationQueue | null>(null);
+  const [selected, setSelected] = useState<Detail | null>(null);
   const [reason, setReason] = useState('');
   const [evidenceRef, setEvidenceRef] = useState('');
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [etag, setEtag] = useState<string | null>(null);
+  const [committed, setCommitted] = useState<ReconciliationDecision | null>(null);
+  const [pendingIntent, setPendingIntent] = useState<Intent | null>(null);
+  const currentRead = useRef<AbortController | null>(null);
+  const currentWrite = useRef<Intent | null>(null);
+  const refreshId = useRef<string | undefined>(undefined);
 
-  const reload = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true); setError('');
-    try { const result = await listReconciliation(client, 0, 20, phase || undefined, signal); setRows(result.data.items); }
-    catch (failure) { if (!(failure instanceof DOMException && failure.name === 'AbortError')) setError(failure instanceof Error ? failure.message : 'Không tải được hàng đợi đối soát.'); }
-    finally { setLoading(false); }
-  }, [client, phase]);
-  useEffect(() => { const controller = new AbortController(); void reload(controller.signal); return () => controller.abort(); }, [reload]);
-
-  async function openRow(row: ReconciliationRow) {
-    setError(''); setDetail(null);
-    try { const result = await getReconciliation(client, row.attemptId); setDetail(result.data); setEtag(result.etag); setReason(''); setEvidenceRef(''); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Không tải được chi tiết đối soát.'); }
-  }
-  async function decide(action: string) {
-    if (!detail || !etag || reason.trim().length < 5) { setError('Lý do phải có ít nhất 5 ký tự.'); return; }
-    if (action !== 'retrySave' && !/^[A-Za-z0-9_-]{1,100}$/.test(evidenceRef.trim())) { setError('Mã tham chiếu căn cứ không hợp lệ.'); return; }
-    setBusy(true); setError('');
-    try { await decideReconciliation(client, detail.attemptId, action, detail.fence, etag, reason, action === 'retrySave' ? undefined : evidenceRef, idempotencyKey()); setDetail(null); await reload(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Không thực hiện được quyết định đối soát.'); }
-    finally { setBusy(false); }
+  function clearDetail() {
+    setSelected(null);
+    setReason('');
+    setEvidenceRef('');
   }
 
-  return <SplitWorkspace><main className={styles.page} aria-labelledby="reconcile-title">
-    <header className={styles.header}><div><h1 id="reconcile-title" className={styles.title}>Đối soát ký số</h1><p className={styles.intro}>Chỉ hiển thị lượt xử lý cần đối soát, không hiển thị nội dung tệp hoặc điểm.</p></div><Button variant="secondary" onClick={() => void reload()} disabled={loading}>Tải lại</Button></header>
-    {error && <Alert>{error}</Alert>}
-    <div className={styles.toolbar}><div className={styles.field}><label htmlFor="reconcile-phase">Giai đoạn</label><select id="reconcile-phase" value={phase} onChange={event => setPhase(event.target.value as ReconciliationPhase | '')}><option value="">Tất cả</option><option value="UPLOAD">Tải lên</option><option value="SIGN">Ký</option><option value="SAVE">Lưu</option></select></div></div>
-    {loading ? <StatePanel loading /> : rows.length === 0 ? <StatePanel empty emptyTitle="Không có lượt cần đối soát" emptyMessage="Hàng đợi hiện không có lượt xử lý phù hợp." /> : <div className={styles.tableWrap}><table className={styles.table}><caption className="sr-only">Hàng đợi đối soát ký số</caption><thead><tr><th scope="col">Lượt xử lý</th><th scope="col">Giai đoạn</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th><th scope="col">Cảnh báo</th></tr></thead><tbody>{rows.map(row => <tr key={row.attemptId}><td><button className={styles.link} type="button" onClick={() => void openRow(row)}>#{row.attemptId}</button></td><td>{phaseLabels[row.phase]}</td><td className={styles.status}>{stateLabels[row.state]}</td><td>{new Date(row.updatedAt).toLocaleString('vi-VN')}</td><td className={row.anomaly ? styles.anomaly : ''}>{row.anomaly ? 'Cần kiểm tra' : '—'}</td></tr>)}</tbody></table></div>}
-    {detail && <section className={styles.detail} aria-labelledby="reconcile-detail-title"><h2 id="reconcile-detail-title">Chi tiết lượt #{detail.attemptId}</h2><dl className={styles.facts}><div><dt>Giai đoạn</dt><dd>{phaseLabels[detail.phase]}</dd></div><div><dt>Trạng thái</dt><dd>{stateLabels[detail.state]}</dd></div><div><dt>Bắt đầu</dt><dd>{new Date(detail.startedAt).toLocaleString('vi-VN')}</dd></div><div><dt>Cảnh báo</dt><dd>{detail.anomaly ? 'Có' : 'Không'}</dd></div></dl><label htmlFor="reconcile-reason">Lý do quyết định</label><textarea id="reconcile-reason" className={styles.reason} value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />{detail.allowedActions.some(action => action !== 'retrySave') && <><label htmlFor="reconcile-evidence">Mã tham chiếu căn cứ</label><input id="reconcile-evidence" className={styles.reason} value={evidenceRef} maxLength={100} onChange={event => setEvidenceRef(event.target.value)} /></>}<div className={styles.actions}>{detail.allowedActions.map(action => <Button key={action} variant={action === 'confirmNotExecuted' ? 'secondary' : 'primary'} disabled={busy} onClick={() => void decide(action)}>{actionLabels[action] ?? action}</Button>)}</div></section>}
-  </main></SplitWorkspace>;
+  function denied(failure: unknown) {
+    if (!(failure instanceof ApiError) || failure.status !== 403) return false;
+    currentRead.current?.abort();
+    refreshId.current = undefined;
+    clearDetail();
+    setQueue(null);
+    setPendingIntent(null);
+    setCommitted(null);
+    setLoading(false);
+    setOpening(false);
+    setError(errorMessage(failure));
+    return true;
+  }
+
+  function startRead() {
+    currentRead.current?.abort();
+    currentRead.current = new AbortController();
+    return currentRead.current.signal;
+  }
+
+  async function openRow(id: string) {
+    if (currentWrite.current || pendingIntent) return;
+    const signal = startRead();
+    refreshId.current = id;
+    setError('');
+    setCommitted(null);
+    clearDetail();
+    setOpening(true);
+    try {
+      const next = await getReconciliation(client, id, signal);
+      if (!signal.aborted) setSelected(next);
+    } catch (failure) {
+      if (!signal.aborted && !denied(failure)) setError(errorMessage(failure));
+    } finally {
+      if (!signal.aborted) setOpening(false);
+    }
+  }
+
+  // A read can refresh a pending attempt. It must never send a decision.
+  async function reload(id?: string, uncertain = false, notice = '') {
+    const signal = startRead();
+    refreshId.current = id;
+    clearDetail();
+    setError(notice);
+    setOpening(false);
+    setLoading(true);
+    let queueLoaded = false;
+    try {
+      const { data } = await listReconciliation(client, query.page, query.size, query.phase, signal);
+      if (signal.aborted) return;
+      if (query.page > 0 && query.page >= data.page.totalPages) {
+        setQuery({ ...query, page: Math.max(0, data.page.totalPages - 1) });
+        return;
+      }
+      queueLoaded = true;
+      setQueue(data);
+      if (id) {
+        const next = await getReconciliation(client, id, signal);
+        if (!signal.aborted && !uncertain) setSelected(next);
+      }
+    } catch (failure) {
+      if (signal.aborted || denied(failure)) return;
+      if (failure instanceof ApiError && failure.status === 404 && queueLoaded && id) {
+        refreshId.current = undefined;
+        if (!uncertain) setError(notice || 'Lượt xử lý đã rời hàng đợi.');
+      } else {
+        setQueue(null);
+        setError('Không thể tải lại dữ liệu. ' + errorMessage(failure));
+      }
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void reload(refreshId.current, !!pendingIntent);
+    return () => {
+      currentRead.current?.abort();
+      currentWrite.current = null;
+    };
+  }, [client, query]);
+
+  function changePage(page: number, size: number, phase?: ReconciliationPhase) {
+    currentRead.current?.abort();
+    refreshId.current = undefined;
+    setCommitted(null);
+    clearDetail();
+    setQuery({ page, size, phase });
+  }
+
+  async function submit(intent: Intent) {
+    if (currentWrite.current) return;
+    currentWrite.current = intent;
+    setBusy(true);
+    setCommitted(null);
+    setError('');
+    const { attemptId, action, fence, etag, reason, evidenceRef, key } = intent;
+    try {
+      const { data } = await decideReconciliation(client, attemptId, action, fence, etag, reason, evidenceRef, key);
+      if (currentWrite.current !== intent) return;
+      setPendingIntent(null);
+      setCommitted(data);
+      await reload(data.state === 'PENDING_SAVE' ? attemptId : undefined);
+    } catch (failure) {
+      if (currentWrite.current !== intent || denied(failure)) return;
+      const uncertain = !(failure instanceof ApiError) || failure.code === 'IDEMPOTENCY_IN_PROGRESS'
+        || (failure.status >= 500 && failure.code !== 'DEPENDENCY_UNAVAILABLE');
+      setPendingIntent(uncertain ? intent : null);
+      const message = failure instanceof ApiError && failure.code === 'DRL_RECONCILIATION_EVIDENCE_INVALID'
+        ? 'Căn cứ không khớp hoặc chưa đủ để xác nhận. Hãy kiểm tra lại mã tham chiếu.' : errorMessage(failure);
+      await reload(attemptId, uncertain, uncertain ? '' : message);
+    } finally {
+      if (currentWrite.current === intent) {
+        currentWrite.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  function decide(action: ReconciliationAction) {
+    if (!selected || pendingIntent) return;
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      setError('Lý do phải có từ 5 đến 500 ký tự.');
+      return;
+    }
+    if (action !== 'retrySave' && !/^[A-Za-z0-9_-]{1,100}$/.test(evidenceRef.trim())) {
+      setError('Mã tham chiếu căn cứ không hợp lệ.');
+      return;
+    }
+    void submit({
+      attemptId: selected.data.attemptId, action, fence: selected.data.fence, etag: selected.etag,
+      reason: reason.trim(), evidenceRef: action === 'retrySave' ? undefined : evidenceRef.trim(), key: crypto.randomUUID(),
+    });
+  }
+
+  const detail = selected?.data;
+  const locked = busy || loading || !!pendingIntent;
+  return <SplitWorkspace><section className={styles.page} aria-labelledby="reconcile-title">
+    <header className={styles.header}>
+      <div>
+        <h1 id="reconcile-title" className={styles.title}>Đối soát ký số</h1>
+        <p className={styles.intro}>Chọn lượt ký gián đoạn để kiểm tra căn cứ và xử lý.</p>
+      </div>
+      <Button variant="secondary" onClick={() => void reload(pendingIntent?.attemptId ?? refreshId.current, !!pendingIntent)}
+        disabled={loading || busy}>Tải lại</Button>
+    </header>
+    {committed && <NoticeBanner tone={committed.state === 'PENDING_SAVE' ? 'info' : 'ok'}
+      title={`Lượt #${committed.attemptId} · ${formatShortVnDateTime(committed.decidedAt)}`}>
+      <span>{resultMessage(committed)}</span>
+    </NoticeBanner>}
+    {pendingIntent && <NoticeBanner tone="warn" title={`Chưa rõ kết quả lượt #${pendingIntent.attemptId}`}
+      action={queue && !loading && <Button disabled={busy} onClick={() => void submit(pendingIntent)}>Kiểm tra lại quyết định</Button>}>
+      Kiểm tra lại bằng đúng yêu cầu đã gửi. Việc lượt ký rời hàng đợi chưa xác nhận quyết định này.
+    </NoticeBanner>}
+    {error && <NoticeBanner tone="err">{error}</NoticeBanner>}
+    <div className={styles.toolbar}><div className={styles.field}>
+      <label htmlFor="reconcile-phase">Giai đoạn</label>
+      <select id="reconcile-phase" value={query.phase ?? ''} disabled={locked}
+        onChange={event => changePage(0, query.size, (event.target.value || undefined) as ReconciliationPhase | undefined)}>
+        <option value="">Tất cả</option>
+        <option value="UPLOAD">Tải lên</option><option value="SIGN">Ký</option><option value="SAVE">Lưu</option>
+      </select>
+    </div></div>
+    {loading ? <StatePanel loading /> : queue && (queue.items.length === 0
+      ? <StatePanel empty emptyTitle="Không có lượt cần đối soát" emptyMessage="Hàng đợi hiện không có lượt xử lý phù hợp." />
+      : <>
+        <div className={styles.tableWrap} role="region" aria-label="Hàng đợi đối soát ký số, có thể cuộn ngang" tabIndex={0}>
+          <table className={styles.table}>
+            <caption className={kit.srOnly}>Hàng đợi đối soát ký số</caption>
+            <thead><tr><th scope="col">Lượt xử lý</th><th scope="col">Giai đoạn</th><th scope="col">Trạng thái</th>
+              <th scope="col">Cập nhật</th><th scope="col">Cảnh báo</th></tr></thead>
+            <tbody>{queue.items.map(row => <tr key={row.attemptId}>
+              <td><button className={styles.link} type="button" disabled={locked}
+                onClick={() => void openRow(row.attemptId)}>#{row.attemptId}</button></td>
+              <td>{phaseLabels[row.phase]}</td><td className={styles.status}>{stateLabels[row.state]}</td>
+              <td>{formatShortVnDateTime(row.updatedAt)}</td>
+              <td className={row.anomaly ? styles.anomaly : ''}>{row.anomaly ? 'Cần kiểm tra' : '—'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <PaginationBar page={queue.page} pageSizeOptions={[20, 50, 100]} disabled={locked}
+          onPageChange={page => changePage(page, query.size, query.phase)}
+          onPageSizeChange={size => changePage(0, size, query.phase)} />
+      </>)}
+    {opening && <StatePanel loading />}
+    {detail && <section className={styles.detail} aria-labelledby="reconcile-detail-title">
+      <h2 id="reconcile-detail-title">Chi tiết lượt #{detail.attemptId}</h2>
+      <dl className={styles.facts}>
+        <div><dt>Giai đoạn</dt><dd>{phaseLabels[detail.phase]}</dd></div>
+        <div><dt>Trạng thái</dt><dd>{stateLabels[detail.state]}</dd></div>
+        <div><dt>Bắt đầu</dt><dd>{formatShortVnDateTime(detail.startedAt)}</dd></div>
+        <div><dt>Cảnh báo</dt><dd>{detail.anomaly ? 'Có' : 'Không'}</dd></div>
+      </dl>
+      <label htmlFor="reconcile-reason">Lý do quyết định</label>
+      <textarea id="reconcile-reason" className={styles.reason} value={reason} disabled={locked}
+        maxLength={500} onChange={event => setReason(event.target.value)} />
+      {detail.allowedActions.some(action => action !== 'retrySave') && <>
+        <label htmlFor="reconcile-evidence">Mã tham chiếu căn cứ</label>
+        <input id="reconcile-evidence" className={styles.reason} value={evidenceRef} disabled={locked}
+          maxLength={100} onChange={event => setEvidenceRef(event.target.value)} />
+      </>}
+      <div className={styles.actions}>{detail.allowedActions.map(action =>
+        <Button key={action} variant={action === 'confirmNotExecuted' ? 'secondary' : 'primary'}
+          disabled={locked} onClick={() => decide(action)}>{actionLabels[action]}</Button>)}</div>
+    </section>}
+  </section></SplitWorkspace>;
 }

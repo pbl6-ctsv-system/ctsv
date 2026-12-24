@@ -267,7 +267,7 @@ class DrlDossierApiTest {
     }
     private static Classroom classroom(Instant start) {
         return new Classroom(31, 61, 51, 81, 91, 101, 71, 21L, 121L, "DOT-TEST", "Đợt kiểm thử",
-                RoundStatus.OPEN, NOW.minusSeconds(100), NOW.minusSeconds(20), start, NOW.minusSeconds(1), NOW.minusSeconds(5));
+                RoundStatus.OPEN, NOW.minusSeconds(100), NOW.minusSeconds(20), start, NOW.minusSeconds(1), NOW.minusSeconds(5), false, null);
     }
     private static MockHttpServletRequestBuilder as(Long studentId, Long staffId, MockHttpServletRequestBuilder request) {
         return request.requestAttr(FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE, new UserIdentity(11, studentId, staffId));

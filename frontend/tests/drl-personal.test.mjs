@@ -19,6 +19,7 @@ const form = {
 };
 const item = {
   ballotId: '9007199254740995', roundId: '21', semesterId: '2510', roundCode: 'DRL', roundName: 'Đợt thử', semesterName: null,
+  officeTotal: null, finalScore: null, classRating: null, finalRating: null, published: false, adjustmentReason: null, adjustedAt: null,
   extendedDeadline: false, selfTotal: null, classTotal: null, lockedClassTotal: null, lockedClassScoreSource: null, roundStatus: 'OPEN', selfStartAt: '2026-12-01T00:00:00Z', effectiveSelfDeadline: '2026-12-31T00:00:00Z',
   selfConfirmed: false, selfConfirmedAt: null, classLockedAt: null, draftState: 'NOT_SAVED', allowedActions: ['update', 'submit'],
 };
@@ -113,4 +114,29 @@ test('draft and direct confirmation write only scores and accept empty 204 respo
   assert.deepEqual(JSON.parse(calls[0].options.body), body);
   assert.equal(calls[0].options.headers['If-Match'], undefined);
   assert.equal(calls[0].options.headers['Idempotency-Key'], undefined);
+});
+
+test('personal list and detail require all seven result fields and preserve a zero adjustment', async () => {
+  const adjusted = { ...detail, classTotal: '4.0', officeTotal: '0.0', finalScore: '0.0', classRating: 'Khá',
+    finalRating: 'Kém', adjustmentReason: 'Căn cứ tờ trình', adjustedAt: '2026-12-23T18:05:00Z' };
+  const client = value => ({ request: async () => Response.json(value) });
+  const signal = new AbortController().signal;
+  assert.equal((await api.getPersonal(client(adjusted), item.ballotId, signal)).officeTotal, '0.0');
+  for (const [field, invalid] of Object.entries({ officeTotal: 0, finalScore: '2.35', classRating: 3, finalRating: {},
+    published: 'false', adjustmentReason: [], adjustedAt: 'not-a-date' })) {
+    for (const value of [invalid, undefined]) {
+      const changed = { ...adjusted, [field]: value };
+      await assert.rejects(api.getPersonal(client(changed), item.ballotId, signal), /Dữ liệu phiếu/, field);
+      const page = { items: [changed], page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        allowedActions: [], meta: { moduleCode: 'DRL', scope: 'CA_NHAN' } };
+      await assert.rejects(api.listPersonal(client(page), 'ACTIVE', 0, 20, signal), /Dữ liệu danh sách/, field);
+    }
+  }
+});
+
+test('adjustment timestamp is a real UTC instant and publication agrees with the personal round', async () => {
+  for (const changed of [{ adjustedAt: '2026-02-30T12:00:00Z' }, { adjustedAt: '2026-12-22' }, { published: true }]) {
+    const client = { request: async () => Response.json({ ...detail, ...changed }) };
+    await assert.rejects(api.getPersonal(client, item.ballotId, new AbortController().signal), /Dữ liệu/, JSON.stringify(changed));
+  }
 });

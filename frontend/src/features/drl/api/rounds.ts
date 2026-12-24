@@ -101,6 +101,33 @@ export type RoundPage = DrlCollection<RoundItem> & { meta: { academicYears?: num
 export type SemesterPage = DrlCollection<SemesterOption>;
 export type DeadlinePage = DrlCollection<DeadlineItem>;
 
+export interface BulkDeadlineResult {
+  roundId: string;
+  selectedCount: number;
+  confirmedCount: number;
+  lockedCount: number;
+  unchangedCount: number;
+  eligibleCount: number;
+  updatedCount: number;
+}
+
+export async function bulkDeadline(
+  client: AuthClient, roundId: string,
+  body: { ballotIds: string[]; extendedSelfDeadline: string; reason: string },
+  mode: 'preview' | 'apply',
+): Promise<BulkDeadlineResult> {
+  const preview = mode === 'preview';
+  const path = roundPath(roundId) + '/han-tu-danh-gia' + (preview ? '/kiem-tra' : '');
+  const { data } = await apiJson<BulkDeadlineResult>(client, path, { method: preview ? 'POST' : 'PATCH', body });
+  if (data?.roundId !== roundId || data.selectedCount !== body.ballotIds.length
+      || ![data.confirmedCount, data.lockedCount, data.unchangedCount, data.eligibleCount].every(isCount)
+      || data.confirmedCount + data.lockedCount + data.unchangedCount + data.eligibleCount !== data.selectedCount
+      || data.updatedCount !== (preview ? 0 : data.eligibleCount)) {
+    throw new Error('Chưa xác minh được số phiếu gia hạn của đợt.');
+  }
+  return data;
+}
+
 const STATUS_SET = new Set<string>(['DRAFT', 'OPEN', 'PUBLISHED']);
 
 export function isRoundStatus(value: unknown): value is RoundStatus {

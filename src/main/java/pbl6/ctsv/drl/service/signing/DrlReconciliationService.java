@@ -29,7 +29,9 @@ import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
 import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository.Step;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.shared.ca.CaFailure;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
+import pbl6.ctsv.shared.files.FileProblem;
 import pbl6.ctsv.shared.files.ManagedFiles;
 
 import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
@@ -154,7 +156,11 @@ public final class DrlReconciliationService {
                     authorize(actor);
                     return outcome(entry, true);
                 }
-                ledger.release(admission.claim());
+                try {
+                    ledger.release(admission.claim());
+                } catch (OptimisticLockingFailureException stale) {
+                    throw DrlProblem.staleIfMatch();
+                }
                 return null;
             });
             if (committed != null) return committed;
@@ -225,12 +231,15 @@ public final class DrlReconciliationService {
         if (action == Action.retrySave) {
             var evidence = new Evidence("STUB", OffsetDateTime.now(clock), null);
             try {
-                var input = files.read(step.fileId());
+                var input = DrlSignedOutput.readInput(files, step.fileId());
                 var output = new DrlSignedOutput(files, provider).save(step, input.bytes());
                 return new Checked(evidence, null, output, false);
             } catch (RuntimeException failure) {
-                return new Checked(evidence, null, null, failure instanceof IllegalArgumentException || failure instanceof DrlProblem);
+                return new Checked(evidence, null, null, DrlSignedOutput.isAnomaly(failure));
             }
+        }
+        if (action == Action.recordUploadedDocument && !DrlSignedOutput.hasBox(step.request().slot())) {
+            throw DrlSignedOutput.integrity();
         }
         DrlSigningPort.Evidence proof;
         try {
@@ -244,8 +253,15 @@ public final class DrlReconciliationService {
         switch (action) {
             case recordUploadedDocument -> {
                 if (proof.documentId() == null) throw invalidEvidence();
-                var pdf = files.read(step.fileId());
-                DrlSignedOutput.checkPdf(pdf.bytes(), step.request().inputSha256(), step.request().slot());
+                try {
+                    var pdf = DrlSignedOutput.readInput(files, step.fileId());
+                    DrlSignedOutput.checkPdf(pdf.bytes(), step.request().inputSha256(), step.request().slot());
+                } catch (FileProblem failure) {
+                    if (failure.status() == 503) throw DrlProblem.publicFailure(503, "DEPENDENCY_UNAVAILABLE");
+                    throw DrlSignedOutput.integrity();
+                } catch (CaFailure invalidPdf) {
+                    throw DrlSignedOutput.integrity();
+                }
             }
             case acceptSigningReceipt -> {
                 if (proof.receipt() == null) throw invalidEvidence();

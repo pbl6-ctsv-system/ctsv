@@ -5,9 +5,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.text.Normalizer;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import pbl6.ctsv.drl.dto.DrlWire;
+import pbl6.ctsv.drl.dto.round.DrlRoundRequest.BulkDeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.CreateInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.DeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.Schedule;
@@ -63,6 +66,24 @@ final class DrlRoundPayload {
         JsonNode body = read(request);
         requireAllowedFields(body, "", Set.of("schedule", "reason"), null);
         return new ScheduleInput(schedule(body.get("schedule")), string(body, "reason", 5, 500), null);
+    }
+
+    static BulkDeadlineInput bulkDeadline(HttpServletRequest request) {
+        JsonNode body = readObject(request, 1_048_576,
+                () -> DrlProblem.payloadTooLarge("Yêu cầu không được vượt quá 1 MiB."));
+        requireAllowedFields(body, "", Set.of("ballotIds", "extendedSelfDeadline", "reason"), null);
+        var ids = body.path("ballotIds");
+        if (!ids.isArray() || ids.isEmpty() || ids.size() > 20_000) {
+            throw invalidField("ballotIds", "Chọn từ 1 đến 20.000 phiếu.");
+        }
+        var unique = new LinkedHashSet<Long>();
+        for (var value : ids) {
+            if (!unique.add(id(text(value), "ballotIds"))) {
+                throw invalidField("ballotIds", "Danh sách có phiếu trùng.");
+            }
+        }
+        return new BulkDeadlineInput(List.copyOf(unique), date(body, "", "extendedSelfDeadline"),
+                string(body, "reason", 5, 500));
     }
 
     static DeadlineInput editDeadline(HttpServletRequest request) {

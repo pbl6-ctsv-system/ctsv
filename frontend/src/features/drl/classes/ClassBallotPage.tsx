@@ -7,10 +7,11 @@ import { getClassBallot, saveClassBallot } from '../api/classes';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
 import { type ScoreIssue } from '../personal/personalModel';
 import { useBallotDraft } from '../personal/useBallotDraft';
-import { classDate, classFailure, classWritable, initialClassScores, prepareClassScores } from './classModel';
+import { classDate, classFailure, classSourceLabel, classWritable, initialClassScores, prepareClassScores, scoreText } from './classModel';
 import { ClassCriteriaTable } from './ClassCriteriaTable';
 import drl from '../shared/DrlChrome.module.css';
 import styles from '../personal/Personal.module.css';
+import local from './Classes.module.css';
 
 export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }: {
   client: AuthClient; classId: string; ballotId: string; back: string; onNavigate: (url: string) => void;
@@ -98,6 +99,17 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
       <h1 className={styles.title}>Phiếu chấm điểm lớp</h1>
       {backLink}
     </header>
+    <section aria-label="Sinh viên được chấm">
+      <dl className={local.identity}>
+        <div>
+          <dt>Sinh viên</dt>
+          <dd>
+            <span>{detail.studentName ?? 'Chưa có họ tên'}</span> · <span translate="no">{detail.studentCode ? `MSSV ${detail.studentCode}` : `Phiếu ${detail.ballotId}`}</span>
+          </dd>
+        </div>
+        <div><dt>Lớp</dt><dd translate="no">{detail.classContext.className ?? detail.classContext.classCode ?? '—'}</dd></div>
+      </dl>
+    </section>
     <dl className={drl.factStrip}>
       <div>
         <dt>Đợt đánh giá</dt>
@@ -114,6 +126,21 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
     </dl>
     {detail.classContext.classLockedAt ? <p className={styles.message}>Lớp đã chốt điểm và chỉ được xem.</p> : !detail.selfConfirmed ? <p className={styles.message}>Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.</p>
       : hint ? <p className={styles.message}>Chưa có điểm lớp được lưu. Các ô đang gợi ý từ điểm SV đã xác nhận.</p> : !detail.classScored ? <p className={styles.context}>Chưa có điểm lớp được lưu.</p> : <p className={styles.context}>Điểm lớp đã lưu{detail.classScoredAt ? ` lúc ${classDate(detail.classScoredAt)}` : ''}.</p>}
+    {(detail.classTotal !== null || detail.finalScore !== null) && <section aria-label="Kết quả đánh giá">
+      <dl className={drl.factStrip}>
+        <div>
+          <dt>{detail.lockedClassTotal !== null ? 'Điểm lớp chốt' : 'Điểm lớp'}</dt>
+          <dd>{scoreText(detail.lockedClassTotal ?? detail.classTotal)}{detail.classRating && ` · ${detail.classRating}`}</dd>
+          {detail.lockedClassScoreSource && <dd>{classSourceLabel(detail.lockedClassScoreSource)}</dd>}
+        </div>
+        <div><dt>Điểm CTSV</dt><dd>{scoreText(detail.officeTotal)}</dd></div>
+        <div>
+          <dt>Điểm cuối</dt>
+          <dd>{scoreText(detail.finalScore)}{detail.finalRating && ` · ${detail.finalRating}`}</dd>
+          <dd>{detail.published ? 'Đã công bố' : 'Chưa chính thức'}</dd>
+        </div>
+      </dl>
+    </section>}
     <h2 className={styles.formTitle}>{detail.form.title} · Phiên bản {detail.form.formVersion}</h2>
     {detail.form.generalInstructions && <p className={styles.guidance}>{detail.form.generalInstructions}</p>}
     <ClassCriteriaTable

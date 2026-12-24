@@ -27,7 +27,7 @@ export function formatEntry(value: string) {
   return value.replace(/^(\d\d)(\d\d)(\d{4})(\d\d)(\d\d)$/, '$1/$2/$3 $4:$5');
 }
 
-function localInput(value: string): string {
+export function localInput(value: string): string {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(:\d{2})?$/.exec(formatEntry(value.trim()));
   if (!match || Number(match[3]) < 1000) return '';
   const [, day, month, year, hour, minute, seconds = ''] = match;

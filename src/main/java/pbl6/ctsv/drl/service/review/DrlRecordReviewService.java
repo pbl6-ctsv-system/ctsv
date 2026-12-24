@@ -1,143 +1,275 @@
 package pbl6.ctsv.drl.service.review;
 
-import java.sql.Connection;
-import java.time.OffsetDateTime;
 import java.util.List;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.beans.factory.ObjectProvider;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.dto.DrlPaging;
 import pbl6.ctsv.drl.dto.DrlWire;
 import pbl6.ctsv.drl.dto.review.DrlReviewResponse;
 import pbl6.ctsv.drl.exception.DrlProblem;
-import pbl6.ctsv.shared.audit.AuditWriter;
+import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
+import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
+import pbl6.ctsv.drl.repository.review.DrlReviewRepository;
+import pbl6.ctsv.drl.repository.review.DrlReviewRepository.Row;
+import pbl6.ctsv.drl.service.dossier.DrlDossierService;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.StudentReferenceSource;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
+import pbl6.ctsv.shared.documents.ManagedDocuments;
+import pbl6.ctsv.shared.documents.ManagedDocuments.Document;
+import pbl6.ctsv.shared.files.FileProblem;
 import pbl6.ctsv.shared.files.ManagedFiles;
 
 public final class DrlRecordReviewService {
-    private final JdbcTemplate jdbc;
+    private record Pair(Document minutes, Document summary) {}
+    private final DrlReviewRepository reviews;
+    private final DrlClassRepository classes;
+    private final DrlDossierRepository dossiers;
+    private final FoundationAuthzPort authz;
+    private final StudentReferenceSource students;
+    private final ManagedDocuments documents;
+    private final ManagedFiles files;
     private final TransactionTemplate tx;
-    private final ObjectProvider<ManagedFiles> files;
-    private final AuditWriter audit = new AuditWriter();
 
-    public DrlRecordReviewService(JdbcTemplate jdbc, PlatformTransactionManager manager, ObjectProvider<ManagedFiles> files) {
-        this.jdbc = jdbc;
-        this.tx = new TransactionTemplate(manager);
+    public DrlRecordReviewService(DrlReviewRepository reviews, DrlClassRepository classes,
+            DrlDossierRepository dossiers, FoundationAuthzPort authz, StudentReferenceSource students,
+            ManagedDocuments documents, ManagedFiles files, PlatformTransactionManager manager) {
+        this.reviews = reviews;
+        this.classes = classes;
+        this.dossiers = dossiers;
+        this.authz = authz;
+        this.students = students;
+        this.documents = documents;
         this.files = files;
+        this.tx = new TransactionTemplate(manager);
     }
 
-    public DrlReviewResponse.Collection list(long roundId, int page, int size) {
+    public static void requireReview(FoundationAuthzPort authz, long actor) {
+        var decision = authz.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.review");
+        if (decision == null) {
+            throw DrlProblem.publicFailure(403, "PERMISSION_DENIED");
+        }
+        if (!decision.allowed()) {
+            throw DrlProblem.forbidden(decision);
+        }
+    }
+
+    public DrlReviewResponse.Collection list(long roundId, int page, int size, long actor) {
         return tx.execute(status -> {
-            if (jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE ID=?", Integer.class, roundId) == 0) {
-                throw DrlProblem.notFound();
-            }
-            long total = jdbc.queryForObject("""
-                    SELECT COUNT_BIG(*) FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                    WHERE k.DotID=? AND l.NgayKhoaKy IS NOT NULL
-                    """, Long.class, roundId);
-            var rows = jdbc.query("""
-                    SELECT l.ID class_round_id, c.ma class_code, c.ten class_name,
-                           l.NgayKhoaKy, l.NgayXNCTSV, l.NguoiXNCTSVID
-                    FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                    JOIN dbo.lop_sinh_hoat c ON c.id=l.LopID
-                    WHERE k.DotID=? AND l.NgayKhoaKy IS NOT NULL
-                    ORDER BY l.ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
-                    """, (rs, i) -> new DrlReviewResponse.ClassItem(
-                            DrlWire.id(roundId), DrlWire.id(rs.getLong("class_round_id")),
-                            rs.getString("class_code"), rs.getString("class_name"),
-                            wire(rs, "NgayKhoaKy"), wire(rs, "NgayXNCTSV"),
-                            (Long) rs.getObject("NguoiXNCTSVID"), actions(rs.getObject("NgayXNCTSV"))),
-                    roundId, (long) page * size, size);
-            return new DrlReviewResponse.Collection(rows, DrlPaging.of(page, size, total), List.of());
+            requireReview(authz, actor);
+            long count = reviews.count(roundId);
+            var rows = reviews.page(roundId, page, size);
+            var ids = rows.stream().map(Row::classId).collect(Collectors.toSet());
+            var names = students.classIdentities(ids);
+            var items = rows.stream().map(row -> {
+                var name = identity(names.get(row.classId()));
+                return new DrlReviewResponse.ClassItem(DrlWire.id(roundId), DrlWire.id(row.id()), name.code(),
+                        name.name(), row.signedAt(), row.confirmedAt(), row.confirmerId(), List.of());
+            }).toList();
+            return new DrlReviewResponse.Collection(items, DrlPaging.of(page, size, count), List.of());
         });
     }
 
-    public DrlReviewResponse.Detail detail(long roundId, long classRoundId) {
-        return tx.execute(status -> jdbc.query("""
-                SELECT l.ID, c.ma, c.ten, l.NgayKhoaKy, l.NgayXNCTSV, l.NguoiXNCTSVID,
-                       (SELECT COUNT(*) FROM dbo.RLVanBanKy v JOIN dbo.yeu_cau_ky r ON r.phien_ban_van_ban_id=v.PhienBanVanBanID
-                        JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=r.id JOIN dbo.RLLenhKy cmd ON cmd.BuocKyID=b.id
-                        JOIN dbo.tep_ket_qua_ky o ON o.id=cmd.KetQuaTepID
-                        WHERE v.LopDotID=l.ID AND cmd.TrangThai=N'SIGNED' AND o.trang_thai_toan_ven=N'verified') signed_count,
-                       (SELECT TOP(1) CONVERT(varchar(30),v.id) FROM dbo.RLVanBanKy x JOIN dbo.phien_ban_van_ban p ON p.id=x.PhienBanVanBanID JOIN dbo.van_ban v ON v.id=p.van_ban_id WHERE x.LopDotID=l.ID AND x.LoaiVanBan=1 ORDER BY x.id) minutes_id,
-                       (SELECT TOP(1) CONVERT(varchar(30),v.id) FROM dbo.RLVanBanKy x JOIN dbo.phien_ban_van_ban p ON p.id=x.PhienBanVanBanID JOIN dbo.van_ban v ON v.id=p.van_ban_id WHERE x.LopDotID=l.ID AND x.LoaiVanBan=2 ORDER BY x.id) summary_id
-                FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID JOIN dbo.lop_sinh_hoat c ON c.id=l.LopID
-                WHERE k.DotID=? AND l.ID=? AND l.NgayKhoaKy IS NOT NULL
-                """, (rs, i) -> new DrlReviewResponse.Detail(DrlWire.id(roundId), DrlWire.id(rs.getLong("ID")),
-                        rs.getString("ma"), rs.getString("ten"), rs.getInt("signed_count"), 5,
-                        wire(rs, "NgayKhoaKy"), evidence(roundId, classRoundId, 1), evidence(roundId, classRoundId, 2),
-                        wire(rs, "NgayXNCTSV"), (Long) rs.getObject("NguoiXNCTSVID"),
-                        actions(rs.getObject("NgayXNCTSV"))), roundId, classRoundId)
-                .stream().findFirst().orElseThrow(DrlProblem::notFound));
+    private static TrainingClass identity(TrainingClass value) {
+        if (value == null) {
+            throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Thiếu thông tin lớp sinh hoạt.");
+        }
+        return value;
     }
 
-    public DrlReviewResponse.Confirmation confirm(long roundId, long classRoundId, long actorId) {
-        verifyPdfEvidence(classRoundId);
+    public DrlReviewResponse.Detail detail(long roundId, long classRoundId, long actor) {
         return tx.execute(status -> {
-            jdbc.queryForObject("""
-                    SELECT l.ID FROM dbo.RLLopDot l WITH (UPDLOCK, HOLDLOCK) JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                    WHERE k.DotID=? AND l.ID=? AND l.NgayKhoaKy IS NOT NULL
-                    """, Long.class, roundId, classRoundId);
-            var current = jdbc.query("SELECT NgayXNCTSV, NguoiXNCTSVID FROM dbo.RLLopDot WHERE ID=?",
-                    (rs, i) -> new Object[] { rs.getObject(1, OffsetDateTime.class), rs.getObject(2) }, classRoundId)
-                    .stream().findFirst().orElseThrow(DrlProblem::notFound);
-            if (current[0] != null) {
-                return new DrlReviewResponse.Confirmation(DrlWire.id(classRoundId),
-                        DrlWire.wire(((OffsetDateTime) current[0]).toInstant()), (Long) current[1], true);
-            }
-            Integer signed = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM dbo.RLVanBanKy v JOIN dbo.yeu_cau_ky r ON r.phien_ban_van_ban_id=v.PhienBanVanBanID
-                    JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=r.id JOIN dbo.RLLenhKy cmd ON cmd.BuocKyID=b.id
-                    JOIN dbo.tep_ket_qua_ky o ON o.id=cmd.KetQuaTepID
-                    WHERE v.LopDotID=? AND cmd.TrangThai=N'SIGNED' AND o.trang_thai_toan_ven=N'verified'
-                    """, Integer.class, classRoundId);
-            if (signed == null || signed != 5) throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Hồ sơ chưa đủ năm chữ ký đã xác minh.");
-            Integer documents = jdbc.queryForObject("SELECT COUNT(DISTINCT LoaiVanBan) FROM dbo.RLVanBanKy WHERE LopDotID=? AND LoaiVanBan IN (1,2)", Integer.class, classRoundId);
-            if (documents == null || documents != 2) throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Hồ sơ chưa đủ hai tài liệu bàn giao.");
-            Integer open = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLLenhKy cmd JOIN dbo.buoc_ky b ON b.id=cmd.BuocKyID JOIN dbo.yeu_cau_ky r ON r.id=b.yeu_cau_ky_id JOIN dbo.RLVanBanKy v ON v.PhienBanVanBanID=r.phien_ban_van_ban_id WHERE v.LopDotID=? AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE')", Integer.class, classRoundId);
-            if (open != null && open > 0) throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Hồ sơ còn lượt ký đang treo.");
-            int changed = jdbc.update("UPDATE dbo.RLLopDot SET NguoiXNCTSVID=?, NgayXNCTSV=SYSDATETIMEOFFSET() WHERE ID=? AND NgayXNCTSV IS NULL", actorId, classRoundId);
-            if (changed != 1) throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Hồ sơ vừa được xác nhận bởi thao tác khác.");
-            jdbc.execute((ConnectionCallback<Void>) c -> { audit.append(c, actorId, null, null, "RL_XAC_NHAN_CTSV", "RLLopDot", Long.toString(classRoundId), "CTSV confirmed class dossier", java.util.Map.of("roundId", Long.toString(roundId))); return null; });
-            OffsetDateTime now = jdbc.queryForObject("SELECT NgayXNCTSV FROM dbo.RLLopDot WHERE ID=?", OffsetDateTime.class, classRoundId);
-            return new DrlReviewResponse.Confirmation(DrlWire.id(classRoundId), DrlWire.wire(now.toInstant()), actorId, false);
+            var access = readAccess(roundId, classRoundId, actor);
+            var row = access.row();
+            var pair = current(classRoundId);
+            var name = identity(students.classIdentities(Set.of(row.classId())).get(row.classId()));
+            return new DrlReviewResponse.Detail(DrlWire.id(roundId), DrlWire.id(classRoundId), name.code(),
+                    name.name(), 5, 5, row.signedAt(), evidence(pair.minutes()), evidence(pair.summary()),
+                    row.confirmedAt(), row.confirmerId(),
+                    access.reader() == Reader.REVIEW && row.open() && row.confirmedAt() == null ? List.of("review") : List.of());
         });
     }
 
-    public ManagedFiles.Pdf readPdf(long roundId, long classRoundId, int type) {
-        var row = jdbc.query("SELECT TOP(1) t.id,t.ten_tep,t.sha256,t.kich_thuoc_tep FROM dbo.RLVanBanKy v JOIN dbo.phien_ban_van_ban p ON p.id=v.PhienBanVanBanID JOIN dbo.tep_dinh_kem t ON t.id=p.tep_goc_id JOIN dbo.RLKhoaDot k ON k.ID=(SELECT KhoaDotID FROM dbo.RLLopDot WHERE ID=v.LopDotID) WHERE k.DotID=? AND v.LopDotID=? AND v.LoaiVanBan=? AND (SELECT NgayKhoaKy FROM dbo.RLLopDot WHERE ID=v.LopDotID) IS NOT NULL ORDER BY v.ID", (rs, i) -> new long[] { rs.getLong(1), rs.getLong(4) }).stream().findFirst().orElseThrow(DrlProblem::notFound);
-        verifyPdfEvidence(classRoundId);
-        var managed = files.getIfAvailable();
-        if (managed == null) throw DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "Kho tệp chưa sẵn sàng.");
-        try {
-            var pdf = managed.read(row[0]);
-            if (pdf.bytes().length != row[1]) throw integrity();
-            return pdf;
-        } catch (RuntimeException failure) {
+    public ManagedFiles.Pdf readPdf(long roundId, long classRoundId, int type, long actor) {
+        var pair = tx.execute(status -> {
+            readAccess(roundId, classRoundId, actor);
+            return current(classRoundId);
+        });
+        var pdf = readVerified(switch (type) {
+            case 1 -> pair.minutes();
+            case 2 -> pair.summary();
+            default -> throw DrlProblem.invalidField("documentType", "Loại tài liệu không hợp lệ.");
+        });
+        tx.executeWithoutResult(status -> {
+            readAccess(roundId, classRoundId, actor);
+            requireUnchanged(classRoundId, pair);
+        });
+        return pdf;
+    }
+
+    public DrlReviewResponse.Confirmation confirm(long roundId, long classRoundId, long actor) {
+        var pair = tx.execute(status -> {
+            var row = locked(roundId, classRoundId, actor, false);
+            if (row.confirmedAt() != null) {
+                return null;
+            }
+            requireOpen(row);
+            return current(classRoundId);
+        });
+        if (pair != null) {
+            readVerified(pair.minutes());
+            readVerified(pair.summary());
+        }
+        return tx.execute(status -> {
+            var row = locked(roundId, classRoundId, actor, true);
+            boolean replayed = row.confirmedAt() != null;
+            if (!replayed) {
+                requireOpen(row);
+                requireUnchanged(classRoundId, pair);
+                reviews.confirm(roundId, classRoundId, actor);
+                row = reviews.require(roundId, classRoundId);
+            }
+            return new DrlReviewResponse.Confirmation(DrlWire.id(row.id()), row.confirmedAt(), row.confirmerId(), replayed);
+        });
+    }
+
+    private enum Reader { REVIEW, ADJUST, APPROVE }
+
+    private static Reader reader(FoundationAuthzPort port, long actor) {
+        var review = port.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.review");
+        if (review != null && review.allowed()) {
+            return Reader.REVIEW;
+        }
+        var adjust = port.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.adjust");
+        if (adjust != null && adjust.allowed()) {
+            return Reader.ADJUST;
+        }
+        var approve = port.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.round.approve");
+        if (approve != null && approve.allowed()) {
+            return Reader.APPROVE;
+        }
+        for (var decision : new FoundationAuthzPort.AuthorizationDecision[]{review, adjust, approve}) {
+            if (decision != null && decision.reason() != FoundationAuthzPort.DenialReason.PERMISSION_DENIED) {
+                throw DrlProblem.forbidden(decision);
+            }
+        }
+        throw DrlProblem.publicFailure(403, "PERMISSION_DENIED");
+    }
+
+    public static void requireReader(FoundationAuthzPort port, long actor) {
+        reader(port, actor);
+    }
+
+    private record ReadAccess(Row row, Reader reader) {}
+
+    private ReadAccess readAccess(long roundId, long classRoundId, long actor) {
+        requireReader(authz, actor);
+        lock(roundId, classRoundId, false);
+        var grant = reader(authz, actor);
+        var row = reviews.require(roundId, classRoundId);
+        if (grant == Reader.APPROVE && row.confirmedAt() == null) {
+            throw DrlProblem.notFound();
+        }
+        return new ReadAccess(row, grant);
+    }
+
+    private Row locked(long roundId, long classRoundId, long actor, boolean exclusive) {
+        requireReview(authz, actor);
+        lock(roundId, classRoundId, exclusive);
+        requireReview(authz, actor);
+        return reviews.require(roundId, classRoundId);
+    }
+
+    private void lock(long roundId, long classRoundId, boolean exclusive) {
+        var initial = classes.find(classRoundId).filter(row -> row.roundId() == roundId)
+                .orElseThrow(DrlProblem::notFound);
+        classes.lockClass(initial, exclusive);
+    }
+
+    private static void requireOpen(Row row) {
+        if (!row.open()) {
+            throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Đợt không còn mở.");
+        }
+    }
+
+    private void requireUnchanged(long classRoundId, Pair expected) {
+        if (!current(classRoundId).equals(expected)) {
             throw integrity();
         }
     }
 
-    private DrlReviewResponse.PdfEvidence evidence(long roundId, long classRoundId, int type) {
-        return jdbc.query("SELECT TOP(1) CONVERT(varchar(30),v.id),CONVERT(varchar(30),t.id),t.sha256,t.kich_thuoc_tep,checks.so_trang_pdf FROM dbo.RLVanBanKy v JOIN dbo.phien_ban_van_ban p ON p.id=v.PhienBanVanBanID JOIN dbo.tep_dinh_kem t ON t.id=p.tep_goc_id OUTER APPLY (SELECT TOP(1) k.so_trang_pdf FROM dbo.lan_kiem_tra_tep k WHERE k.tep_dinh_kem_id=t.id AND k.trang_thai_toan_ven=N'verified' AND k.trang_thai_cau_truc_pdf=N'valid' AND k.kieu_noi_dung_thuc_te=N'application/pdf' AND k.sha256_mong_doi=t.sha256 AND k.sha256_thuc_te=t.sha256 ORDER BY k.id DESC) checks WHERE v.LopDotID=? AND v.LoaiVanBan=? ORDER BY v.ID", (rs, i) -> new DrlReviewResponse.PdfEvidence(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), (Integer) rs.getObject(5), List.of("viewAttachment", "downloadPdf")), classRoundId, type).stream().findFirst().orElse(null);
+    private Pair current(long classRoundId) {
+        if (documents == null || files == null) {
+            throw DrlProblem.publicFailure(503, "STORAGE_UNAVAILABLE");
+        }
+        var links = dossiers.links(classRoundId);
+        if (links.size() != 2 || links.getFirst().type() != 1 || links.getLast().type() != 2
+                || links.getFirst().versionId() == links.getLast().versionId()) {
+            throw integrity();
+        }
+        try {
+            var originals = documents.describe("DRL", links.stream().map(DrlDossierRepository.Link::versionId).toList());
+            var minutes = signed(originals, links.getFirst(), "BIEN_BAN", Set.of("lop_truong", "gvcn"));
+            var summary = signed(originals, links.getLast(), "BANG_TONG_HOP", Set.of("lop_truong", "gvcn", "khoa"));
+            if (originals.size() != 2 || minutes.documentId() == summary.documentId()
+                    || minutes.snapshotSha256() == null || !minutes.snapshotSha256().equals(summary.snapshotSha256())) {
+                throw integrity();
+            }
+            return new Pair(minutes, summary);
+        } catch (ManagedDocuments.Problem failure) {
+            throw DrlProblem.publicFailure(failure.status(), failure.code());
+        } catch (FileProblem failure) {
+            throw fileFailure(failure);
+        }
     }
 
-    private void verifyPdfEvidence(long classRoundId) {
-        var managed = files.getIfAvailable();
-        if (managed == null) throw integrity();
-        var rows = jdbc.query("SELECT DISTINCT p.tep_goc_id,t.sha256,t.kich_thuoc_tep FROM dbo.RLVanBanKy v JOIN dbo.phien_ban_van_ban p ON p.id=v.PhienBanVanBanID JOIN dbo.tep_dinh_kem t ON t.id=p.tep_goc_id WHERE v.LopDotID=? AND v.LoaiVanBan IN (1,2)", (rs, i) -> new Object[] { rs.getLong(1), rs.getString(2), rs.getLong(3) }, classRoundId);
-        if (rows.size() != 2) throw DrlProblem.conflict("DRL_DOSSIER_STATE_CONFLICT", "Hồ sơ chưa đủ hai tài liệu bàn giao.");
-        try { for (var row : rows) { var pdf = managed.read((Long) row[0]); if (pdf.bytes().length != (Long) row[2] || !CaPdfPreflight.sha256(pdf.bytes()).equalsIgnoreCase((String) row[1])) throw integrity(); } }
-        catch (RuntimeException failure) { if (failure instanceof DrlProblem problem) throw problem; throw integrity(); }
+    private Document signed(List<Document> originals, DrlDossierRepository.Link link, String type, Set<String> roles) {
+        var original = originals.stream().filter(doc -> doc.versionId() == link.versionId() && type.equals(doc.type()))
+                .findFirst().orElseThrow(DrlRecordReviewService::integrity);
+        var document = dossiers.current(documents, original);
+        if (document.requestId() == null || document.fileId() == original.fileId()
+                || document.slots().size() != roles.size()
+                || !roles.equals(document.slots().stream().map(ManagedDocuments.Slot::role).collect(Collectors.toSet()))
+                || document.slots().stream().anyMatch(slot -> !"signed".equals(slot.state()))) {
+            throw integrity();
+        }
+        var scoped = files.describeScoped(document.fileId());
+        if (!DrlDossierService.FILE_SCOPE.equals(scoped.scope()) || !scoped.file().ready()
+                || document.sha256() == null || !document.sha256().equalsIgnoreCase(scoped.file().sha256())) {
+            throw integrity();
+        }
+        return document;
     }
 
-    private static DrlProblem integrity() { return DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "Không xác minh được toàn vẹn PDF."); }
-
-    private static String wire(java.sql.ResultSet rs, String name) throws java.sql.SQLException {
-        OffsetDateTime value = rs.getObject(name, OffsetDateTime.class);
-        return value == null ? null : DrlWire.wire(value.toInstant());
+    private ManagedFiles.Pdf readVerified(Document document) {
+        try {
+            var pdf = files.read(document.fileId());
+            if (pdf.id() != document.fileId() || pdf.bytes().length != document.size()
+                    || !CaPdfPreflight.sha256(pdf.bytes()).equalsIgnoreCase(document.sha256())) {
+                throw integrity();
+            }
+            return pdf;
+        } catch (FileProblem failure) {
+            throw fileFailure(failure);
+        } catch (IllegalStateException failure) {
+            throw integrity();
+        }
     }
-    private static List<String> actions(Object confirmed) { return confirmed == null ? List.of("review", "confirm") : List.of("review"); }
+
+    private static DrlProblem fileFailure(FileProblem failure) {
+        return failure.status() == 503 ? DrlProblem.publicFailure(503, "STORAGE_UNAVAILABLE") : integrity();
+    }
+
+    private static DrlProblem integrity() {
+        return DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "Không xác minh được hai bản PDF đã ký.");
+    }
+
+    private static DrlReviewResponse.PdfEvidence evidence(Document document) {
+        return new DrlReviewResponse.PdfEvidence(DrlWire.id(document.documentId()), DrlWire.id(document.fileId()),
+                document.fileName(), "application/pdf", document.sha256(), Long.toString(document.size()),
+                document.pageCount(), List.of("viewAttachment", "downloadPdf"));
+    }
 }

@@ -286,6 +286,45 @@ test('an advisor reads saved class scores as text with zero retained', async t =
   assert.equal(fixture.writes.length, 0);
 });
 
+test('advisor ballot separates the locked class result from a zero adjustment and a non-assessment zero', async t => {
+  const { page, fixture } = await session(t, { readOnly: true, context: {
+    classLockedAt: new Date().toISOString(), completedCount: 2, classScoredCount: 1, blockerCount: 0,
+  } });
+  fixture.scores = fixture.scores.map((row, index) => ({ ...row, classScore: index ? '3.5' : '4.0' }));
+  fixture.rows = [
+    { ...fixture.rows[0], classScored: true, classScoredAt: new Date().toISOString(), blockingReasons: [],
+      lockedClassScoreSource: 'LT_CHAM', lockedClassTotal: '7.5', classTotal: '7.5', classRating: 'Khá',
+      officeTotal: '0.0', finalScore: '0.0', finalRating: 'Kém' },
+    { ...fixture.rows[1], lockedClassScoreSource: 'KHONG_TU_DANH_GIA', lockedClassTotal: '0.0',
+      classTotal: '0.0', classRating: 'Kém', finalScore: '0.0', finalRating: 'Kém' },
+  ];
+  await openBallot(page);
+  const result = page.getByRole('region', { name: 'Kết quả đánh giá' });
+  assert.equal(await result.count(), 1);
+  const value = label => result.getByText(label, { exact: true }).locator('..').getByRole('definition').allTextContents();
+  assert.deepEqual(await value('Điểm lớp chốt'), ['7,5 · Khá', 'LT chấm']);
+  assert.deepEqual(await value('Điểm CTSV'), ['0,0']);
+  assert.deepEqual(await value('Điểm cuối'), ['0,0 · Kém', 'Chưa chính thức']);
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await assertCleanViewport(page, 'adjusted class ballot', `${output}/adjusted-ballot-${viewport.width}.png`);
+  }
+  await page.setViewportSize(VIEWPORTS[0]);
+  await page.getByRole('link', { name: 'Về tổng quan lớp' }).click();
+  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
+  await page.getByRole('table', { name: 'Bảng chấm điểm lớp' }).waitFor();
+  assert.equal(await page.getByText('MSSV 00010002', { exact: true }).count(), 1);
+  assert.deepEqual(await value('Điểm lớp chốt'), ['0,0 · Kém', 'Không tự đánh giá']);
+  assert.deepEqual(await value('Điểm CTSV'), ['—']);
+  assert.deepEqual(await value('Điểm cuối'), ['0,0 · Kém', 'Chưa chính thức']);
+  const totals = page.getByRole('row').filter({ hasText: 'Tổng điểm' }).getByRole('cell');
+  assert.deepEqual(await totals.allTextContents(), ['10,0', '0,0', '0,0']);
+  const unscored = page.getByRole('row').filter({ hasText: 'Chuyên cần và thái độ học tập' }).getByRole('cell').last();
+  assert.equal(await unscored.getByText('—', { exact: true }).count(), 1);
+  assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
+  assert.equal(fixture.writes.length, 0);
+});
+
 test('an unconfirmed student never exposes personal draft values or a class suggestion', async t => {
   const { page, fixture } = await session(t);
   await openOverview(page);
@@ -328,6 +367,27 @@ test('saving a real zero and closing the class preserves the two zero sources an
   assert.equal(fixture.writes[1].headers['if-match'], undefined);
   assert.equal(fixture.writes[1].headers['idempotency-key'], undefined);
   assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+});
+
+for (const deniedStatus of ['BLOCKING', 'ALL']) test(`class access lost while reading ${deniedStatus} clears roster, context and close dialog`, async t => {
+  const options = {};
+  const { page, fixture } = await session(t, options);
+  await openOverview(page);
+  assert.equal(await page.getByText('00010002', { exact: true }).count(), 1);
+  options.deniedStatus = deniedStatus;
+  await button(page, 'Chốt điểm lớp').click();
+  const error = deniedStatus === 'BLOCKING' ? 'Không tìm thấy lớp hoặc phiếu trong phạm vi được phép.' : 'Bạn không còn quyền thực hiện thao tác này.';
+  await page.getByText(error).waitFor({ state: 'attached' });
+  assert.equal(await page.getByRole('dialog', { includeHidden: true }).count(), 0);
+  assert.equal(await page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', includeHidden: true }).count(), 0);
+  assert.doesNotMatch(await page.locator('body').textContent(), /00010001|00010002|Trần Minh Bình/);
+  const readsBeforeRetry = fixture.calls.filter(call => call.path === classEndpoint + '/801').length;
+  options.deniedStatus = undefined;
+  await button(page, 'Thử đọc lại').click();
+  await page.getByText('00010002', { exact: true }).waitFor();
+  assert.equal(fixture.calls.filter(call => call.path === classEndpoint + '/801').length, readsBeforeRetry + 1);
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(fixture.writes.length, 0);
 });
 
 test('a blocked close dialog explains the blocker and opens its ballot without sending a close command', async t => {
@@ -528,12 +588,17 @@ test('losing read permission clears the student and local class scores from the 
   const options = {};
   const { page, fixture } = await session(t, options);
   await openBallot(page);
+  const identity = page.getByRole('region', { name: 'Sinh viên được chấm' });
+  assert.equal(await identity.getByText('MSSV 00010001', { exact: true }).count(), 1);
+  assert.equal(await identity.getByText('Nguyễn Minh An', { exact: true }).count(), 1);
+  assert.equal(await identity.getByText('25T1', { exact: true }).count(), 1);
   await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).fill('3,0');
   options.readDenied = true;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByRole('alert').filter({ hasText: 'Bạn không còn quyền thực hiện thao tác này.' }).waitFor();
   assert.equal(await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).count(), 0);
   assert.equal(await page.getByText(/MSSV 00010001/).count(), 0);
+  assert.equal(await identity.count(), 0);
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -813,3 +878,25 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+for (const viewport of VIEWPORTS) test(`DRL-117 class roster shows final score only for adjustments at ${viewport.width}`, async t => {
+  const { page, fixture } = await session(t, { viewport, readOnly: true, context: {
+    classLockedAt: '2026-12-22T10:00:00Z', classScoredCount: 1, completedCount: 2, blockerCount: 0,
+  } });
+  fixture.rows = [
+    { ...fixture.rows[0], classTotal: '7.5', classRating: 'Khá', classScored: true,
+      officeTotal: '0.0', finalScore: '0.0', finalRating: null, blockingReasons: [] },
+    { ...fixture.rows[1], classTotal: '0.0', classRating: 'Kém', finalScore: '0.0', finalRating: 'Kém' },
+  ];
+  await openOverview(page);
+  const adjusted = page.getByRole('row').filter({ hasText: '00010001' });
+  const unchanged = page.getByRole('row').filter({ hasText: '00010002' });
+  assert.equal(await adjusted.getByText('7,5 Khá', { exact: true }).count(), 1);
+  assert.equal(await adjusted.getByText('CTSV 0,0', { exact: true }).count(), 1);
+  assert.equal(await adjusted.getByText('Điểm cuối 0,0', { exact: true }).count(), 1);
+  assert.equal(await unchanged.getByText('0,0 Kém', { exact: true }).count(), 1);
+  assert.equal(await unchanged.getByText(/Điểm cuối/).count(), 0);
+  await adjusted.getByText('Điểm cuối 0,0', { exact: true }).scrollIntoViewIfNeeded();
+  await assertCleanViewport(page, 'class adjustment', output + '/adjustment-' + viewport.width + '.png');
+  assert.equal(fixture.writes.length, 0);
+});

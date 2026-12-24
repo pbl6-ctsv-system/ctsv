@@ -4,6 +4,7 @@ import type { SubsystemAreaPageProps } from '../../../shared/authz/authzTypes';
 import { DrlChunkErrorBoundary } from '../shared/DrlChunkErrorBoundary';
 import styles from './DrlAreaPage.module.css';
 
+const ResultsPage = lazy(() => import('../results/ResultsPage').then(module => ({ default: module.ResultsPage })));
 const FormsPage = lazy(() => import('../forms/FormsPage').then(module => ({ default: module.FormsPage })));
 const RoundsPage = lazy(() => import('../rounds/RoundsPage').then(module => ({ default: module.RoundsPage })));
 const PersonalPage = lazy(() => import('../personal/PersonalPage').then(module => ({ default: module.PersonalPage })));
@@ -91,6 +92,13 @@ export function DrlAreaPage({
     );
   }
 
+  if (!missing && !degraded && client && scope === 'QUAN_LY'
+      && activeSubMenu?.id === 'drl-results' && managementPermissions.includes('drl.round.read')) {
+    return <DrlChunkErrorBoundary resetKey={currentUrl}><Suspense fallback={lazyFallback}>
+      <ResultsPage key={client.sessionGeneration()} client={client} />
+    </Suspense></DrlChunkErrorBoundary>;
+  }
+
   if (!missing && !degraded && client && scope === 'LOP') {
     return <DrlChunkErrorBoundary resetKey={currentUrl}><Suspense fallback={lazyFallback}>
       <ClassPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl}
@@ -128,6 +136,9 @@ export function DrlAreaPage({
               currentUrl={currentUrl}
               canManage={managementPermissions.includes('drl.round.manage')}
               canReview={managementPermissions.includes('drl.record.review')}
+              canApprove={managementPermissions.includes('drl.round.approve')}
+              canReadRound={managementPermissions.includes('drl.round.read')}
+              canAdjust={managementPermissions.includes('drl.record.adjust')}
               onNavigate={onNavigate}
               onRefreshAuthz={onRetryDegraded}
             />

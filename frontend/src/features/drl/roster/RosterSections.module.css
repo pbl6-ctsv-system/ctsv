@@ -107,6 +107,8 @@
   z-index: 22;
   display: flex;
   flex-direction: column;
+  max-width: min(24rem, calc(100vw - 2 * var(--ed-sp-3)));
+  max-height: min(30rem, calc(100dvh - 8rem));
   min-height: 0;
   padding: 6px;
   gap: 6px;
@@ -121,6 +123,7 @@
 }
 
 .choices {
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -236,7 +239,7 @@ label.person:hover {
 }
 
 .checkbox input,
-.person input,
+.person > input,
 .choices input {
   width: 16px;
   height: 16px;
@@ -341,7 +344,7 @@ label.person:not(:has(:disabled)) {
   cursor: pointer;
 }
 
-.person input,
+.person > input,
 .person small {
   display: block;
   margin-top: 3px;
@@ -446,4 +449,30 @@ label.person:not(:has(:disabled)) {
     bottom: calc(-1 * var(--ed-sp-3));
     padding-bottom: var(--ed-sp-5);
   }
+}
+
+.deadlineDate input {
+  width: 100%;
+  min-width: 0;
+}
+
+.deadlineCounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ed-sp-2);
+  padding-block: var(--ed-sp-3);
+  margin: 0;
+  border-top: 1px solid var(--ed-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.deadlineCounts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.deadlineCounts dt:first-child,
+.deadlineCounts dd:first-of-type {
+  font-weight: 600;
+  color: var(--ed-accent);
 }

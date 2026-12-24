@@ -75,11 +75,13 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
                 staffIds.add(state.representativeId());
             }
             var people = staffIds.isEmpty() ? Map.<Long, StaffReferenceSource.Staff>of() : staff.staffIdentities(staffIds);
+            var now = classes.serverTime();
+            boolean classVisible = row.classStartAt() == null || now == null || !now.isBefore(row.classStartAt());
             var decisions = new ArrayList<AuthorizationDecision>();
-            if (identity.studentId() != null && identity.studentId().equals(row.leaderId())) {
+            if (classVisible && identity.studentId() != null && identity.studentId().equals(row.leaderId())) {
                 decisions.add(authz.checkDynamic(LOP_TRUONG, DRL, "drl.class.read"));
             }
-            if (row.advisorId() != null && matches(people.get(row.advisorId()), identity.userId())) {
+            if (classVisible && row.advisorId() != null && matches(people.get(row.advisorId()), identity.userId())) {
                 decisions.add(authz.checkDynamic(GVCN, DRL, "drl.class.read"));
             }
             if (state.submittedToFacultyAt() != null && state.representativeId() != null
@@ -87,14 +89,28 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
                 decisions.add(authz.checkDynamic(KHOA, DRL, "drl.unit.read"));
             }
             if (state.facultySignedAt() != null) {
-                if (allowed(authz.checkManagement(identity.userId(), DRL, "drl.record.review"))
-                        || allowed(authz.checkManagement(identity.userId(), DRL, "drl.record.adjust"))) {
+                var review = authz.checkManagement(identity.userId(), DRL, "drl.record.review");
+                if (allowed(review)) {
                     return true;
+                }
+                if (specialDenial(review)) {
+                    decisions.add(review);
+                }
+                var adjust = authz.checkManagement(identity.userId(), DRL, "drl.record.adjust");
+                if (allowed(adjust)) {
+                    return true;
+                }
+                if (specialDenial(adjust)) {
+                    decisions.add(adjust);
                 }
             }
             if (state.ctsvConfirmedAt() != null) {
-                if (allowed(authz.checkManagement(identity.userId(), DRL, "drl.round.approve"))) {
+                var approve = authz.checkManagement(identity.userId(), DRL, "drl.round.approve");
+                if (allowed(approve)) {
                     return true;
+                }
+                if (specialDenial(approve)) {
+                    decisions.add(approve);
                 }
             }
             if (decisions.stream().anyMatch(value -> value != null && value.allowed())) {
@@ -119,5 +135,10 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
 
     private static boolean allowed(AuthorizationDecision decision) {
         return decision != null && decision.allowed();
+    }
+
+    private static boolean specialDenial(AuthorizationDecision decision) {
+        return decision != null && !decision.allowed()
+                && decision.reason() != FoundationAuthzPort.DenialReason.PERMISSION_DENIED;
     }
 }

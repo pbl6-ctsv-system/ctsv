@@ -100,6 +100,7 @@ final class FileMetadata {
             )
             SELECT
                 CASE WHEN EXISTS(SELECT 1 FROM applications) OR EXISTS(SELECT 1 FROM templates)
+                    OR EXISTS(SELECT 1 FROM dbo.RLDieuChinhDiem WHERE TepToTrinhID=@file)
                     OR EXISTS(SELECT 1 FROM dbo.phien_ban_van_ban WHERE tep_goc_id=@file)
                     OR EXISTS(SELECT 1 FROM dbo.buoc_ky WHERE tep_anh_chu_ky_id=@file)
                     OR EXISTS(SELECT 1 FROM dbo.uy_quyen_ky WHERE tep_minh_chung_id=@file)

@@ -9,13 +9,16 @@ import { RoundWorkspaceView } from './RoundWorkspaceView';
 import styles from './RoundsPage.module.css';
 
 const BASE_PATH = '/quan-ly/drl/dot';
-export type WorkspaceTab = 'lich' | 'phan-cong' | 'danh-sach-xet' | 'ban-giao';
+export type WorkspaceTab = 'lich' | 'phan-cong' | 'danh-sach-xet' | 'ban-giao' | 'dieu-chinh' | 'cong-bo';
 
 export interface RoundsPageProps {
   client: AuthClient;
   currentUrl: string;
   canManage: boolean;
   canReview?: boolean;
+  canAdjust?: boolean;
+  canReadRound?: boolean;
+  canApprove?: boolean;
   onNavigate: (path: string, replace?: boolean) => void;
   onRefreshAuthz?: () => void;
 }
@@ -26,14 +29,16 @@ function buildRoundUrl(roundId: string, tab: WorkspaceTab = 'lich'): string {
   return `${BASE_PATH}?${params}`;
 }
 
-function parseTab(raw: string | null, canManage: boolean, canReview: boolean): WorkspaceTab {
+function parseTab(raw: string | null, canManage: boolean, canReview: boolean, canAdjust: boolean, canSeeProgress: boolean): WorkspaceTab {
+  if (canSeeProgress && raw === 'cong-bo') return raw;
+  if (canAdjust && raw === 'dieu-chinh') return raw;
   if (canReview && raw === 'ban-giao') return raw;
   if (canManage && raw === 'phan-cong') return raw;
   if (canManage && (raw === 'chon-sinh-vien' || raw === 'danh-sach-xet')) return 'danh-sach-xet';
   return 'lich';
 }
 
-export function RoundsPage({ client, currentUrl, canManage, canReview = false, onNavigate, onRefreshAuthz }: RoundsPageProps) {
+export function RoundsPage({ client, currentUrl, canManage, canReview = false, canAdjust = false, canReadRound = false, canApprove = false, onNavigate, onRefreshAuthz }: RoundsPageProps) {
   const [created, setCreated] = useState<string>();
   const [deleted, setDeleted] = useState<RoundDetail>();
   const [prefill, setPrefill] = useState<RoundDetail>();
@@ -52,11 +57,14 @@ export function RoundsPage({ client, currentUrl, canManage, canReview = false, o
         key={roundId}
         client={client}
         roundId={roundId}
-        tab={parseTab(rawTab, canManage, canReview)}
+        tab={parseTab(rawTab, canManage, canReview, canAdjust, canReadRound || canApprove)}
         checkOnEntry={canManage && params.get('check') === '1'}
         editOnEntry={canManage && rawTab === 'chon-sinh-vien'}
         canManage={canManage}
         canReview={canReview}
+        canAdjust={canAdjust}
+        canApprove={canApprove}
+        canReadRound={canReadRound}
         basePath={returnTo}
         buildRoundUrl={buildRoundUrl}
         initialNotice={showCreated ? 'Đã tạo đợt. Chọn sinh viên theo Khoa, lớp hoặc toàn trường.' : undefined}

@@ -133,7 +133,7 @@ class DrlPersonalServiceTest {
     void ownLiveClassTotalIsVisibleEvenWhenSelfScoresAreHiddenByTheSchedule() {
         var row = new Row(31, 21, 41, 51, 61, 81, 91, 71, "DRL-2510-01", "Đợt 2510", RoundStatus.OPEN,
                 NOW.plusSeconds(10), NOW.plusSeconds(100), null, true, NOW.minusSeconds(10),
-                null, 1, "2.4", "6.7", null, null);
+                null, 1, "2.4", "6.7", null, null, null, null, null, null, null);
         when(repository.find(31)).thenReturn(Optional.of(row));
         when(repository.list(21, RoundStatus.OPEN, 0, 20)).thenReturn(new DrlPersonalRepository.Page(List.of(row), 1));
         var detail = service.detail(OWNER, 31);
@@ -147,7 +147,7 @@ class DrlPersonalServiceTest {
     void ownLockedZeroPreservesItsSourceAndTakesPrecedenceOverLiveScores() {
         var row = new Row(31, 21, 41, 51, 61, 81, 91, 71, "DRL-2510-01", "Đợt 2510", RoundStatus.OPEN,
                 NOW.minusSeconds(100), NOW.minusSeconds(10), null, false, null,
-                NOW.minusSeconds(1), 1, "9.0", null, "0.0", "KHONG_TU_DANH_GIA");
+                NOW.minusSeconds(1), 1, "9.0", null, "0.0", "KHONG_TU_DANH_GIA", null, null, null, null, null);
         when(repository.find(31)).thenReturn(Optional.of(row));
         var detail = service.detail(OWNER, 31);
         assertThat(detail.ballot().classTotal()).isEqualTo("0.0");
@@ -161,12 +161,25 @@ class DrlPersonalServiceTest {
     void actualSavedClassZeroIsVisibleWithoutInventingASnapshotSource() {
         var row = new Row(31, 21, 41, 51, 61, 81, 91, 71, "DRL-2510-01", "Đợt 2510", RoundStatus.OPEN,
                 NOW.minusSeconds(100), NOW.plusSeconds(100), null, true, NOW.minusSeconds(10),
-                null, 1, "2.4", "0.0", null, null);
+                null, 1, "2.4", "0.0", null, null, null, null, null, null, null);
         when(repository.find(31)).thenReturn(Optional.of(row));
         var detail = service.detail(OWNER, 31);
         assertThat(detail.ballot().classTotal()).isEqualTo("0.0");
         assertThat(detail.ballot().lockedClassTotal()).isNull();
         assertThat(detail.ballot().lockedClassScoreSource()).isNull();
+    }
+
+    @Test
+    void finalRatingUsesFinalScoreWhenOfficeTotalExistsWithoutClassTotal() {
+        var row = new Row(31, 21, 41, 51, 61, 81, 91, 71, "DRL-2510-01", "Đợt 2510", RoundStatus.PUBLISHED,
+                NOW.minusSeconds(100), NOW.minusSeconds(50), null, true, NOW.minusSeconds(60),
+                NOW.minusSeconds(10), 1, "2.4", null, null, null, "85.0", null, "Tốt", "Điều chỉnh", NOW.minusSeconds(5));
+        when(repository.find(31)).thenReturn(Optional.of(row));
+        var detail = service.detail(OWNER, 31);
+        assertThat(detail.ballot().classTotal()).isNull();
+        assertThat(detail.ballot().classRating()).isNull();
+        assertThat(detail.ballot().finalScore()).isEqualTo("85.0");
+        assertThat(detail.ballot().finalRating()).isEqualTo("Tốt");
     }
 
     static Row row(RoundStatus status, boolean confirmed, Instant locked, int count, String total) {

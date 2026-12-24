@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
-import pbl6.ctsv.drl.service.review.DrlRecordReviewService;
 
 @Configuration(proxyBeanMethods = false)
 @ImportAutoConfiguration(DrlAuthzBeans.class)
@@ -23,13 +22,6 @@ public class DrlConfiguration {
     @ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled"}, havingValue = "true")
     DrlSigningLedger drlSigningLedger(JdbcTemplate jdbc) {
         return new DrlSigningLedger(jdbc);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled"}, havingValue = "true")
-    DrlRecordReviewService drlRecordReviewService(JdbcTemplate jdbc, org.springframework.transaction.PlatformTransactionManager manager,
-                                                  org.springframework.beans.factory.ObjectProvider<pbl6.ctsv.shared.files.ManagedFiles> files) {
-        return new DrlRecordReviewService(jdbc, manager, files);
     }
 
     @Bean

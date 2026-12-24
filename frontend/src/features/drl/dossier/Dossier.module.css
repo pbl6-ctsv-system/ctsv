@@ -26,13 +26,14 @@
 .readOnlyMeeting dd { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tableScroll { overflow-x: auto; }
 .table { width: 100%; }
-.table :is(th, td) { padding: 12px; border-bottom: 1px solid var(--ed-border); text-align: left; vertical-align: top; }
+.table :is(th, td) { padding: 12px; border-bottom: 1px solid var(--ed-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .table td:first-child { font-variant-numeric: tabular-nums; }
 .table select { min-width: 180px; }
 .readiness { min-width: 660px; }
 .readiness td:first-child { white-space: nowrap; font-weight: 600; }
 .readiness td:nth-child(2) { white-space: nowrap; }
-.readerHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.readerHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.readerHeader > :first-child { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 1400px) {
   .meetingLayout { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
 }

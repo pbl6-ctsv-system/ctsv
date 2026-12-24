@@ -1,14 +1,16 @@
 .criteria { min-width: 820px; }
 .selfCol { width: 132px; }
 .overview { gap: 16px; }
+.header, .contextNavigation { min-width: 0; }
+.title { min-width: 0; overflow-wrap: anywhere; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; min-width: 0; }
 .filterControls { display: flex; flex: 1 1 430px; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .searchFilter { flex: 1 1 230px; max-width: 400px; }
 .filterControls > select { flex: 0 1 190px; max-width: 100%; }
 .table { min-width: 760px; }
-.table :is(td, th) { padding: 12px; border-bottom: 1px solid var(--ed-border); vertical-align: top; }
+.table :is(td, th) { padding: 12px; border-bottom: 1px solid var(--ed-border); vertical-align: top; overflow-wrap: anywhere; }
 .table small { display: block; color: var(--ed-text-2); margin-top: 4px; }
-.scoreCell { width: 180px; text-align: center; font-variant-numeric: tabular-nums; }
+.scoreCell { width: 180px; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scoreValue { font-weight: 600; }
 .classContext { display: grid; gap: 12px; min-width: 0; }
 .identity { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; font-size: var(--ed-text-compact); }

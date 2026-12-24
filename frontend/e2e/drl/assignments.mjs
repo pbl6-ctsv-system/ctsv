@@ -80,6 +80,16 @@ function scenario({ status = 'DRAFT', missing = false, expired = false, late = f
     state.writes.push({ method, endpoint, tag, body });
     if (state.denySave) return problem(route, 403, 'PERMISSION_DENIED');
     if (state.stale) return problem(route, 412, 'ETAG_MISMATCH');
+    if (body.leaderStudentId === null || body.advisorStaffId === null || body.representativeStaffId === null) {
+      const current = body.representativeStaffId === null ? overview.facultyScopes[0] : overview.classScopes[0];
+      const target = body.representativeStaffId === null ? current.representative
+        : body.leaderStudentId === null ? current.leader : current.advisor;
+      target.assigned = null;
+      target.issue = 'MISSING';
+      round.scope.missingCount = 1;
+      overview.allowedActions = [];
+      return route.fulfill({ headers: { ETag: '"cleared"' }, json: current });
+    }
     if (endpoint === '/phan-cong/lop/6001') {
       const current = overview.classScopes[0];
       const leader = body.leaderStudentId === pick.LEADER.id;
@@ -262,6 +272,34 @@ test('DRL-105 · mở muộn có cảnh báo, 412 không tự gửi lại và y�
   assert.equal(state.writes.length, 1);
 });
 
+for (const [role, label, body, viewport] of [
+  ['LEADER', /^Lớp trưởng ·/, { leaderStudentId: null, advisorStaffId: '202', reason: null }, VIEWPORTS[0]],
+  ['ADVISOR', /^GVCN ·/, { leaderStudentId: '203', advisorStaffId: null, reason: null }, VIEWPORTS[1]],
+  ['REPRESENTATIVE', /^Đại diện Khoa ·/, { representativeStaffId: null, reason: null }, VIEWPORTS[2]],
+]) {
+  test(`DRL-105 · gỡ phân công ${role} ở đợt đã lập chỉ xóa đúng vị trí và chặn mở`, async t => {
+    const state = scenario();
+    const page = await visit(t, state, '&tab=phan-cong', viewport);
+    await page.getByRole('button', { name: label }).click();
+    await choice(page, role).waitFor();
+    const clear = page.getByRole('radio', { name: 'Gỡ phân công' });
+    assert.equal(await clear.isVisible(), true);
+    await clear.check();
+    await snapshot(page, 'clear', viewport.width);
+    assert.equal(state.writes.length, 0);
+    await button(page, 'Lưu thay đổi').click();
+    await page.getByText('Đã lưu phân công.').waitFor();
+    const faculty = role === 'REPRESENTATIVE';
+    assert.deepEqual(state.writes, [{
+      method: 'PUT', endpoint: faculty ? '/phan-cong/khoa/5001' : '/phan-cong/lop/6001',
+      tag: faculty ? '"faculty-tag"' : '"class-tag"', body,
+    }]);
+    await button(page, check).click();
+    await page.getByText('Còn 1 vị trí cần phân công hợp lệ.').waitFor();
+    assert.equal(await openDialog(page).count(), 0);
+  });
+}
+
 test('DRL-105 · khóa người đã ký, thay GVCN riêng với lý do và giữ nguyên LT', async t => {
   const state = scenario({ status: 'OPEN', blocked: true });
   const page = await visit(t, state);
@@ -271,6 +309,7 @@ test('DRL-105 · khóa người đã ký, thay GVCN riêng với lý do và gi�
   await page.getByRole('button', { name: /^GVCN ·/ }).click();
   await page.getByLabel('Phạm vi tìm GVCN').selectOption('ALL_FACULTIES');
   await choice(page, 'ADVISOR').check();
+  assert.equal(await page.getByRole('radio', { name: 'Gỡ phân công' }).count(), 0);
   const save = button(page, 'Lưu thay đổi');
   if (await save.isEnabled()) await save.click();
   assert.equal(state.writes.length, 0);

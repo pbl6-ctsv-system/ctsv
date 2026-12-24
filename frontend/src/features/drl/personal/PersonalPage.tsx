@@ -3,11 +3,12 @@ import { EditorialTabs, ModalDialog, PaginationBar, StatePanel, kitStyles as kit
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { getPersonal, listPersonal, writePersonal, type Lifecycle } from '../api/personal';
+import { getPersonal, listPersonal, writePersonal, type Lifecycle, type PersonalItem } from '../api/personal';
 import { isId } from '../api/codec';
 import { useDrlRead } from '../shared/useDrlRead';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
 import { formatShortVnDateTime as date } from '../shared/format';
+import { classSourceLabel, scoreText } from '../classes/classModel';
 import { CriteriaTable } from './CriteriaTable';
 import { detailScores, evaluateScores, formatTenths, preparePersonal, statusLabel, writable, type ScoreIssue } from './personalModel';
 import { useBallotDraft } from './useBallotDraft';
@@ -130,6 +131,7 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
                 <th scope="col">Hạn xác nhận</th>
                 <th scope="col">Điểm cá nhân</th>
                 <th scope="col">Điểm lớp</th>
+                <th scope="col">Điểm cuối</th>
                 <th scope="col">Thao tác</th>
               </tr>
             </thead>
@@ -144,11 +146,18 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
                   {date(item.effectiveSelfDeadline)}
                   {item.extendedDeadline && <small>Hạn bổ sung</small>}
                 </td>
-                <td className={styles.numeric}>{item.selfTotal?.replace('.', ',') ?? '—'}</td>
+                <td className={styles.numeric}>{scoreText(item.selfTotal)}</td>
                 <td className={styles.numeric}>
-                  <span>{item.classTotal?.replace('.', ',') ?? '—'}</span>
+                  {item.classRating && <small>{item.classRating}</small>}
+                  <span>{scoreText(item.classTotal)}</span>
                   {item.classTotal !== null && item.roundStatus !== 'PUBLISHED' && <small>Chưa chính thức</small>}
-                  {item.lockedClassScoreSource && <small>{item.lockedClassScoreSource === 'LT_CHAM' ? 'LT chấm' : 'Không tự đánh giá'}</small>}
+                  {item.lockedClassScoreSource && <small>{classSourceLabel(item.lockedClassScoreSource)}</small>}
+                </td>
+                <td>
+                  <strong>{scoreText(item.finalScore)} {item.finalRating}</strong>
+                  {item.officeTotal != null && <small>CTSV điều chỉnh còn {scoreText(item.officeTotal)}</small>}
+                  {item.adjustmentReason && <small>{item.adjustmentReason}</small>}
+                  {item.adjustedAt && <small>{date(item.adjustedAt)}</small>}
                 </td>
                 <td>
                   <a
@@ -170,6 +179,34 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
       {outOfRange && <button type="button" className={`${kit.btn} ${kit.btnSecondary}`}
         onClick={() => onNavigate(pageUrl(lifecycle, 0, size))}>Về trang đầu</button>}
     </div>
+  </section>;
+}
+
+function ratingText(value: string | null, rating: string | null) {
+  const score = scoreText(value);
+  return rating ? `${score} · ${rating}` : score;
+}
+
+function PersonalResult({ item }: { item: PersonalItem }) {
+  if (!item.published && !item.classLockedAt && item.classTotal === null && item.finalScore === null && item.officeTotal === null) {
+    return null;
+  }
+  return <section aria-label="Kết quả đánh giá">
+    <dl className={drl.factStrip}>
+      <div>
+        <dt>Điểm lớp</dt>
+        <dd>{ratingText(item.classTotal, item.classRating)}</dd>
+        {item.lockedClassScoreSource && <dd>{classSourceLabel(item.lockedClassScoreSource)}</dd>}
+      </div>
+      <div><dt>Điểm CTSV</dt><dd>{scoreText(item.officeTotal)}</dd></div>
+      <div>
+        <dt>Điểm cuối</dt>
+        <dd>{ratingText(item.finalScore, item.finalRating)}</dd>
+        <dd>{item.published ? 'Đã công bố' : 'Chưa chính thức'}</dd>
+      </div>
+      {item.adjustmentReason && <div><dt>Lý do điều chỉnh</dt><dd>{item.adjustmentReason}</dd></div>}
+      {item.adjustedAt && <div><dt>Thời điểm điều chỉnh</dt><dd>{date(item.adjustedAt)}</dd></div>}
+    </dl>
   </section>;
 }
 
@@ -296,6 +333,7 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
       {detail.selfConfirmedAt ? ` · Xác nhận lúc ${date(detail.selfConfirmedAt)}` : ''}
     </p>
     {!writable(detail, now) && !detail.selfConfirmed && !detail.classLockedAt && detail.roundStatus === 'OPEN' && <p className={styles.message}>Hiện không thể ghi điểm. Hãy kiểm tra thời hạn và quyền của phiếu.</p>}
+    <PersonalResult item={detail} />
     <h2 className={styles.formTitle}>{detail.form.title} · Phiên bản {detail.form.formVersion}</h2>
     {detail.form.generalInstructions && <p className={styles.guidance}>{detail.form.generalInstructions}</p>}
     <CriteriaTable

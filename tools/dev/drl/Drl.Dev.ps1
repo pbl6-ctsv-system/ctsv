@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Apply', 'CheckLauncher')][string]$Action = 'Check',
+    [ValidateSet('Check', 'Apply', 'CheckLauncher', 'CheckSync', 'Sync')][string]$Action = 'Check',
     [ValidatePattern('^[0-9]{1,20}\z')][string]$Specialist,
     [ValidatePattern('^[0-9]{1,20}\z')][string]$Deputy,
     [switch]$ConfirmSpecialistEmployment,
@@ -95,6 +95,55 @@ function Get-DrlBootstrap($Token) {
     return $body
 }
 
+function Get-DrlInitialSyncKey {
+    # CheckLauncher has already verified the checkout, SQL instance, owner and marker.
+    $query = 'SET NOCOUNT ON; SELECT CONVERT(varchar(36),database_guid) FROM sys.database_recovery_status WHERE database_id=DB_ID()'
+    $line = & sqlcmd.exe -S "tcp:127.0.0.1,$sqlPort" -d ctsv_dev -E -C -b -r 1 -h -1 -W -Q $query
+    if ($LASTEXITCODE -ne 0 -or -not [guid]::TryParse((($line -join '').Trim()), [ref]([guid]::Empty))) {
+        throw 'Cannot verify the DEV database identity.'
+    }
+    $database = [guid](($line -join '').Trim())
+    $path = Join-Path $devHome "drl-initial-sync-$database.key"
+    if (-not (Test-Path -LiteralPath $path)) {
+        $stream = [IO.File]::Open($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $stream.Write([Text.Encoding]::ASCII.GetBytes([guid]::NewGuid().ToString())) }
+        finally { $stream.Dispose() }
+    }
+    $key = [IO.File]::ReadAllText($path)
+    if ($key -cnotmatch '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\z') {
+        throw 'Unexpected initial SYNC key. Reconcile the group before continuing.'
+    }
+    return $key
+}
+
+function Invoke-DrlInitialSync($Token, [switch]$Start) {
+    $path = '/api/ctsv/nen-tang/quan-tri/dong-bo'
+    $overview = Get-DrlResponse (Invoke-DrlRequest "$path/tong-quan" $Token) 'SYNC overview'
+    $source = $overview.source
+    if (-not $source.configured -or -not $source.active -or $source.sourceCode -cne 'DEV-SIS-SYNC') {
+        throw 'Expected an active DEV-SIS-SYNC source.'
+    }
+    $ready = $overview.readiness
+    if ($overview.activeGroups.Count -eq 0 -and (-not $overview.latestGroup -or $overview.latestGroup.status -ceq 'SUCCESS') -and
+        $ready.totalCount -eq 27 -and $ready.readyCount -eq 27 -and $ready.errorCount -eq 0 -and
+        $ready.dirtyCount -eq 0 -and $ready.runningCount -eq 0 -and $ready.missingCount -eq 0 -and
+        $ready.epochConsistent -and $ready.sourceEpoch) {
+        return 'SYNC READY 27/27'
+    }
+    if (-not $Start -or $overview.activeGroups.Count -or $overview.latestGroup -or
+        $ready.totalCount -ne 27 -or $ready.missingCount -ne 27 -or $ready.readyCount -or
+        $ready.runningCount -or $ready.dirtyCount -or $ready.errorCount) {
+        throw 'SYNC not ready. Inspect the current group in /quan-tri/dong-bo.'
+    }
+    $body = @{ scope = 'ALL'; reason = 'DEV DRL: initial SIS synchronization' }
+    $response = Invoke-DrlRequest "$path/goi" $Token $body (Get-DrlInitialSyncKey)
+    if ($null -eq $response -or $response.Status -ne 202 -or -not $response.Body -or
+        $response.Body.scope -cne 'ALL' -or -not [guid]::TryParse($response.Body.groupId, [ref]([guid]::Empty))) {
+        throw 'SYNC dispatch not confirmed. Run CheckSync and inspect /quan-tri/dong-bo before retrying.'
+    }
+    return "SYNC ACCEPTED $($response.Body.groupId). Run CheckSync before preparing rounds."
+}
+
 function Get-DrlAdminBootstrap($Token, [string]$Specialist, [string]$Deputy) {
     $body = Get-DrlBootstrap $Token
     if ('ctsv.roles.manage' -cnotin $body['platformPermissions']) {
@@ -113,13 +162,13 @@ function Get-DrlAdminBootstrap($Token, [string]$Specialist, [string]$Deputy) {
 function Get-DrlPersona([string]$Username, [string]$RoleCode, $AdminToken, [bool]$ConfirmEmployment) {
     $accounts = Get-DrlResponse (Invoke-DrlRequest "$authPath/tai-khoan?q=$Username&active=true&size=100" $AdminToken) 'Auth account lookup'
     $match = @($accounts.items | Where-Object username -CEQ $Username)
-    if ($match.Count -ne 1) { throw "Expected one active DEV login for $Username." }
+    if ($match.Count -ne 1) { throw "Expected one active DEV login for $RoleCode/DRL." }
 
     $picker = "$adminPath/nguoi-dung?keyword=$Username&roleCode=$RoleCode&moduleCode=DRL&size=100"
     $directory = Get-DrlResponse (Invoke-DrlRequest $picker $AdminToken) 'AUTHZ recipient picker'
     $eligible = @($directory.items | Where-Object { $match[0].accountId -cin $_['accountIds'] })
     if ($eligible.Count -ne 1 -or $eligible[0].userId -cnotmatch '^[1-9][0-9]*\z' -or -not $eligible[0].staffId) {
-        throw "DEV login $Username has no unique eligible CTSV staff identity for $RoleCode/DRL."
+        throw "No unique eligible CTSV staff identity for $RoleCode/DRL."
     }
     return @{
         Username = $Username; RoleCode = $RoleCode; UserId = $eligible[0].userId
@@ -224,6 +273,10 @@ try {
     try {
         $adminToken = Open-DrlSession ([PSCredential]::new($config.Accounts.admin.Username, $password)) $adminSession
     } finally { $password.Dispose() }
+    if ($Action -in @('CheckSync', 'Sync')) {
+        Invoke-DrlInitialSync $adminToken -Start:($Action -eq 'Sync')
+        return
+    }
     $adminBootstrap = Get-DrlAdminBootstrap $adminToken $Specialist $Deputy
     $adminDrl = @($adminBootstrap.managementPermissions['DRL'] | Where-Object { $_ })
     Write-Output "REAL Foundation bootstrap admin revision=$($adminBootstrap.authzRevision) DRL-management=$($adminDrl.Count)"
@@ -242,7 +295,7 @@ try {
         $grant = Set-DrlSeedGrant $persona $adminToken $persona.Existing -Apply:($Action -eq 'Apply')
         $view = Get-DrlResponse (Invoke-DrlRequest "$adminPath/nguoi-dung/$($persona.UserId)/hieu-luc" $adminToken) 'AUTHZ effective permissions'
         $effective = $view.managementPermissions['DRL'] -join ','
-        Write-Output "REAL AUTHZ $($persona.Username) $($persona.RoleCode)/DRL $($grant.Outcome) grant=$($grant.GrantId) DENY=$($grant.DeniedCount) user-effective=$effective"
+        Write-Output "REAL AUTHZ $($persona.RoleCode)/DRL $($grant.Outcome) DENY=$($grant.DeniedCount) user-effective=$effective"
     }
     foreach ($credential in $PersonaCredential) {
         $persona = $personas | Where-Object Username -CEQ $credential.UserName

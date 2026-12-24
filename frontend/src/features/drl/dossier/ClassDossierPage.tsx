@@ -5,7 +5,7 @@ import type { AuthClient } from '../../../shared/types/api';
 import { EditorialTabs, ModalDialog, PaginationBar, StatePanel, StatusTag, kitStyles as kit } from '../../../shared/ui/kit';
 import { PdfViewer } from '../../../shared/ui/pdf';
 import { getClass } from '../api/classes';
-import { generateDossier, getDossier, getMeeting, listAttendance, saveAttendance, saveMeeting, MEETING_FIELDS, type AttendanceFilter, type AttendanceStatus, type Meeting, type MeetingDetail, type MeetingField } from '../api/dossier';
+import { generateDossier, getDossier, getMeeting, listAttendance, saveAttendance, saveMeeting, MEETING_FIELDS, type AttendanceFilter, type AttendanceStatus, type DossierDocument, type Meeting, type MeetingDetail, type MeetingField } from '../api/dossier';
 import { classDate, classFailure } from '../classes/classModel';
 import { ClassContext } from '../classes/ClassContext';
 import { useDrlRead } from '../shared/useDrlRead';
@@ -15,6 +15,11 @@ import styles from './Dossier.module.css';
 import pageStyles from '../personal/Personal.module.css';
 import drl from '../shared/DrlChrome.module.css';
 import { SigningPanel } from './SigningPanel';
+
+function hasSigningLayout(document: DossierDocument) {
+  return !!document.layoutVersion && document.signingSlots.length > 0
+    && document.allowedActions.includes('viewAttachment') && document.file.allowedActions.includes('viewAttachment');
+}
 
 export type ClassSection = 'assessment' | 'meeting' | 'dossier';
 export const CLASS_TABS = [{ id: 'assessment' as const, label: 'Chấm điểm' }, { id: 'meeting' as const, label: 'Họp lớp' }, { id: 'dossier' as const, label: 'Hồ sơ' }];
@@ -84,11 +89,13 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     return () => { active.current = false; };
   }, []);
   useEffect(() => {
+    // The signing panel refreshes its own document without discarding an unresolved POST.
+    if (signingDocumentId && section === 'dossier') return;
     const refresh = () => { if (!writing.current && !document.hidden) setRevision(value => value + 1); };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, []);
+  }, [signingDocumentId, section]);
   // Only an in-place meeting/dossier switch or an explicitly confirmed exit may bypass the shell guard.
   useDirtyGuard(!approvedUrl && (dirty || busy || !!needsRead));
   useLayoutEffect(() => {
@@ -97,7 +104,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     setApprovedUrl(undefined);
   }, [approvedUrl, onNavigate]);
   useEffect(() => {
-    if (denied) { setDraft(undefined); setSaved(undefined); setChanges({}); setFileId(undefined); setConfirmGeneration(false); }
+    if (denied) { setDraft(undefined); setSaved(undefined); setChanges({}); setFileId(undefined); setSigningDocumentId(undefined); setConfirmGeneration(false); }
   }, [denied]);
   useEffect(() => {
     if (denied) onDossierState?.(undefined);
@@ -204,8 +211,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     }
   }
   const selected = dossier.data?.documents.find(document => document.file.fileId === fileId && document.allowedActions.includes('viewAttachment') && document.file.allowedActions.includes('viewAttachment'));
-  const signingDocument = dossier.data?.documents.find(document => document.documentId === signingDocumentId);
-  const canSignSelected = !!selected?.allowedActions.includes('sign');
+  const signingDocument = dossier.data?.documents.find(document => document.documentId === signingDocumentId && hasSigningLayout(document));
   const tabs = <EditorialTabs<ClassSection> baseId="drl-class-section" ariaLabel="Công việc của lớp" activeTab={section} tabs={CLASS_TABS}
     onSelect={next => navigate(sectionUrl(next), next === 'assessment')} />;
   return <section className={pageStyles.page}>
@@ -324,11 +330,15 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
           {dossier.error && <div role="alert">{classFailure(dossier.error)} <button type="button" className={kit.btn} onClick={refresh}>Thử đọc lại hồ sơ</button></div>}
           {dirty && <p role="status">Còn thay đổi chưa lưu. Trở lại Họp lớp để lưu hoặc bỏ thay đổi trước khi lập hồ sơ.</p>}
           {dossier.data && (dossier.data.dossierCreatedAt ? <>
-            {signingDocument ? <SigningPanel client={client} documentId={signingDocument.documentId} onBack={() => { setSigningDocumentId(undefined); setRevision(value => value + 1); }} /> : selected ? <>
+            {signingDocument ? <SigningPanel client={client} classRoundId={classId}
+              documentId={signingDocument.documentId} documentType={signingDocument.documentType}
+              minutesDocumentId={signingDocument.documentType === 'BANG_TONG_HOP'
+                ? dossier.data?.documents.find(document => document.documentType === 'BIEN_BAN')?.documentId : undefined}
+              onBack={() => { setFileId(undefined); setSigningDocumentId(undefined); setRevision(value => value + 1); }} /> : selected ? <>
               <div className={styles.readerHeader}>
                 <button type="button" className={kit.btn} onClick={() => setFileId(undefined)}>Về danh sách văn bản</button>
                 <span>{selected.title}</span>
-                {canSignSelected && <button type="button" className={kit.btn + ' ' + kit.btnPrimary} onClick={() => setSigningDocumentId(selected.documentId)}>Mở ký</button>}
+                {hasSigningLayout(selected) && <button type="button" className={kit.btn + ' ' + kit.btnPrimary} onClick={() => setSigningDocumentId(selected.documentId)}>Mở ký</button>}
               </div>
               <PdfViewer client={client} fileId={selected.file.fileId} title={selected.title} fileName={selected.file.fileName} expectedSha256={selected.file.sha256} />
             </> : <>
@@ -341,7 +351,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
                     <td>{document.file.pageCount ?? 'Chưa có thông tin'}</td>
                     <td>{document.allowedActions.includes('viewAttachment') && document.file.allowedActions.includes('viewAttachment')
                       ? <div className={styles.actions}><button type="button" className={drl.tableLink} aria-label={'Xem ' + document.title} onClick={() => setFileId(document.file.fileId)}>Xem</button>
-                        {document.allowedActions.includes('sign') && <button type="button" className={drl.tableLink} aria-label={'Mở ký ' + document.title} onClick={() => setSigningDocumentId(document.documentId)}>Ký</button>}</div> : 'Chưa được phép xem'}</td>
+                        {hasSigningLayout(document) && <button type="button" className={drl.tableLink} aria-label={'Mở ký ' + document.title} onClick={() => setSigningDocumentId(document.documentId)}>Ký</button>}</div> : 'Chưa được phép xem'}</td>
                   </tr>)}</tbody>
                 </table>
               </div>

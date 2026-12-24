@@ -76,8 +76,8 @@ class DrlRosterScaleBenchmark extends DrlReferenceSqlFixture {
 
     @BeforeAll
     void prepareSchool() {
-        if (!Boolean.getBoolean("drl.benchmark.commit")) {
-            throw new IllegalStateException("Verify the test backup before enabling -Ddrl.benchmark.commit=true");
+        if (!Boolean.getBoolean("drl.benchmark.commit") || !Boolean.getBoolean("drl.benchmark.backup.verified")) {
+            throw new IllegalStateException("Use Drl.Benchmark.ps1 -Scenario Roster with a verified test backup");
         }
         tx.executeWithoutResult(status -> {
             sourceId = insertSource();

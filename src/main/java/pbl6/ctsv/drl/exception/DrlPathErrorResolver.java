@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -63,6 +64,8 @@ public final class DrlPathErrorResolver implements HandlerExceptionResolver, Web
             extraHeaders = methodNotAllowed.getHeaders();
         } else if (ex instanceof HttpMediaTypeNotAcceptableException) {
             problem = DrlProblem.notAcceptable();
+        } else if (ex instanceof MaxUploadSizeExceededException) {
+            problem = DrlProblem.payloadTooLarge("Tờ trình vượt quá 10 MB.");
         } else {
             return null;
         }

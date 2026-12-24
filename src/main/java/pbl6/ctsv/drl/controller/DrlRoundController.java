@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
+import pbl6.ctsv.drl.dto.round.DrlRoundResponse.BulkDeadlineResult;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.Collection;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.DeadlineDetail;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.Receipt;
@@ -128,6 +129,23 @@ public final class DrlRoundController {
         changes.deleteDraft(actorId, id(roundId, "roundId"), DrlRequestHeaders.requireIfMatch(request),
                 DrlRoundPayload.deletionReason(request));
         return headers(ResponseEntity.status(HttpStatus.NO_CONTENT)).build();
+    }
+
+    @PostMapping("/{roundId}/han-tu-danh-gia/kiem-tra")
+    ResponseEntity<BulkDeadlineResult> previewDeadlines(HttpServletRequest request, @PathVariable String roundId) {
+        return bulkDeadlines(request, roundId, false);
+    }
+
+    @PatchMapping("/{roundId}/han-tu-danh-gia")
+    ResponseEntity<BulkDeadlineResult> extendDeadlines(HttpServletRequest request, @PathVariable String roundId) {
+        return bulkDeadlines(request, roundId, true);
+    }
+
+    private ResponseEntity<BulkDeadlineResult> bulkDeadlines(HttpServletRequest request, String roundId, boolean apply) {
+        long actor = requireManager(request, authz);
+        requireQuery(request, Set.of());
+        return headers(ResponseEntity.ok()).body(changes.bulkDeadlines(actor, id(roundId, "roundId"),
+                DrlRoundPayload.bulkDeadline(request), apply));
     }
 
     @GetMapping("/{roundId}/han-tu-danh-gia")

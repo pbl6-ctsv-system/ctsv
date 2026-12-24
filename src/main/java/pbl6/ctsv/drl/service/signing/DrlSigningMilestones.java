@@ -51,7 +51,7 @@ public final class DrlSigningMilestones {
                            WHERE v.LopDotID=l.ID AND b.vai_tro_nguoi_ky=N'gvcn' AND b.trang_thai=N'signed')
                   AND NOT EXISTS (SELECT 1 FROM dbo.RLLenhKy cmd JOIN dbo.buoc_ky b ON b.id=cmd.BuocKyID
                                   JOIN dbo.yeu_cau_ky r ON r.id=b.yeu_cau_ky_id JOIN dbo.RLVanBanKy v ON v.PhienBanVanBanID=r.phien_ban_van_ban_id
-                                  WHERE v.LopDotID=l.ID AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE'))
+                                  WHERE v.LopDotID=l.ID AND b.vai_tro_nguoi_ky=N'gvcn' AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE'))
                 """, now, classRoundId) == 1;
     }
 
