@@ -2,6 +2,7 @@ import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {Alert} from '../../../shared/ui/Alert';
+import {Icon} from '../../../shared/ui/Icon';
 import {dateTime} from '../presentation.mjs';
 import {createSigningApi} from './api.mjs';
 import {canSign,roleName,selectionKey,signContent,signingError,signingLabel,signingPhase} from './model.mjs';
@@ -80,7 +81,7 @@ export function SigningWorkspace({client}:{client:AuthClient}){
      pdf={{client,fileId:file.id,title:file.fileName,fileName:file.fileName,selectable:signable&&!busy&&!historical,selection,onSelectionChange:clearSelection}}
      sidebar={<>
       <SigningPanel title="Tiến trình ký">{q?<><SigningProgress steps={q.steps.map(s=>({id:s.id,order:s.order,label:roleName(s.role),signer:s.signerName??s.signerEmail,state:s.status==='completed'?'completed':s.order===q.currentStep?'current':'waiting',description:s.status==='completed'?'Đã ký · '+dateTime(s.signedAt):s.order===q.currentStep?isWorking(q)?signingPhase(q):'Chưa ký':'Chưa đến lượt'}))}/><p className={styles.notice}>{signingPhase(q)}</p>
-       {signable&&!historical&&<><p>{selection?'Đã chọn trang '+selection.page+'. Xem lại khung trước khi ký.':'Chọn trang và kéo vùng chữ ký trên PDF.'}</p><button className={styles.primary} disabled={busy||!selection} onClick={()=>{setAck(false);setConfirm(true);setError('');}}>Ký số</button></>}
+       {signable&&!historical&&<><p>{selection?'Đã chọn trang '+selection.page+'. Xem lại khung trước khi ký.':'Chọn trang và kéo vùng chữ ký trên PDF.'}</p><button className={`${styles.primary} ${styles.signAction}`} disabled={busy||!selection} onClick={()=>{setAck(false);setConfirm(true);setError('');}}><Icon name="pencil" size={16}/><span>Ký số</span></button></>}
        {!superseded&&!canSign(q)&&['prepared','waiting_next'].includes(q.status)&&<p className={styles.notice}>Đang chờ {roleName(currentStep?.role)} tự mở tài liệu và ký bước của mình.</p>}
        {isWorking(q)&&<p role="status" className={styles.warning}>{pollingError?'Chưa cập nhật được tiến độ. Đọc lại trạng thái; không ký lại.':'Đang xử lý bước ký. Bạn có thể rời trang; tiến độ đã được ghi nhận.'}</p>}
       </>:doc?.isCurrent===false?<p className={styles.notice}>Đây là bản PDF trước, chỉ đọc. Không thể gửi ký hoặc thay nội dung bản này.</p>:<><p>Kiểm tra người ký trước khi gửi.</p>{doc?.canPrepare?<button className={styles.primary} disabled={busy||needsRead||!manager} onClick={()=>void run(prepare)}>{doc?.documentType==='bien_ban'?'Chuẩn bị ký biên bản':'Gửi Phó phòng ký'}</button>:<p className={styles.notice}>Chờ biên bản ký hoàn tất trước khi chuyển quyết định cho Phó phòng.</p>}</>}</SigningPanel>

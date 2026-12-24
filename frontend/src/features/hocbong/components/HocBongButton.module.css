@@ -1,9 +1,33 @@
 .button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:100%;justify-self:start;flex:0 1 auto}
 .button svg{flex:none}
+.button:global(.primary){background:var(--color-primary);border-color:var(--color-primary);color:var(--color-surface)}
+.button:global(.primary):hover:not(:disabled){background:color-mix(in srgb,var(--color-primary) 85%,black);border-color:var(--color-primary)}
 .button:global(.secondary){background:var(--color-surface);color:var(--color-secondary-text);border:1px solid var(--color-control-border)}
 .button:global(.secondary):hover:not(:disabled){background:var(--color-secondary-bg);border-color:var(--color-primary)}
 .button:global(.danger){background:var(--color-danger);border-color:var(--color-danger);color:var(--color-surface)}
+.button[data-hb-button-tone=neutral]{--hb-action-ink:#435466;--hb-action-soft:#f4f6f8;--hb-action-border:#7c8998;--hb-action-fill:#4c5e70;--hb-action-on:#fff}
+.button[data-hb-button-tone=success]{--hb-action-ink:#246344;--hb-action-soft:#e8f3ec;--hb-action-border:#4a7d60;--hb-action-fill:#2e6a48;--hb-action-on:#fff}
+.button[data-hb-button-tone=download]{--hb-action-ink:#116761;--hb-action-soft:#e6f3f1;--hb-action-border:#4d807b;--hb-action-fill:#176c64;--hb-action-on:#fff}
+.button[data-hb-button-tone=warning]{--hb-action-ink:#805100;--hb-action-soft:#fff3d9;--hb-action-border:#9c701c;--hb-action-fill:#f9dfa0;--hb-action-on:#634100}
+.button[data-hb-button-tone=danger]{--hb-action-ink:#a12e2e;--hb-action-soft:#fff0ef;--hb-action-border:#b45750;--hb-action-fill:#a72e2e;--hb-action-on:#fff}
+.button[data-hb-button-tone=signature]{--hb-action-ink:#694294;--hb-action-soft:#f1ebf8;--hb-action-border:#8d71ac;--hb-action-fill:#70479b;--hb-action-on:#fff}
+.button[data-hb-button-tone]:not([data-hb-button-tone=brand]):is(:global(.primary),:global(.danger)){background:var(--hb-action-fill);color:var(--hb-action-on);border-color:var(--hb-action-border)}
+.button[data-hb-button-tone]:not([data-hb-button-tone=brand]):global(.secondary){background:var(--hb-action-soft);color:var(--hb-action-ink);border-color:var(--hb-action-border)}
+.button[data-hb-button-tone]:not([data-hb-button-tone=brand]):is(:global(.primary),:global(.danger)):hover:not(:disabled){background:color-mix(in srgb,var(--hb-action-fill) 92%,black);color:var(--hb-action-on);border-color:var(--hb-action-ink)}
+.button[data-hb-button-tone]:not([data-hb-button-tone=brand]):global(.secondary):hover:not(:disabled){background:color-mix(in srgb,var(--hb-action-ink) 10%,var(--hb-action-soft));color:var(--hb-action-ink);border-color:var(--hb-action-ink)}
 .button:disabled{cursor:default}
+.button[data-hb-intent=attention]{color:var(--color-warning);background:var(--hb-warning-bg);border-color:var(--color-warning)}
+.button[data-hb-intent=attention]:hover:not(:disabled){background:color-mix(in srgb,var(--color-warning) 12%,var(--color-surface))}
+.button:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 .label{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.label:empty{display:none}
+.button:has(>.label:empty){--hb-button-inline-padding:7px;min-width:32px}
+.linkButton{box-sizing:border-box;min-height:var(--ed-ctrl-h,36px);padding:8px var(--hb-button-inline-padding,14px);border-style:solid;border-width:1px;border-radius:var(--radius-control);font:inherit;font-size:var(--ed-text-compact,13px);line-height:1.4;text-align:center;text-decoration:none;vertical-align:middle;cursor:pointer}
+.linkButton:global(.secondary):visited{color:var(--color-secondary-text)}
+.linkButton:global(.primary):visited{color:var(--color-surface)}
+.linkButton[data-hb-button-tone]:not([data-hb-button-tone=brand]):global(.secondary):visited{color:var(--hb-action-ink)}
+.linkButton[data-hb-button-tone]:not([data-hb-button-tone=brand]):global(.primary):visited{color:var(--hb-action-on)}
+.linkButton:hover{text-decoration:none}
+@media(max-width:640px),(pointer:coarse){.linkButton{min-height:44px;padding:10px 14px}}
 .button:active:not(:disabled){filter:brightness(.96)}
 @media(prefers-reduced-motion:no-preference){.button{transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}}

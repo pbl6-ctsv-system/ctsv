@@ -72,7 +72,7 @@ export function CreateRoundForm({client,initialSource:source,memory,onCancel,onC
  }
  return <section className={styles.formArea} aria-labelledby="create-round-title">
   <h2 id="create-round-title" ref={heading} tabIndex={-1}>Tạo đợt xét</h2>
-  <p>Chọn phạm vi và cấu hình áp dụng. Hệ thống kiểm tra lựa chọn, tự cấp số và tên đợt khi lưu.</p>
+  <p>Chọn phạm vi và quy tắc xét học bổng.</p>
   <dl className={styles.readOnly}><div><dt>Học kỳ xét</dt><dd>{source.academicYear} · Học kỳ {source.semesterOrder}</dd></div></dl>
   <form aria-label="Tạo đợt xét KKHT" className={styles.form} onSubmit={submit}>
    <ScopePicker client={client} sourceId={source.sourceSemesterId} value={selection} onChange={value=>{memory.selection=value;setSelection(value);}} onCatalog={data=>{setCatalog(data);if(data)setStale(false);}} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>

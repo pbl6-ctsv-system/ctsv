@@ -131,7 +131,10 @@ public final class QuyService {
         var basis=json.readTree(version.getCanCuJson());if(!basis.has("financialPolicy"))return false;
         if(!FINANCIAL_POLICY.equals(basis.path("financialPolicy").asText())||!basis.path("excludedStudents").isArray())throw new HocBongFailure(409,"FUND_DATA_NOT_READY");return true;
     }catch(java.io.IOException e){throw new HocBongFailure(409,"FUND_DATA_NOT_READY");}}
-    private XemTruoc preview(Preparation p){return new XemTruoc(p.group(),p.fundTag(),p.roundTag(),p.previewRevision(),p.checked().rows().size(),tien(p.money().total()),tien(p.money().opening()),tien(p.money().generated()),tien(p.money().budget()),p.root().getPhienHienTaiId()==null?null:p.root().getPhienHienTaiId().toString(),p.checked().excludedStudents());}
+    private XemTruoc preview(Preparation p){
+        var saved=current(p.root());boolean required=saved==null||!saved.getPhienNguon().equals(p.sourceRevision());
+        return new XemTruoc(p.group(),p.fundTag(),p.roundTag(),p.previewRevision(),p.checked().rows().size(),tien(p.money().total()),tien(p.money().opening()),tien(p.money().generated()),tien(p.money().budget()),saved==null?null:saved.getId().toString(),p.checked().excludedStudents(),required);
+    }
     private DaLuu result(Preparation p,boolean changed){return new DaLuu(mapper.quy(p.semester(),Long.parseLong(p.group().cohortId()),Long.parseLong(p.group().groupId()),p.root(),current(p.root())),p.fundTag(),changed);}
     private PhienQuy current(NhomQuy root){return root==null||root.getPhienHienTaiId()==null?null:repo.phien(root.getId(),root.getPhienHienTaiId());}
     private String tag(long term,Nhom group,NhomQuy root){return QuyMapper.etag(json,term,group.cohortId(),group.groupId(),root);}

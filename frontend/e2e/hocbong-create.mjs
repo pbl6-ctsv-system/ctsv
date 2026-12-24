@@ -99,7 +99,7 @@ try{
   await expect(page.getByText('Học kỳ hè không tạo đợt riêng; chọn học kỳ 2.',{exact:true})).toBeVisible();
   await expect(page.getByRole('radio',{name:'2610 · Chưa có tên',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'Trang học kỳ sau',exact:true}).click();
-  await expect(page.getByText('Trang học kỳ 2 / 2',{exact:true})).toBeVisible();
+  await expect(page.getByText('Trang 2/2',{exact:true})).toBeVisible();
   await page.getByLabel('Tìm học kỳ',{exact:true}).fill('2520');
   await page.getByLabel('Tìm học kỳ',{exact:true}).press('Enter');
   await expect(page.getByRole('radio',{name:'2520 · Học kỳ 2',exact:true})).toBeVisible();

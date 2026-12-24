@@ -20,7 +20,7 @@ const date=(value:string)=>value.split('-').reverse().join('/');
 export function RuleSummary({rule}:{rule:RuleDetail}){
  return <section className={styles.summary} aria-label="Nội dung phiên quy tắc">
   <h3>{rule.formatVersion===2?`Quyết định ${rule.decisionNumber} · Phiên ${rule.version}`:`Mẫu quy tắc cũ · Phiên ${rule.version}`}</h3>
-  <p>{rule.legalBasis}</p><p className={styles.hint}>Hiệu lực từ {date(rule.effectiveFrom)}{rule.effectiveTo?` đến ${date(rule.effectiveTo)}`:''}. Chuyên viên đối chiếu căn cứ phù hợp với kỳ xét.</p>
+  <p>{rule.legalBasis}</p><p className={styles.hint}>Hiệu lực từ {date(rule.effectiveFrom)}{rule.effectiveTo?` đến ${date(rule.effectiveTo)}`:''}. </p>
   {rule.formatVersion===1?<p>Đây là quy tắc lịch sử, chỉ để đối chiếu. Chọn một phiên quy tắc hiện hành khi cấu hình lại đợt.</p>:<>
    <ul>{rule.conditions.map(c=><li key={c.type}>{c.type==='ACADEMIC_AVERAGE_MIN'?`Điểm trung bình học bổng từ ${decimal(c.minimum)} trở lên`:c.type==='CONDUCT_SCORE_MIN'?`Điểm rèn luyện từ ${c.minimum} trở lên`:c.type==='COURSE_FINAL_GRADE_MIN'?`Mọi điểm tổng kết học phần từ ${decimal(c.minimum)} trở lên, gồm học lại`:c.type==='GRADUATION_ELIGIBLE'?'Có điều kiện đủ điều kiện tốt nghiệp, áp dụng theo lựa chọn của đợt':'Có điều kiện loại CTĐT, áp dụng theo lựa chọn của đợt'}</li>)}</ul>
    {rule.conditions.length===0&&<p>Phiên này đã bỏ các điều kiện kiểm tra đầu vào; ngưỡng A/B/C bên dưới vẫn được giữ.</p>}
@@ -45,7 +45,7 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
  const graduation=selected?.conditions.some(c=>c.type==='GRADUATION_ELIGIBLE')??false,program=selected?.conditions.some(c=>c.type==='PROGRAM_TYPE')??false;
  return <fieldset className={styles.configuration} disabled={disabled}>
   <legend>Cấu hình áp dụng</legend>
-  <p>Chọn quyết định và phiên quy tắc, đối chiếu các ngưỡng trước khi lưu. Không sửa nội dung mẫu tại đây.</p>
+  <p>Chọn quy tắc áp dụng cho đợt xét.</p>
   {loading&&<p role="status">Đang tải phiên quy tắc…</p>}{error&&<Alert>{error}</Alert>}
   <div><Button icon="reload" variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button></div>
   {!loading&&!error&&items.length===0&&<p role="status">Chưa có phiên quy tắc hiện hành. Cần chuẩn bị phiên quy tắc trước khi tạo hoặc cấu hình lại đợt.</p>}

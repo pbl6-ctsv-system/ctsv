@@ -34,30 +34,35 @@
   min-height: 0;
   background: #f8fbfd;
   overflow: visible;
+  transition: grid-template-columns .4s cubic-bezier(.3, 1.3, .45, 1);
 }
 
 .sidebarToggle {
   position: absolute;
   top: 24px;
-  left: 230px;
+  left: 232px;
   z-index: 30;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 28px;
-  padding: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   background: var(--color-surface);
-  color: #2b5478;
-  border: 1px solid #bfd3e6;
-  border-radius: 5px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-control-border);
+  border-radius: 50%;
   box-shadow: 0 2px 6px #12365218;
   cursor: pointer;
+  transition: left .4s cubic-bezier(.3, 1.3, .45, 1), transform .35s cubic-bezier(.3, 1.6, .5, 1), color .2s;
 }
+
+.sidebarToggle > svg { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
 
 .sidebarToggle:hover {
   background: #f0f7fe;
   color: var(--color-primary);
   border-color: #8eb4d6;
+  transform: scale(1.12);
 }
 
 .sidebarToggle:focus-visible,
@@ -116,6 +121,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  transition: opacity .2s cubic-bezier(.2, .8, .2, 1) .08s, transform .3s cubic-bezier(.2, .8, .2, 1) .06s, max-width .4s cubic-bezier(.3, 1.3, .45, 1);
 }
 
 .brand strong {
@@ -259,7 +267,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 180px;
+  transition: opacity .2s cubic-bezier(.2, .8, .2, 1) .08s, transform .3s cubic-bezier(.2, .8, .2, 1) .06s, max-width .4s cubic-bezier(.3, 1.3, .45, 1);
 }
+
+.logoutBtn > span { max-width: 180px; overflow: hidden; white-space: nowrap; transition: opacity .2s cubic-bezier(.2, .8, .2, 1) .08s, transform .3s cubic-bezier(.2, .8, .2, 1) .06s, max-width .4s cubic-bezier(.3, 1.3, .45, 1); }
 
 .notifyWrap {
   position: relative;
@@ -498,7 +510,7 @@
     grid-template-columns: 218px minmax(0, 1fr);
   }
   .sidebarToggle {
-    left: 204px;
+    left: 206px;
   }
   .sidebar {
     padding-left: 10px;
@@ -523,7 +535,7 @@
     grid-template-columns: 72px minmax(0, 1fr);
   }
   .frame.collapsed .sidebarToggle {
-    left: 58px;
+    left: 60px;
   }
   .frame.collapsed .sidebar {
     padding: 24px 10px 12px;
@@ -540,13 +552,20 @@
     width: 34px;
     height: 34px;
   }
-  .frame.collapsed .brand > span,
   .frame.collapsed .identity,
-  .frame.collapsed .menuLabel,
-  .frame.collapsed .accountName,
-  .frame.collapsed .logoutBtn > span {
+  .frame.collapsed .menuLabel {
     display: none;
   }
+  .frame.collapsed .brand > span,
+  .frame.collapsed .accountName,
+  .frame.collapsed .logoutBtn > span {
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+    transition: opacity .1s, transform .18s, max-width .4s cubic-bezier(.3, 1.3, .45, 1);
+  }
+  .frame.collapsed .accountIdentity { gap: 0; }
+  .frame.collapsed .sidebarToggle > svg { transform: rotate(180deg); }
   .frame.collapsed .notifyPopover {
     left: 0;
     right: auto;
@@ -675,7 +694,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .frame,
   .sidebarToggle,
+  .sidebarToggle > svg,
+  .brand > span,
+  .accountName,
+  .logoutBtn > span,
+  .frame.collapsed .brand > span,
+  .frame.collapsed .accountName,
+  .frame.collapsed .logoutBtn > span,
   .notifyBtn,
   .logoutBtn {
     transition: none;

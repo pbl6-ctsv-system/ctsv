@@ -24,6 +24,11 @@ test('HB036-A05 no-op preserves version and tag; changed result must match the p
  const quote={...preview,currentVersionId:version.id},saved={fund:{...fund,current:version},fundEtag:fundTag,changed:false};assert.equal((await api.confirmFund(f(saved,fundTag).client,round,group,quote)).changed,false);
  for(const bad of [{...saved,fundEtag:'"new"'},{...saved,fund:{...saved.fund,current:{...version,budget:'1'}}}])await assert.rejects(()=>api.confirmFund(f(bad).client,round,group,quote));
 });
+
+test('fund preview confirmation hint must be boolean and cannot hide confirmation without a saved version',async()=>{
+ for(const confirmationRequired of [true,false]){const quote={...preview,currentVersionId:version.id,confirmationRequired};assert.equal((await api.previewFund(f(quote).client,round,group,roundTag)).confirmationRequired,confirmationRequired);}
+ for(const bad of [{...preview,confirmationRequired:false},{...preview,confirmationRequired:'false'},{...preview,confirmationRequired:null}])await assert.rejects(()=>api.previewFund(f(bad).client,round,group,roundTag));
+});
 test('HB036-A06 history paging and exact version never use a latest alias',async()=>{
  const x=f({items:[version],page:0,size:20,totalElements:1});assert.equal((await api.listFundVersions(x.client,round,group,fund.rootId,0)).items[0].id,version.id);assert.match(x.calls[0].path,/\/phien\?page=0&size=20$/);
  const one=f(version,'"immutable"');assert.equal((await api.readFundVersion(one.client,round,group,fund.rootId,version.id)).id,version.id);assert(one.calls[0].path.endsWith('/phien/'+version.id));

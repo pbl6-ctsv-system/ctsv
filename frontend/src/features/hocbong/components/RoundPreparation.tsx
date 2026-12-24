@@ -1,10 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
+import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {HocBongButton as Button} from './HocBongButton';
 import type {GroupedRound} from '../types/grouped-round';
 import type {FundList} from '../types/fund';
 import type {Observation,FundSummary} from '../types/preparation';
 import {preparationSummary} from '../api/preparation.mjs';
+import {listFunds} from '../api/funds';
 import {AppliedConfiguration} from './RuleConfiguration';
 import {GroupSummary} from './GroupScopePicker';
 import {GroupFunds,type FundMemory} from './GroupFunds';
@@ -15,27 +17,47 @@ import {RoundWorkflowSummary} from './RoundWorkflowSummary';
 import styles from './RoundPreparation.module.css';
 import {useRunController} from '../hooks/useRunController';
 export type RoundScreen='overview'|'pham-vi-cau-hinh'|'quy-nhom'|'chay-xet'|'xuat-truoc-hoi-dong'|'ket-qua-hoi-dong';
-const fundText:Record<FundSummary['status'],string>={'not-read':'Chưa đọc quỹ','loading':'Đang đọc hoặc xử lý quỹ','current':'Đã đọc','stored':'Đã có phiên quỹ được lưu','missing':'Có nhóm thiếu số dư nguồn','unconfirmed':'Có nhóm chưa xác nhận quỹ','changed':'Cần đối chiếu và xác nhận lại quỹ','error':'Chưa đọc được quỹ','blocked':'Cần tải lại ngữ cảnh đợt','unknown':'Chưa xác định được kết quả lưu quỹ'};
+const fundText:Record<FundSummary['status'],string>={'not-read':'Chưa đọc quỹ','loading':'Đang đọc hoặc xử lý quỹ','current':'Đã đọc','stored':'Đã lưu quỹ','missing':'Có nhóm thiếu số dư đầu kỳ','unconfirmed':'Có nhóm chưa xác nhận quỹ','changed':'Cần đối chiếu và xác nhận lại quỹ','error':'Chưa đọc được quỹ','blocked':'Cần tải lại đợt xét','unknown':'Chưa xác định được kết quả lưu quỹ'};
 type Props={councilMemory:(run:string)=>CouncilMemory;screen:RoundScreen;onNavigate:(screen:RoundScreen,runId?:string|null,replace?:boolean)=>void;fundMemory:FundMemory;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onRunLocked:(locked:boolean)=>void};
 export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,onRunLocked,screen,onNavigate,fundMemory,councilMemory}:Props){
  const [funds,setFunds]=useState<Observation<FundList>>({status:'not-read',value:null});
+ const fundObservation=useRef(funds);fundObservation.current=funds;
  const [fundPending,setFundPending]=useState(!!fundMemory.unknownGroupKey),[runPending,setRunPending]=useState(false);
  const busyCallback=useRef(onBusy);busyCallback.current=onBusy;
+ const forbiddenCallback=useRef(onForbidden);forbiddenCallback.current=onForbidden;
+ useEffect(()=>{
+  if(screen!=='overview'||fundObservation.current.status==='blocked')return;
+  // An uncertain save still needs the explicit reconciliation in GroupFunds.
+  if(fundMemory.unknownGroupKey){setFunds({status:'unknown',value:null});return;}
+  const abort=new AbortController();setFunds({status:'loading',value:null});
+  void listFunds(client,round,abort.signal).then(value=>{
+   if(!abort.signal.aborted)setFunds(value.roundEtag===etag?{status:'current',value}:{status:'blocked',value:null});
+  }).catch(error=>{
+   if(abort.signal.aborted)return;
+   const blocked=error instanceof ApiError&&([412,428].includes(error.status)||['SCOPE_SOURCE_CHANGED','ROUND_NOT_EDITABLE'].includes(error.code));
+   setFunds({status:blocked?'blocked':'error',value:null});
+   if(error instanceof ApiError&&error.status===403)forbiddenCallback.current();
+  });
+  return()=>abort.abort();
+ },[client,round,etag,screen,fundMemory]);
  useEffect(()=>{busyCallback.current(fundPending);return()=>busyCallback.current(false);},[fundPending]);
  useEffect(()=>{onRunLocked(runPending);return()=>onRunLocked(false);},[runPending,onRunLocked]);
  const runController=useRunController({client,roundId:round.id,etag,onReload,onForbidden,onBusy:setRunPending,onSelect:(id,replace)=>onNavigate('chay-xet',id,replace),tracking:screen==='chay-xet',screenKey:screen});
  const exportRunId=new URLSearchParams(window.location.search).get('lanXetId');
  const summary=preparationSummary(round,etag,funds),blocked=funds.status==='blocked';
  const fundTone=['stored','current'].includes(summary.funds.status)?styles.statusComplete:styles.statusPending;
+ const hasRunHistory=!!(runController.context?.latestRunId||runController.context?.activeRunId||runController.intent);
+ const canOpenRuns=hasRunHistory||!runController.loading&&!runController.error&&!fundPending&&!fundMemory.unknownGroupKey&&!blocked&&runController.context?.roundEtag===etag&&runController.context.canStart;
+ const runBlockedReason=runController.loading?'Đang kiểm tra điều kiện chạy xét…':!runController.context||runController.error||blocked?'Tải lại đợt xét để kiểm tra điều kiện chạy xét.':round.scope.groups.some(g=>g.membershipChanged||g.deleted)?'Cập nhật phạm vi và xác nhận lại quỹ trước khi chạy xét.':runController.context.blockingReasons.includes('FUND_DATA_NOT_READY')||fundMemory.unknownGroupKey?'Xác nhận quỹ của tất cả nhóm trước khi chạy xét.':runController.context.blockingReasons.includes('PREPARED_DATA_NOT_READY')?'Bổ sung hoặc sửa dữ liệu đầu vào trước khi chạy xét.':round.status!=='draft'?'Đợt hiện chỉ đọc và chưa có lịch sử xét.':'Kiểm tra phạm vi, cấu hình và quỹ trước khi chạy xét.';
  return <div className={styles.preparation}>
-  {round.status==='draft'&&(screen==='overview'||screen==='pham-vi-cau-hinh')&&round.scope.groups.filter(g=>g.membershipChanged||g.deleted).map(g=><div role="alert" className={styles.groupWarning} key={g.groupId}><strong>● Nhóm CTĐT {g.groupName} thuộc đợt xét này {g.deleted?'đã bị xóa':'có sự thay đổi các CTĐT thành viên'}. Kiểm tra ngay!</strong><p>Hãy đối chiếu và dùng “Sửa phạm vi và cấu hình” để cập nhật. Mở xem không tự xác nhận thay đổi; cần xác nhận lại quỹ trước khi chạy xét.</p>{screen==='overview'&&<Button variant="secondary" onClick={()=>onNavigate('pham-vi-cau-hinh')}>Kiểm tra ngay</Button>}</div>)}
-  {screen==='overview'&&<section className={styles.overview} aria-labelledby="preparation-overview-title"><h3 id="preparation-overview-title">Tổng quan chuẩn bị</h3><p className={styles.intro}>Theo dõi phạm vi, quỹ đã lưu và chạy xét học bổng.</p>{(round.status!=='draft'||!round.semester.selectable)&&<p className={styles.footnote}>Đợt hoặc kỳ hiện chỉ đọc.</p>}
+  {round.status==='draft'&&(screen==='overview'||screen==='pham-vi-cau-hinh')&&round.scope.groups.filter(g=>g.membershipChanged||g.deleted).map(g=><div role="alert" className={styles.groupWarning} key={g.groupId}><strong>● Nhóm CTĐT {g.groupName} thuộc đợt xét này {g.deleted?'đã bị xóa':'có sự thay đổi các CTĐT thành viên'}. Kiểm tra ngay!</strong><p>Cập nhật phạm vi, sau đó xác nhận lại quỹ trước khi chạy xét.</p>{screen==='overview'&&<Button variant="secondary" onClick={()=>onNavigate('pham-vi-cau-hinh')}>Kiểm tra ngay</Button>}</div>)}
+  {screen==='overview'&&<section className={styles.overview} aria-labelledby="preparation-overview-title"><h3 id="preparation-overview-title">Tổng quan chuẩn bị</h3>{(round.status!=='draft'||!round.semester.selectable)&&<p className={styles.footnote}>Đợt hoặc kỳ hiện chỉ đọc.</p>}
    <ol className={styles.steps}>
-    <li className={styles.step}><h4>Phạm vi và cấu hình</h4><div className={styles.details}><p className={`${styles.status} ${styles.statusComplete}`}>Đã lưu · {round.scope.groups.length} nhóm · {round.scope.groups.reduce((n,g)=>n+g.programmes.length,0)} CTĐT</p><p>Mỗi nhóm gồm các CTĐT đã cấu hình trước, cùng Khóa và Khoa.</p></div><Button variant="secondary" onClick={()=>onNavigate('pham-vi-cau-hinh')}>Xem phạm vi và cấu hình</Button></li>
-    <li className={styles.step}><h4>Quỹ theo nhóm</h4><div className={styles.details}><p className={`${styles.status} ${fundTone}`}>{fundText[summary.funds.status]}</p>{['stored','missing','unconfirmed','changed'].includes(summary.funds.status)&&<p>Phiên quỹ đã lưu: {summary.funds.storedCount}/{summary.funds.totalCount} nhóm.</p>}{summary.funds.missingBalanceCount>0&&<p>{summary.funds.missingBalanceCount} nhóm cần chủ dữ liệu bổ sung số dư nguồn.</p>}{summary.funds.unconfirmedCount>0&&<p>{summary.funds.unconfirmedCount} nhóm cần xem trước và xác nhận quỹ.</p>}{summary.funds.changedCount>0&&<p>Số dư nguồn hoặc căn cứ CTĐT đã khác phiên quỹ của {summary.funds.changedCount} nhóm.</p>}</div><Button variant="secondary" onClick={()=>onNavigate('quy-nhom')}>Đến quỹ nhóm</Button></li>
-    <li className={styles.step}><h4>Chạy xét học bổng</h4><div className={styles.details}><p className={styles.status}>Chạy và theo dõi tại máy chủ</p><p>Đầu vào được kiểm khi chạy; kết quả giữ đủ sinh viên, gồm Đạt, Không đạt và Không xét.</p></div><Button variant="secondary" onClick={()=>onNavigate('chay-xet',runController.selected)}>Đến chạy xét và lịch sử</Button></li>
+    <li className={styles.step}><h4>Phạm vi và cấu hình</h4><div className={styles.details}><p className={`${styles.status} ${styles.statusComplete}`}>Đã lưu · {round.scope.groups.length} nhóm · {round.scope.groups.reduce((n,g)=>n+g.programmes.length,0)} CTĐT</p></div><Button variant="secondary" onClick={()=>onNavigate('pham-vi-cau-hinh')}>Xem phạm vi và cấu hình</Button></li>
+    <li className={styles.step}><h4>Quỹ theo nhóm</h4><div className={styles.details}><p className={`${styles.status} ${fundTone}`}>{fundText[summary.funds.status]}</p>{['stored','missing','unconfirmed','changed'].includes(summary.funds.status)&&<p>Phiên quỹ đã lưu: {summary.funds.storedCount}/{summary.funds.totalCount} nhóm.</p>}{summary.funds.missingBalanceCount>0&&<p>{summary.funds.missingBalanceCount} nhóm cần bổ sung số dư đầu kỳ.</p>}{summary.funds.unconfirmedCount>0&&<p>{summary.funds.unconfirmedCount} nhóm cần xem trước và xác nhận quỹ.</p>}{summary.funds.changedCount>0&&<p>{summary.funds.changedCount} nhóm có thay đổi số dư hoặc CTĐT, cần xác nhận lại quỹ.</p>}</div><Button variant="secondary" onClick={()=>onNavigate('quy-nhom')}>Đến quỹ nhóm</Button></li>
+    <li className={styles.step}><h4>Chạy xét học bổng</h4><div className={styles.details}><p className={styles.status}>{hasRunHistory?'Xem kết quả và lịch sử xét':canOpenRuns?'Đã đủ điều kiện chạy xét':'Chưa thể chạy xét'}</p><p id="overview-run-prerequisite">{canOpenRuns?'Kết quả gồm Đủ điều kiện, Không đạt và Không xét.':runBlockedReason}</p></div><Button variant="secondary" disabled={!canOpenRuns} aria-describedby="overview-run-prerequisite" title={canOpenRuns?undefined:runBlockedReason} onClick={()=>{if(canOpenRuns)onNavigate('chay-xet',runController.selected);}}>Đến chạy xét và lịch sử</Button></li>
     <RoundWorkflowSummary client={client} round={round} latestRunId={runController.context?.latestRunId} loading={runController.loading} onNavigate={onNavigate} onForbidden={onForbidden}/>
-   </ol><p className={styles.footnote}>Trạng thái quỹ phản ánh lần đọc trong phiên làm việc này. Hệ thống đối chiếu dữ liệu đầu vào và phiên quỹ khi nhận chạy xét; đây chưa phải quyết định cấp học bổng.</p>
+   </ol>
   </section>}
   {screen==='pham-vi-cau-hinh'&&<div className={styles.savedInputs}><AppliedConfiguration client={client} round={round} onForbidden={onForbidden}/><section className={styles.savedScope} aria-label="Phạm vi đã lưu"><h3>Phạm vi đã lưu</h3><GroupSummary groups={round.scope.groups}/></section></div>}
   {screen==='quy-nhom'&&<div><GroupFunds initiallyBlocked={blocked} memory={fundMemory} client={client} round={round} etag={etag} onReload={onReload} onForbidden={onForbidden} onBusy={setFundPending} onObserve={setFunds} writeLocked={runPending}/></div>}

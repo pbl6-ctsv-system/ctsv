@@ -96,9 +96,11 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
      </div>)}
     </div>
     {data&&pages>1&&<div className={combo.paging}>
-     <Button icon="previous" variant="secondary" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}>Trang học kỳ trước</Button>
-     <span>Trang học kỳ {data.page+1} / {pages}</span>
-     <Button icon="next" variant="secondary" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}>Trang học kỳ sau</Button>
+     <span>Trang {data.page+1}/{pages}</span>
+     <div className={combo.pagingActions}>
+      <Button icon="previous" variant="secondary" aria-label="Trang học kỳ trước" title="Trang học kỳ trước" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}/>
+      <Button icon="next" variant="secondary" aria-label="Trang học kỳ sau" title="Trang học kỳ sau" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}/>
+     </div>
     </div>}
    </div>}
    </div>

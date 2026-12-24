@@ -16,5 +16,13 @@
 .actionLabel{font-size:12px;font-weight:600;color:var(--color-text-muted);margin-right:4px}
 .markedActions{background:var(--color-secondary-bg);border-color:var(--color-control-border)}
 .markedActions strong{font-size:13px}
+.bulkActions{border-style:dashed;background:var(--color-surface-muted);padding:10px 12px}
+.markedActions{padding:10px 12px;border-left:3px solid var(--color-primary)}
+.filters{align-items:flex-end}
+.filters label{flex:0 1 320px;min-width:0}
+.filters input,.filters select{width:100%;min-width:0;box-sizing:border-box}
+.totals{background:var(--color-surface);box-shadow:none}
+.pending{background:var(--hb-warning-bg);border-color:var(--color-warning)}
+@media(max-width:640px){.bulkActions,.markedActions{gap:8px}.rowActions{gap:6px}.rowAction{--hb-button-inline-padding:8px}}
 .studentTable select[data-hb-decision=CAP]{background:var(--hb-success-bg);color:var(--hb-success-text)}
 .studentTable select[data-hb-decision=KHONG_CAP]{background:var(--color-surface-muted);color:var(--color-text-muted)}

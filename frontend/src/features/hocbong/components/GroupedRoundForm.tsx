@@ -62,8 +62,8 @@ export function GroupedRoundForm({canWrite,client,semester,initial,memory,onSave
  }
  function adopt(keep:boolean){if(!latest||latest.round.status!=='draft'||latest.round.inputModel==='LEGACY'&&!latest.round.upgradeable)return;setBase(latest);if(!keep){setGroups(latest.round.inputModel==='GROUPED'?latest.round.scope.groups:[]);setConfiguration(choices(latest));}setLatest(null);setPhase('editing');setCatalog(null);setStale(false);setRefresh(n=>n+1);setError('');}
  return <section className={styles.formArea} aria-label={initial?'Sửa đợt xét':'Tạo đợt xét'}><div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{initial?'Sửa phạm vi và cấu hình':'Tạo đợt xét'}</h2><Button icon="back" variant="secondary" disabled={busy} onClick={onCancel}>{initial?'Quay lại chi tiết':'Quay lại danh sách'}</Button></div>
-  <p>{semesterLabel(semester)}. Lưu đợt chưa lấy dữ liệu sinh viên, điểm hoặc học phí.</p>
-  {base?.round.inputModel==='LEGACY'&&<p>Đợt dùng phạm vi cũ. Chọn lại đầy đủ nhóm; hệ thống giữ lịch sử trước khi chuyển sang phạm vi mới.</p>}
+  <p>{semesterLabel(semester)}</p>
+  {base?.round.inputModel==='LEGACY'&&<p>Chọn lại nhóm CTĐT để tiếp tục sử dụng đợt này.</p>}
   {!canWrite&&<Alert>Quyền thao tác đợt đã thay đổi. Dữ liệu nhập được giữ để đối chiếu; hiện chỉ có thể xem hoặc quay lại.</Alert>}
   <form className={styles.form} aria-label={initial?'Sửa đợt xét KKHT':'Tạo đợt xét KKHT'} onSubmit={submit}>
    <GroupScopePicker client={client} semesterId={semester.id} roundId={base?.round.id} value={groups} onChange={g=>{setGroups(g);memory.groups=g;}} onCatalog={c=>{setCatalog(c);if(c)setStale(false);}} onForbidden={onForbidden} disabled={!canWrite||busy||locked||phase!=='editing'} refresh={refresh}/>

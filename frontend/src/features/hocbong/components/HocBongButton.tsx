@@ -1,4 +1,4 @@
-import type {ComponentProps} from 'react';
+import type {AnchorHTMLAttributes,ComponentProps} from 'react';
 import {Button} from '../../../shared/ui/Button';
 import {Icon} from '../../../shared/ui/Icon';
 import styles from './HocBongButton.module.css';
@@ -13,9 +13,17 @@ const paths={
 };
 const common={create:'plus',edit:'pencil',reload:'refresh',back:'chevron-left',close:'close',check:'check',history:'clock',clear:'close',next:'chevron',previous:'chevron-left',group:'users',home:'home'} as const;
 type ActionIcon=keyof typeof paths|keyof typeof common;
-export function HocBongButton({icon,children,className='',...props}:ComponentProps<typeof Button>&{icon?:ActionIcon}){
- return <Button {...props} className={`${styles.button} ${className}`.trim()}>
+type ActionTone='brand'|'neutral'|'success'|'download'|'warning'|'danger'|'signature';
+const iconTones:Partial<Record<ActionIcon,ActionTone>>={create:'brand',send:'brand',run:'brand',save:'success',check:'success',download:'download',edit:'warning',delete:'danger',reload:'neutral',history:'neutral',back:'neutral',close:'neutral',next:'neutral',previous:'neutral',view:'neutral',clear:'neutral'};
+export function HocBongButton({icon,tone,variant='primary',children,className='',...props}:ComponentProps<typeof Button>&{icon?:ActionIcon;tone?:ActionTone}){
+ const actionTone=tone??(variant==='danger'?'danger':icon&&iconTones[icon])??(variant==='secondary'?'neutral':'brand');
+ return <Button {...props} variant={variant} data-hb-button-tone={actionTone} className={`${styles.button} ${className}`.trim()}>
   {icon&&(icon in paths?<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[icon as keyof typeof paths]}/></svg>:<Icon name={common[icon as keyof typeof common]} size={16}/>)}
   <span className={styles.label}>{children}</span>
  </Button>;
+}
+
+/** Navigation uses a real link, presented consistently with other secondary actions. */
+export function HocBongLinkButton({variant='secondary',tone,children,className='',...props}:AnchorHTMLAttributes<HTMLAnchorElement>&{variant?:'primary'|'secondary';tone?:ActionTone}){
+ return <a {...props} data-hb-button-tone={tone??(variant==='primary'?'brand':'neutral')} className={`${variant} ${styles.button} ${styles.linkButton} ${className}`.trim()}><span className={styles.label}>{children}</span></a>;
 }

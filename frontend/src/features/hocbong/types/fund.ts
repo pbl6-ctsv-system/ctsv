@@ -5,6 +5,6 @@ export type FundVersion={id:string;version:number;previousVersionId:string|null;
 export type Fund={rootId:string|null;semesterId:string;cohortId:string;groupId:string;sourceOpeningBalance:string|null;needsConfirmation?:boolean;current:FundVersion|null};
 export type GroupFund={group:Group;fund:Fund;fundEtag:string};
 export type FundList={allowedActions?:readonly string[];roundEtag:string;semesterId:string;groups:GroupFund[]};
-export type FundPreview={allowedActions?:readonly string[];group:Group;fundEtag:string;roundEtag:string;previewRevision:string;studentCount:number;totalTuition:string;openingBalance:string;generatedFund:string;budget:string;currentVersionId:string|null;excludedStudents?:FundExclusion[]};
+export type FundPreview={allowedActions?:readonly string[];group:Group;fundEtag:string;roundEtag:string;previewRevision:string;studentCount:number;totalTuition:string;openingBalance:string;generatedFund:string;budget:string;currentVersionId:string|null;excludedStudents?:FundExclusion[];confirmationRequired?:boolean};
 export type FundSaved={fund:Fund;fundEtag:string;changed:boolean};
 export type FundHistory={items:FundVersion[];page:number;size:number;totalElements:number};

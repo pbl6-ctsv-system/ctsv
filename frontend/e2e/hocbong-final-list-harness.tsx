@@ -5,6 +5,8 @@ import {KyBienBanPage} from '../src/features/hocbong/pages/KyBienBanPage';
 import {KetQuaCongBoPage} from '../src/features/hocbong/pages/KetQuaCongBoPage';
 import {HocBongPermissions} from '../src/features/hocbong/access/HocBongPermissions';
 import {ApiError} from '../src/shared/auth/auth-client.mjs';
+import {createHocBongClient} from '../src/features/hocbong/api/authz-client.mjs';
+import {apiJson,downloadBlob} from '../src/shared/api/http';
 const q=new URLSearchParams(location.search),role=Number(q.get('role')??1),mode=q.get('mode')??'ok';
 const accountId='a1290000-1213-4000-8000-00000000000'+role;
 function pdf(label:string){
@@ -23,7 +25,7 @@ const json=(v:unknown)=>Response.json(v,{headers:{ETag:detail().etag}});
 const client={accountId:()=>accountId,sessionGeneration:()=>1,onSessionEnded:(f:()=>void)=>{state.ended=f;return()=>{};},request:async(path:string,options:RequestInit={})=>{
  const method=options.method??'GET';state.calls.push({path,method});
  if(path==='/api/xac-thuc/toi')return Response.json({accountId});
- if(path.endsWith('/noi-dung')){const id=path.includes('ket-qua-cong-bo')?'9002':path.split('/').at(-2),f=files.find(f=>f.id===id);if(!f)throw new ApiError(404,'NOT_FOUND');return new Response(f.bytes.slice(),{headers:{'Content-Type':'application/pdf'}});}
+ if(path.endsWith('/noi-dung')){if(new Headers(options.headers).get('Accept')!=='application/pdf')throw new ApiError(400,'VALIDATION_ERROR');const id=path.includes('ket-qua-cong-bo')?'9002':path.split('/').at(-2),f=files.find(f=>f.id===id);if(!f)throw new ApiError(404,'NOT_FOUND');return new Response(f.bytes.slice(),{headers:{'Content-Type':'application/pdf'}});}
  if(path.includes('/ket-qua-cong-bo?'))return json({items:state.published||mode==='public'?[pub()]:[],page:0,size:20,totalElements:state.published||mode==='public'?1:0});
  if(path.includes('/tep/lenh-tai/'))return json({requestId:state.lastUpload,state:state.stored?'ready':'pending',file:state.stored?{...file(0),contentType:'application/pdf',size:String(files[0].bytes.length),state:'ready'}:null});
  if(path.endsWith('/hoan-tat'))return json({reviewId:'8',minutesCompleted:state.minutes,canUpload:state.minutes&&role===1&&!state.prepared,canPublish:role===1&&states.every(s=>s==='completed')&&!state.published,publication:state.published?pub():null,etag:detail().etag});
@@ -41,4 +43,5 @@ const client={accountId:()=>accountId,sessionGeneration:()=>1,onSessionEnded:(f:
  if(path.includes('?')){const d=detail();return json({items:[{reviewId:'8',roundId:'1',runId:'2',roundName:d.roundName,state:d.state,currentStep:d.currentStep}],page:0,size:20,totalElements:1});}
  return json(detail());
 }};
-createRoot(document.getElementById('root')!).render(q.get('view')==='publications'?<KetQuaCongBoPage client={client as never}/>:<HocBongPermissions.Provider value={['hocbong.kkht.signing.sign','hocbong.kkht.result.publish','ctsv.files.uploadDocument']}><KyBienBanPage client={client as never} view="awards-signing" kind="awards"/></HocBongPermissions.Provider>);
+const publicationsClient=createHocBongClient(client,{apiJson,downloadBlob},{student:q.get('entry')==='student'});
+createRoot(document.getElementById('root')!).render(q.get('view')==='publications'?<KetQuaCongBoPage client={publicationsClient as never}/>:<HocBongPermissions.Provider value={['hocbong.kkht.signing.sign',...(role===1?['hocbong.kkht.result.publish','ctsv.files.uploadDocument']:[])]}><KyBienBanPage client={client as never} view="awards-signing" kind="awards"/></HocBongPermissions.Provider>);
