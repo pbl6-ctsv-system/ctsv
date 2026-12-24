@@ -1,10 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
+import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {HocBongButton as Button} from './HocBongButton';
 import type {GroupedRound} from '../types/grouped-round';
 import type {FundList} from '../types/fund';
 import type {Observation,FundSummary} from '../types/preparation';
 import {preparationSummary} from '../api/preparation.mjs';
+import {listFunds} from '../api/funds';
 import {AppliedConfiguration} from './RuleConfiguration';
 import {GroupSummary} from './GroupScopePicker';
 import {GroupFunds,type FundMemory} from './GroupFunds';
@@ -19,8 +21,25 @@ const fundText:Record<FundSummary['status'],string>={'not-read':'Chưa đọc qu
 type Props={councilMemory:(run:string)=>CouncilMemory;screen:RoundScreen;onNavigate:(screen:RoundScreen,runId?:string|null,replace?:boolean)=>void;fundMemory:FundMemory;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onRunLocked:(locked:boolean)=>void};
 export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,onRunLocked,screen,onNavigate,fundMemory,councilMemory}:Props){
  const [funds,setFunds]=useState<Observation<FundList>>({status:'not-read',value:null});
+ const fundObservation=useRef(funds);fundObservation.current=funds;
  const [fundPending,setFundPending]=useState(!!fundMemory.unknownGroupKey),[runPending,setRunPending]=useState(false);
  const busyCallback=useRef(onBusy);busyCallback.current=onBusy;
+ const forbiddenCallback=useRef(onForbidden);forbiddenCallback.current=onForbidden;
+ useEffect(()=>{
+  if(screen!=='overview'||fundObservation.current.status==='blocked')return;
+  // An uncertain save still needs the explicit reconciliation in GroupFunds.
+  if(fundMemory.unknownGroupKey){setFunds({status:'unknown',value:null});return;}
+  const abort=new AbortController();setFunds({status:'loading',value:null});
+  void listFunds(client,round,abort.signal).then(value=>{
+   if(!abort.signal.aborted)setFunds(value.roundEtag===etag?{status:'current',value}:{status:'blocked',value:null});
+  }).catch(error=>{
+   if(abort.signal.aborted)return;
+   const blocked=error instanceof ApiError&&([412,428].includes(error.status)||['SCOPE_SOURCE_CHANGED','ROUND_NOT_EDITABLE'].includes(error.code));
+   setFunds({status:blocked?'blocked':'error',value:null});
+   if(error instanceof ApiError&&error.status===403)forbiddenCallback.current();
+  });
+  return()=>abort.abort();
+ },[client,round,etag,screen,fundMemory]);
  useEffect(()=>{busyCallback.current(fundPending);return()=>busyCallback.current(false);},[fundPending]);
  useEffect(()=>{onRunLocked(runPending);return()=>onRunLocked(false);},[runPending,onRunLocked]);
  const runController=useRunController({client,roundId:round.id,etag,onReload,onForbidden,onBusy:setRunPending,onSelect:(id,replace)=>onNavigate('chay-xet',id,replace),tracking:screen==='chay-xet',screenKey:screen});
@@ -35,7 +54,7 @@ export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,
     <li className={styles.step}><h4>Quỹ theo nhóm</h4><div className={styles.details}><p className={`${styles.status} ${fundTone}`}>{fundText[summary.funds.status]}</p>{['stored','missing','unconfirmed','changed'].includes(summary.funds.status)&&<p>Phiên quỹ đã lưu: {summary.funds.storedCount}/{summary.funds.totalCount} nhóm.</p>}{summary.funds.missingBalanceCount>0&&<p>{summary.funds.missingBalanceCount} nhóm cần chủ dữ liệu bổ sung số dư nguồn.</p>}{summary.funds.unconfirmedCount>0&&<p>{summary.funds.unconfirmedCount} nhóm cần xem trước và xác nhận quỹ.</p>}{summary.funds.changedCount>0&&<p>Số dư nguồn hoặc căn cứ CTĐT đã khác phiên quỹ của {summary.funds.changedCount} nhóm.</p>}</div><Button variant="secondary" onClick={()=>onNavigate('quy-nhom')}>Đến quỹ nhóm</Button></li>
     <li className={styles.step}><h4>Chạy xét học bổng</h4><div className={styles.details}><p className={styles.status}>Chạy và theo dõi tại máy chủ</p><p>Đầu vào được kiểm khi chạy; kết quả giữ đủ sinh viên, gồm Đạt, Không đạt và Không xét.</p></div><Button variant="secondary" onClick={()=>onNavigate('chay-xet',runController.selected)}>Đến chạy xét và lịch sử</Button></li>
     <RoundWorkflowSummary client={client} round={round} latestRunId={runController.context?.latestRunId} loading={runController.loading} onNavigate={onNavigate} onForbidden={onForbidden}/>
-   </ol><p className={styles.footnote}>Trạng thái quỹ phản ánh lần đọc trong phiên làm việc này. Hệ thống đối chiếu dữ liệu đầu vào và phiên quỹ khi nhận chạy xét; đây chưa phải quyết định cấp học bổng.</p>
+   </ol><p className={styles.footnote}>Trạng thái quỹ được đọc từ máy chủ khi mở Tổng quan. Hệ thống đối chiếu dữ liệu đầu vào và phiên quỹ khi nhận chạy xét; đây chưa phải quyết định cấp học bổng.</p>
   </section>}
   {screen==='pham-vi-cau-hinh'&&<div className={styles.savedInputs}><AppliedConfiguration client={client} round={round} onForbidden={onForbidden}/><section className={styles.savedScope} aria-label="Phạm vi đã lưu"><h3>Phạm vi đã lưu</h3><GroupSummary groups={round.scope.groups}/></section></div>}
   {screen==='quy-nhom'&&<div><GroupFunds initiallyBlocked={blocked} memory={fundMemory} client={client} round={round} etag={etag} onReload={onReload} onForbidden={onForbidden} onBusy={setFundPending} onObserve={setFunds} writeLocked={runPending}/></div>}
