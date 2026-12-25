@@ -31,14 +31,14 @@ import static pbl6.ctsv.hocbong.forms.FormDtos.*;
 class SponsoredNoticeSqlIT {
     AnnotationConfigApplicationContext context;
     DataSource source; JdbcTemplate jdbc; pbl6.ctsv.hocbong.sponsorship.notice.NoticeService service; FormService formService; TransactionTemplate tx;
-    ObjectMapper json=new ObjectMapper().findAndRegisterModules(); List<String> tables; Map<String,String> baseline; String history; int historyVersion;
+    ObjectMapper json=new ObjectMapper().findAndRegisterModules(); List<String> tables; Map<String,String> baseline; String history; int historyVersion; MigrationDataSnapshot preservation;
     final Set<String> enabled=new HashSet<>(Set.of(Kind.TAI_TRO_HO_SO.permission,Kind.DU_HOC_THONG_BAO.permission,"hocbong.taitro.notice.publish"));
     static final String FIELDS="[{\"code\":\"name\",\"label\":\"Họ tên\",\"type\":\"TEXT\",\"required\":true}]";
     @BeforeAll void prepare()throws Exception{
         if(!Boolean.getBoolean("hocbong.notices.test.enabled"))throw new IllegalStateException("Explicit notices TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(132,133);
+        assertThat(version).isBetween(132,134);
         historyVersion=version;
         tables=jdbc.queryForList("""
             SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -46,10 +46,10 @@ class SponsoredNoticeSqlIT {
              'hoc_ky','khoa_hoc','don_vi','nganh_quoc_gia','chuong_trinh_dao_tao','sinh_vien','du_lieu_hoc_vu_dong_bo','hoc_phi_sinh_vien_ky','diem_ky_hoc',
              'nguoi_dung','he_thong_ngoai','hoc_phan','phan_quyen_nguoi_dung','phan_quyen_nguoi_dung_tu_choi','authz_idempotency_receipt') ORDER BY name
             """,String.class);
-        baseline=Nctdt08MigrationSqlIT.fingerprints(jdbc,tables);history=history();
-        if(version==132){
+        preservation=new MigrationDataSnapshot(jdbc,tables);baseline=preservation.fingerprints(jdbc);history=history();
+        if(version<134){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
-            String backup=Path.of(folder,"hb-notices-test-v132-"+UUID.randomUUID()+".bak").toString();
+            String backup=Path.of(folder,"hb-notices-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
                 for(String sql:List.of("BACKUP DATABASE [ctsv_hocbong_nctdt07_fresh_test] TO DISK=? WITH COPY_ONLY,CHECKSUM","RESTORE VERIFYONLY FROM DISK=? WITH CHECKSUM")){
                     try(var statement=c.prepareStatement(sql)){statement.setQueryTimeout(60);statement.setString(1,backup);statement.execute();}
@@ -57,7 +57,7 @@ class SponsoredNoticeSqlIT {
             }
             System.out.println("NOTICES_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("133").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("134").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -74,7 +74,7 @@ class SponsoredNoticeSqlIT {
         context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class);context.refresh();
         service=context.getBean(pbl6.ctsv.hocbong.sponsorship.notice.NoticeService.class);formService=context.getBean(FormService.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("NOTICES_TEST_READY=133 PRESERVED="+tables.size());
+        System.out.println("NOTICES_TEST_READY=134 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();
@@ -83,7 +83,7 @@ class SponsoredNoticeSqlIT {
             System.out.println("NOTICES_TEST_POSTFLIGHT_PRESERVED="+tables.size());}
     }
     private String history(){return jdbc.queryForObject("SELECT COALESCE((SELECT * FROM dbo.flyway_schema_history WHERE TRY_CONVERT(int,version)<=? ORDER BY installed_rank FOR JSON PATH,INCLUDE_NULL_VALUES),N'[]')",String.class,historyVersion);}
-    private void assertPreserved()throws Exception{assertThat(Nctdt08MigrationSqlIT.fingerprints(jdbc,tables)).isEqualTo(baseline);assertThat(history()).isEqualTo(history);}
+    private void assertPreserved()throws Exception{assertThat(preservation.fingerprints(jdbc)).isEqualTo(baseline);assertThat(history()).isEqualTo(history);}
     private void fixture(Consumer<HocBongAccess.Actor> action){
         tx.executeWithoutResult(status->{try{
             long user=jdbc.queryForObject("INSERT dbo.nguoi_dung(dia_chi_email,dang_hoat_dong) OUTPUT INSERTED.id VALUES(?,1)",Long.class,"syn-hb-forms-"+UUID.randomUUID()+"@example.invalid");

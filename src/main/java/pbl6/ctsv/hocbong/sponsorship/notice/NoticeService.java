@@ -75,10 +75,19 @@ public class NoticeService implements ThongBaoTaiTroAccess {
     }
     @Override public CanCu chotCanCuTiepNhan(long id){
         var row=repo.notice(id,true);
+        if(row.getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");
         if(!NoticeRules.accepting(row.getStatus(),row.getOpensAt(),row.getClosesAt(),now()))throw new HocBongFailure(409,"NOTICE_NOT_ACCEPTING");
         forms.banPhatHanh(row.getFormId(),"TAI_TRO_HO_SO");
         if(row.getUsedAt()==null){row.setUsedAt(now());row.setUpdatedAt(now());repo.save(row);}
-        return new CanCu(id,row.getFormId(),row.getAcademicYear(),money(row.getAwardAmount()),money(row.getAnnualThreshold()),row.getConditions());
+        return new CanCu(id,row.getFormId(),row.getAcademicYear(),money(row.getAwardAmount()),money(row.getAnnualThreshold()),row.getConditions(),row.getTitle(),row.getSponsorName());
+    }
+    @Override public void kiemTraDuocRut(long id){if(repo.notice(id,true).getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");}
+    @Override public boolean daKhoaRut(long id){return repo.notice(id,false).getWithdrawalLockedAt()!=null;}
+    @Override public void khoaRut(long id,Actor a){
+        require(a,MANAGE);var row=repo.notice(id,true);if(row.getWithdrawalLockedAt()!=null)return;
+        var before=detail(row);row.setWithdrawalLockedAt(now());row.setWithdrawalLocker(a.userId());row.setUpdatedAt(now());repo.save(row);
+        long role=roles.findActiveGlobalRole(a.userId(),"HOC_BONG","cv_ctsv").orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE")).roleId();
+        audit.ghi(new NhatKyHocBongWriter.SuKien(a.userId(),role,"hbtt_thong_bao",id,"HOC_BONG","withdrawal.lock",before,Map.of("lockedAt",time(row.getWithdrawalLockedAt())),now(),UUID.randomUUID()));
     }
     private Written replay(String hash,UUID key,Actor a){
         var r=repo.receipt(a.userId(),key);if(r==null)return null;authorizeReceipt(r.receipt(),a);
@@ -101,7 +110,7 @@ public class NoticeService implements ThongBaoTaiTroAccess {
     private NoticeDetail detail(SponsoredNotice n){return new NoticeDetail(n.getId().toString(),n.getTitle(),n.getContent(),conditions(n),Long.toString(n.getSponsorId()),n.getSponsorName(),n.getAcademicYear(),money(n.getAwardAmount()),money(n.getAnnualThreshold()),Long.toString(n.getFormId()),form(n.getFormId()),n.getStatus(),time(n.getOpensAt()),time(n.getClosesAt()),accepting(n),time(n.getUsedAt()),time(n.getPublishedAt()),time(n.getUpdatedAt()),tag(n.getRowVersion()));}
     private PublicNotice publicDetail(SponsoredNotice n,boolean withForm){return new PublicNotice(n.getId().toString(),n.getTitle(),n.getContent(),conditions(n),n.getSponsorName(),n.getAcademicYear(),money(n.getAwardAmount()),Long.toString(n.getFormId()),withForm?form(n.getFormId()):null,time(n.getOpensAt()),time(n.getClosesAt()),accepting(n));}
     private FormReference form(long id){var f=forms.banPhatHanh(id,"TAI_TRO_HO_SO");return new FormReference(Long.toString(f.id()),f.loai(),f.ten(),f.phienBan(),f.dinhNghiaJson(),f.quyTacJson());}
-    private boolean accepting(SponsoredNotice n){return NoticeRules.accepting(n.getStatus(),n.getOpensAt(),n.getClosesAt(),now());}
+    private boolean accepting(SponsoredNotice n){return n.getWithdrawalLockedAt()==null&&NoticeRules.accepting(n.getStatus(),n.getOpensAt(),n.getClosesAt(),now());}
     private OffsetDateTime now(){return OffsetDateTime.now(clock);}
     private static String money(BigDecimal v){return v.toPlainString();}
     private static String time(OffsetDateTime v){return v==null?null:v.toInstant().toString();}

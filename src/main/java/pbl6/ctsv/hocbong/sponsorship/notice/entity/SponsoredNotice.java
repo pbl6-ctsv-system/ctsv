@@ -9,6 +9,12 @@ import org.hibernate.type.SqlTypes;
 
 @Entity @Table(name="hbtt_thong_bao",schema="dbo")
 public class SponsoredNotice {
+    @Column(name="thoi_diem_khoa_rut",columnDefinition="datetimeoffset(7)") private OffsetDateTime withdrawalLockedAt;
+    @Column(name="nguoi_khoa_rut") private Long withdrawalLocker;
+    public OffsetDateTime getWithdrawalLockedAt(){return withdrawalLockedAt;}
+    public void setWithdrawalLockedAt(OffsetDateTime v){withdrawalLockedAt=v;}
+    public Long getWithdrawalLocker(){return withdrawalLocker;}
+    public void setWithdrawalLocker(Long v){withdrawalLocker=v;}
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(name="nguoi_tao_id",nullable=false) private long creator;
     @Column(name="tao_luc",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime createdAt;

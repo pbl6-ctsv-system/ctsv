@@ -15,7 +15,7 @@ public final class HocBongContextualRoleContributor implements SubsystemContextu
     public HocBongContextualRoleContributor(org.springframework.jdbc.core.JdbcTemplate jdbc){this.jdbc=jdbc;}
     public SubsystemCode subsystem(){return SubsystemCode.HOC_BONG;}
     public List<DynamicRolePresence> findDynamicRoles(UserIdentity identity){
-        if(identity==null||identity.studentId()==null||!Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.hb_cong_bo) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",Boolean.class)))return List.of();
+        if(identity==null||identity.studentId()==null||!Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.hb_cong_bo) OR EXISTS(SELECT 1 FROM dbo.hbtt_thong_bao WHERE trang_thai='DANG_HIEN') OR EXISTS(SELECT 1 FROM dbo.hbtt_ho_so WHERE sinh_vien_id=?) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END",Boolean.class,identity.studentId())))return List.of();
         return List.of(new DynamicRolePresence(DynamicScope.CA_NHAN,DynamicRoleCode.SINH_VIEN,AccessMode.ACTIVE));
     }
 }

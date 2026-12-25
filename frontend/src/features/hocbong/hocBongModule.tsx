@@ -6,12 +6,13 @@ import {Alert} from '../../shared/ui/Alert';
 import {createHocBongClient} from './api/authz-client.mjs';
 import {HocBongWorkspace} from './HocBongWorkspace';
 import {HocBongPermissions} from './access/HocBongPermissions';
+import {StudentScholarshipsPage} from './sponsorship/student/StudentScholarshipsPage';
 
 function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,degraded,onRetryDegraded}:SubsystemAreaPageProps){
  const transport=useMemo(()=>client?createHocBongClient(client,{apiJson,downloadBlob},{student:scope==='CA_NHAN'}):null,[client,scope]);
  if(!transport)return <Alert>Chưa có khu vực Học bổng phù hợp với quyền hiện tại.</Alert>;
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
- if(scope==='CA_NHAN'&&area?.navPermissions.includes('hocbong.kkht.result.read'))return <HocBongWorkspace client={transport} view="publications"/>;
+ if(scope==='CA_NHAN'&&area?.navPermissions.some(p=>['hocbong.kkht.result.read','hocbong.taitro.self.read'].includes(p)))return <StudentScholarshipsPage key={area.navPermissions.join('|')} client={transport} permissions={area.navPermissions}/>;
  if(scope!=='QUAN_LY')return <Alert>Bạn chưa có quyền xem kết quả Học bổng đã công bố.</Alert>;
  if(activeSubMenu?.slug==='tai-tro-thong-bao'||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.notice.manage')&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.'))){
   if(!managementPermissions.includes('hocbong.taitro.notice.manage'))return <Alert>Bạn chưa có quyền quản lý thông báo HB Tài trợ.</Alert>;

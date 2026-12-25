@@ -49,6 +49,12 @@ public final class ManagedFiles {
   var file=describeScoped(id.longValue());if(!scope.equals(file.scope())||!Objects.equals(file.file().owner(),owner))throw FileProblem.notFound();
   return new Operation(operation,"ready",file.file());
  }
+ /** Ready scoped evidence uploaded by this owner, locked for an actual student application FK. */
+ public Scoped forEvidenceBinding(String scope,long id,long owner){
+  var file=forBinding(scope,id);
+  if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.luot_tai_tep WHERE tep_id=? AND nguoi_dung_id=? AND loai_tep=N'evidence' AND trang_thai=N'committed') THEN 1 ELSE 0 END AS bit)",Boolean.class,id,owner)))throw FileProblem.notFound();
+  return file;
+ }
  /** Recover a committed output without consulting the provider that originally signed it. */
  public Optional<Info> committed(UUID operation,long owner,String hash){
   var rows=jdbc.queryForList("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=? AND nguoi_dung_id=? AND sha256=? AND trang_thai='committed' AND tep_id IS NOT NULL",Long.class,operation.toString(),owner,hash);

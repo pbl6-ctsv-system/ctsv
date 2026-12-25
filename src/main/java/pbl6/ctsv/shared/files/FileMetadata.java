@@ -60,8 +60,9 @@ final class FileMetadata {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.lan_goi_dich_vu_ky WHERE tep_dau_ra_id=?)
                 OR EXISTS(SELECT 1 FROM dbo.mghp_cong_bo WHERE tep_bb_da_ky_id=? OR tep_qd_da_ky_id=?)
+                OR EXISTS(SELECT 1 FROM dbo.hbtt_tep_ho_so WHERE tep_id=?)
                 THEN 1 ELSE 0 END AS bit)
-            """,Boolean.class,file,file,file));
+            """,Boolean.class,file,file,file,file));
     }
 
     /** Immutable document ancestry, independent of a module root's current preview pointer. */

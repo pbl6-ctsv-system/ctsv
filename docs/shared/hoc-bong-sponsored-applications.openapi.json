@@ -1,0 +1,1139 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HBTT student applications",
+    "version": "sponsored-applications-1"
+  },
+  "paths": {
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so": {
+      "get": {
+        "operationId": "listOwnApplications",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readOwnApplication",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/theo-thong-bao/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readOwnByNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/lenh/{key}": {
+      "parameters": [
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "lookupOwnCommand",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/thong-bao/{id}/nop-ho-so": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "submitOwnApplication",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4, stable across unknown result"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/{id}/rut": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "withdrawOwnApplication",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4, stable across unknown result"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact strong application ETag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdraw"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/tep": {
+      "post": {
+        "operationId": "uploadOwnEvidence",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4, stable across unknown result"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evidence"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          },
+          "200": {
+            "description": "Idempotent upload replay; no-store, Idempotency-Replayed: true",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evidence"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Single valid unencrypted PDF, <=10000000 bytes"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/tep/lenh-tai/{key}": {
+      "parameters": [
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "lookupOwnEvidence",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-applications-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-applications-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOperation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/tep/{id}/noi-dung": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "downloadOwnEvidence",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store; Detail responses include ETag",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Dynamic capability denied"
+          },
+          "404": {
+            "description": "Not own/not found"
+          },
+          "409": {
+            "description": "Duplicate/form/window/lock/key conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "contentType": {
+            "const": "application/pdf"
+          },
+          "size": {
+            "type": "string",
+            "pattern": "^(?:[1-9][0-9]{0,6}|10000000)$",
+            "description": "1..10000000 bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "state": {
+            "const": "ready"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "contentType",
+          "size",
+          "sha256",
+          "state"
+        ]
+      },
+      "FileInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fieldCode": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "fileId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "fieldCode",
+          "fileId",
+          "sha256"
+        ]
+      },
+      "Submit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "answers": {
+            "type": "object",
+            "description": "Validated by exact published form"
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 250,
+            "items": {
+              "$ref": "#/components/schemas/FileInput"
+            }
+          }
+        },
+        "required": [
+          "formId",
+          "answers",
+          "files"
+        ]
+      },
+      "Withdraw": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "noticeId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "status": {
+            "enum": [
+              "DA_NOP",
+              "DA_RUT"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbttapp_[A-Za-z0-9_-]{11}\"$"
+          }
+        },
+        "required": [
+          "id",
+          "noticeId",
+          "title",
+          "status",
+          "submittedAt",
+          "withdrawnAt",
+          "etag"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "mssv": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "fullName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "className": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facultyName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "studentId",
+          "mssv",
+          "fullName",
+          "className",
+          "facultyName"
+        ]
+      },
+      "Attachment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fieldCode": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "file": {
+            "$ref": "#/components/schemas/Evidence"
+          }
+        },
+        "required": [
+          "fieldCode",
+          "file"
+        ]
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "noticeId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "status": {
+            "enum": [
+              "DA_NOP",
+              "DA_RUT"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbttapp_[A-Za-z0-9_-]{11}\"$"
+          },
+          "studentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "formId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "form": {
+            "$ref": "./hoc-bong-sponsored-notices.openapi.json#/components/schemas/FormReference"
+          },
+          "answers": {
+            "type": "object"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "basis": {
+            "type": "object",
+            "description": "Immutable terms snapshot with string noticeId/formId/amounts and conditions schema1"
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 250,
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "canWithdraw": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "noticeId",
+          "title",
+          "status",
+          "submittedAt",
+          "withdrawnAt",
+          "etag",
+          "studentId",
+          "reason",
+          "formId",
+          "form",
+          "answers",
+          "profile",
+          "basis",
+          "files",
+          "canWithdraw"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "enum": [
+              "submit",
+              "withdraw"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed bigint encoded as string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/Detail"
+          }
+        },
+        "required": [
+          "operation",
+          "targetId",
+          "detail"
+        ]
+      },
+      "UploadOperation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "ready"
+            ]
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "state",
+          "file"
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@
 - [Quản trị hệ thống](authz-team-handover.md) gồm quyền truy cập, quản lý người dùng, tích hợp Auth và kiểm tra trên DEV.
 - [Persistence](persistence.md) và [inventory Entity](persistence-entity-inventory.md).
 - [HBTT: nhà tài trợ và thông báo](hoc-bong-sponsored-notices.md) · [OpenAPI/schema](hoc-bong-sponsored-notices.openapi.json).
+- [HBTT: sinh viên nộp/rút hồ sơ](hoc-bong-sponsored-applications.md) · [OpenAPI/schema](hoc-bong-sponsored-applications.openapi.json).
 - [Tích hợp xem PDF dùng chung](shared-pdf-preview-guide.md).
 - [CA DUT adapter và cấu hình](ca-dut.md): adapter dùng chung; các dẫn chứng P09/P11 giữ đúng phạm vi lịch sử.
 - [Kế hoạch dùng chung](plans/): PDF.js và cải thiện thao tác ba vai trò.

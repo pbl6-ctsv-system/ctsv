@@ -41,7 +41,8 @@ Không thêm chức năng tải tệp thông báo chưa có trong từ điển; 
 hồ sơ, preview không upload và không nhận tệp/hồ sơ thật trong slice này.
 
 Tin hết hạn vẫn đọc được nếu DANG_HIEN, `accepting=false`.
-`accepting=true` chỉ khi DANG_HIEN và opensAt ≤ serverNow < closesAt.
+`accepting=true` chỉ khi DANG_HIEN, opensAt ≤ serverNow < closesAt và chưa khóa danh sách
+(mốc khóa rút được bổ sung ở V134/T11.5).
 Ẩn không xóa lịch sử hoặc hồ sơ, đăng lại không đổi mốc đăng đầu.
 
 ## Transaction, căn cứ và recovery

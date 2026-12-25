@@ -56,6 +56,11 @@ final class FoundationSecurity implements FoundationAccess, FoundationRoleAccess
       AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
     """, (row, index) -> new ActiveRole(row.getLong(1)), userId, moduleCode, roleCode).stream().findFirst();
  }
+ @Override public Optional<ActiveRole> findActiveDynamicRole(pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode role){
+  if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Role requires caller transaction");
+  if(role!=pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN)throw new IllegalArgumentException("Unsupported audit role");
+  return jdbc.query("SELECT id FROM dbo.vai_tro WHERE ma=N'sinh_vien' AND dang_hoat_dong=1",(r,n)->new ActiveRole(r.getLong(1))).stream().findFirst();
+ }
 
  private boolean role(long user,String code){
   return jdbc.queryForObject("""
