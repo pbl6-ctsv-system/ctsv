@@ -44,6 +44,8 @@ async function session(t, options = {}) {
   let created = !!options.created;
   const fileReads = [];
   const reads = [];
+  let savePending = !!options.pendingSave;
+  let saved = false;
   const meeting = { startedAt: '2026-12-20T01:00:00Z', endedAt: '2026-12-20T02:00:00Z', location: 'Phòng A', content: 'Đối chiếu kết quả.', recommendations: null };
   const attendance = fixture.rows.map((row, index) => ({ ballotId: row.ballotId, studentId: row.studentId, studentCode: row.studentCode, studentName: row.studentName, attendanceStatus: index ? 'EXCUSED_ABSENCE' : 'PRESENT', allowedActions: options.readOnly ? [] : ['update'] }));
   if (options.manyAttendance) attendance.push(...Array.from({ length: 23 }, (_, index) => ({ ...attendance[0], ballotId: String(800 + index), studentId: String(900 + index), studentCode: String(20000 + index), studentName: 'Sinh viên có họ tên dài để kiểm tra bố cục điểm danh số ' + (index + 1) })));
@@ -61,11 +63,25 @@ async function session(t, options = {}) {
     if (options.signing && signingDocument) {
       reads.push({ kind: 'signing' });
       const summary = signingDocument.documentType === 'BANG_TONG_HOP';
-      return route.fulfill({ headers: { ETag: '"class-pdf"' }, json: {
-        ...signingDocument, classRoundId: '801', provider: 'REAL', activeAttempt: null,
+      const readonly = options.historical || options.noAction || (options.faculty && !summary) || saved;
+      if (saved && options.failReadAfterWrite) return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+      return route.fulfill({ headers: { ETag: savePending ? '"save-pdf"' : '"class-pdf"' }, json: {
+        ...signingDocument, classRoundId: '801', provider: options.historical ? 'STUB' : 'REAL',
+        signingEmail: readonly || savePending || options.missingEmail ? null : 'signer@example.test',
+        activeAttempt: savePending ? { attemptId: '99', slotId: '401', phase: 'SAVE', state: 'PENDING_SAVE' } : null,
         signingSlots: [{ ...assigned, signerRole: summary && options.faculty ? 'khoa' : assigned.signerRole,
-          allowedActions: options.faculty && !summary ? [] : ['sign'], assignedName: 'Người được giao', signedBy: null, signedAt: null }],
+          state: saved ? 'SIGNED' : savePending ? 'PENDING_SAVE' : 'PREPARED',
+          allowedActions: readonly ? [] : savePending ? ['retrySave'] : ['sign'], assignedName: 'Người được giao',
+          signedBy: saved ? 'Tên trên chứng thư' : null, signedAt: saved ? '2026-12-25T00:00:00Z' : null }],
       } });
+    }
+    if (options.signing && url.pathname === '/api/ctsv/drl/van-ban/1001/luot-ky/99/thu-luu-lai') {
+      writes.push({ kind: 'retrySave', headers: route.request().headers(), body: route.request().postDataJSON() });
+      if (options.holdWrite) await options.holdWrite;
+      savePending = !!options.stillPending && writes.length === 1;
+      saved = !savePending;
+      return route.fulfill({ status: saved ? 200 : 202, headers: { 'Idempotency-Replayed': 'false' },
+        json: { attemptId: '99', documentId: '1001', slotId: '401', state: saved ? 'SIGNED' : 'PENDING_SAVE' } });
     }
     if (options.signing && url.pathname === '/api/ctsv/drl/van-ban/1001/vi-tri/401/ky') {
       writes.push(route.request().headers());
@@ -463,15 +479,19 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
       await button(page, 'Mở ký Biên bản họp lớp').click();
     }
     await page.locator('[data-rendered-file="3001"][data-rendered-page="2"]').waitFor();
-    await page.getByRole('cell', { name: readOnly ? 'Giáo viên chủ nhiệm' : 'Lớp trưởng', exact: true }).waitFor();
+    const sidebar = page.getByRole('complementary', { name: 'Thông tin ký số' });
+    await sidebar.getByText(readOnly ? 'Giáo viên chủ nhiệm' : 'Lớp trưởng', { exact: true }).waitFor();
     await assertCleanViewport(page, 'class-signing-' + viewport.width, output + '/class-signing-' + viewport.width + '.png');
     await assertNoA11yViolations(page, 'class-signing-' + viewport.width);
     await button(page, 'Ký').click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận ký văn bản' });
     assert.equal(await dialog.evaluate(node => node.matches('dialog:modal')), true);
+    assert.equal(await dialog.getByText('signer@example.test', { exact: true }).count(), 1);
+    assert.equal(await dialog.getByRole('checkbox').count(), 0);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     assert.equal(writes.length, 0);
+    assert.equal(await page.getByText('signer@example.test', { exact: true }).count(), 0);
     await button(page, 'Ký').click();
     await button(dialog, 'Xác nhận ký').click();
     await page.getByRole('alert').getByText(/Văn bản đã thay đổi/).waitFor();
@@ -482,6 +502,72 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     assert.equal(reads.filter(read => read.kind === 'signing').length, 2);
   });
 }
+
+test('DRL-119 · thiếu email ký vẫn đọc được PDF và biết cách xử lý khi nút ký bị khóa', async t => {
+  const { page, writes } = await session(t, { created: true, signing: true, section: 'dossier', missingEmail: true });
+  await button(page, 'Mở ký Biên bản họp lớp').click();
+  await page.locator('[data-rendered-file="3001"][data-rendered-page="2"]').waitFor();
+  const sidebar = page.getByRole('complementary', { name: 'Thông tin ký số' });
+  assert.equal(await button(sidebar, 'Ký').isDisabled(), true);
+  assert.equal(await sidebar.getByText(/email ký số.*liên hệ quản trị CTSV/i).isVisible(), true);
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(writes.length, 0);
+});
+
+for (const options of [{ historical: true }, { noAction: true }, { noAction: true, pendingSave: true }]) {
+  test('DRL-119 · chỉ đọc khi không có quyền ' + JSON.stringify(options), async t => {
+    const { page, writes } = await session(t, { created: true, signing: true, section: 'dossier', ...options });
+    await button(page, 'Mở ký Biên bản họp lớp').click();
+    await page.locator('[data-rendered-file="3001"]').waitFor();
+    assert.equal(await button(page, 'Ký mô phỏng').count(), 0);
+    assert.equal(await button(page, 'Ký').count(), 0);
+    assert.equal(await button(page, 'Thử lưu lại').count(), 0);
+    assert.equal(await page.getByText(/email ký số.*liên hệ quản trị CTSV/i).count(), 0);
+    assert.equal(await page.getByText('signer@example.test', { exact: true }).count(), 0);
+    assert.equal(writes.length, 0);
+  });
+}
+
+test('DRL-119 · thử lưu không ký lại, không hỏi lý do, chặn gửi lặp và giữ kết quả sau lỗi GET', async t => {
+  const saving = Promise.withResolvers();
+  const { page, writes } = await session(t, { created: true, signing: true, section: 'dossier', pendingSave: true,
+    holdWrite: saving.promise, failReadAfterWrite: true });
+  await button(page, 'Mở ký Biên bản họp lớp').click();
+  await page.locator('[data-rendered-file="3001"]').waitFor();
+  const retry = button(page, 'Thử lưu lại');
+  assert.equal(await page.getByText(/email ký số.*liên hệ quản trị CTSV/i).count(), 0);
+  assert.equal(await retry.count(), 1);
+  assert.equal(await button(page, 'Ký').count(), 0);
+  const request = page.waitForRequest(r => r.url().endsWith('/luot-ky/99/thu-luu-lai'));
+  await retry.click();
+  await request;
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await button(page, 'Đang lưu…').isEnabled(), false);
+  saving.resolve();
+  await page.getByRole('alert').waitFor();
+  await page.getByText(/Đã lưu bản ký/).waitFor();
+  await button(page, 'Đọc lại văn bản').click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].kind, 'retrySave');
+  assert.equal(writes[0].headers['if-match'], '"save-pdf"');
+  assert.match(writes[0].headers['idempotency-key'], /^[a-f0-9-]{36}$/);
+  assert.deepEqual(writes[0].body, {});
+});
+
+test('DRL-119 · sau 202 chỉ thử lưu lần nữa khi người ký bấm và dùng khóa mới', async t => {
+  const { page, writes } = await session(t, { created: true, signing: true, section: 'dossier', pendingSave: true, stillPending: true });
+  await button(page, 'Mở ký Biên bản họp lớp').click();
+  await button(page, 'Thử lưu lại').click();
+  await page.getByText(/Lượt ký đang chờ lưu bản ký/).waitFor();
+  await button(page, 'Thử lưu lại').waitFor();
+  assert.equal(writes.length, 1);
+  await button(page, 'Thử lưu lại').click();
+  await page.getByText('Tên trên chứng thư').waitFor();
+  assert.equal(writes.length, 2);
+  assert.notEqual(writes[0].headers['idempotency-key'], writes[1].headers['idempotency-key']);
+  assert.equal(await button(page, 'Thử lưu lại').count(), 0);
+});
 
 test('DRL-112 · GVCN kiêm Khoa mở từ Lớp phải xem biên bản trước khi ký bảng tổng hợp', async t => {
   const { page } = await session(t, { created: true, signing: true, readOnly: true, faculty: true, section: 'dossier' });

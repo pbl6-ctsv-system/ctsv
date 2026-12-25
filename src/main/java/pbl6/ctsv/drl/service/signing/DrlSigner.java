@@ -21,11 +21,28 @@ import pbl6.ctsv.shared.documents.ManagedSigning.Replacement;
 public final class DrlSigner {
     private DrlSigner() {}
 
+    /** Only the current signer may see a preview. Invalid identity must not block reading the document. */
+    public static String previewEmail(SigningIdentityPort identities, UserIdentity actor, UUID accountId) {
+        var identity = identities.findForSigning(actor.userId(), accountId).orElse(null);
+        if (!matchesIdentity(identity, actor, accountId)) {
+            return null;
+        }
+        try {
+            return CaDutClient.email(identity.email());
+        } catch (CaFailure invalidEmail) {
+            return null;
+        }
+    }
+
+    private static boolean matchesIdentity(SigningIdentity identity, UserIdentity actor, UUID accountId) {
+        return identity != null && actor.equals(identity.user()) && accountId != null
+                && accountId.equals(identity.accountId()) && identity.fullName() != null && !identity.fullName().isBlank();
+    }
+
     /** For a new intent only. Replay uses the original response. */
     public static SigningIdentity lockIdentity(SigningIdentityPort identities, UserIdentity actor, UUID accountId) {
         var current = identities.lockForSigning(actor.userId(), accountId).orElseThrow(DrlSigner::invalidIdentity);
-        if (!actor.equals(current.user()) || accountId == null || !accountId.equals(current.accountId())
-                || current.fullName() == null || current.fullName().isBlank()) {
+        if (!matchesIdentity(current, actor, accountId)) {
             throw invalidIdentity();
         }
         try {
@@ -86,23 +103,20 @@ public final class DrlSigner {
         return DrlProblem.conflict("DRL_SIGNER_IDENTITY_INVALID", "Không xác minh được danh tính người ký.");
     }
 
-    /** The expected CA owner must come from an independent binding, never from the candidate itself. */
-    public static CaSignerBinding.Signer certificate(String email, UUID expectedOwner, Certificates response, Instant now) {
-        if (response == null) {
-            throw invalidCertificate();
-        }
-        var ready = response.items().stream().filter(cert -> CaSignerBinding.isReady(cert, now)).toList();
-        if (ready.size() != 1) {
-            throw invalidCertificate();
-        }
+    /** The first CA owner comes from the unique eligible result of the current CTSV email lookup. */
+    public static CaSignerBinding.Signer certificate(String email, Certificates response, Instant now) {
         try {
-            return CaSignerBinding.bind(email, expectedOwner, ready.getFirst().id(), response, now);
+            return CaSignerBinding.bindUnique(email, response, now);
         } catch (CaFailure failure) {
-            throw invalidCertificate();
+            throw DrlProblem.conflict("DRL_SIGNING_CERTIFICATE_INVALID", "Cần đúng một chứng thư hợp lệ của người ký.");
         }
     }
 
-    private static DrlProblem invalidCertificate() {
-        return DrlProblem.conflict("DRL_SIGNING_CERTIFICATE_INVALID", "Cần đúng một chứng thư hợp lệ của người ký.");
+    /** A second role held by this same CTSV user on this PDF may use a renewed certificate. */
+    public static void requireSameOwner(UUID priorOwner, UUID currentOwner) {
+        if (priorOwner == null || !priorOwner.equals(currentOwner)) {
+            throw DrlProblem.conflict("DRL_SIGNING_CERTIFICATE_INVALID",
+                    "Chủ chứng thư không khớp với lượt ký trước trên văn bản này.");
+        }
     }
 }

@@ -43,11 +43,13 @@ async function openQueue(t, viewport, rows) {
     if (!item) return problem(route, 404, 'RESOURCE_NOT_FOUND');
     if (id === state.delayedId) await state.delay;
     const actions = {
-      SIGN: ['acceptSigningReceipt', 'confirmNotExecuted'], UPLOAD: ['recordUploadedDocument', 'confirmNotExecuted'],
+      SIGN: ['acceptSigningReceipt'], UPLOAD: ['recordUploadedDocument'],
       SAVE: ['retrySave'],
     };
     return route.fulfill({ headers: { ETag: '"v' + state.version + '"' }, json: {
-      ...item, fence: state.version === 1 ? 'AAAAAAAAAAc' : 'AAAAAAAAAAg', allowedActions: actions[item.phase],
+      ...item, fence: state.version === 1 ? 'AAAAAAAAAAc' : 'AAAAAAAAAAg', allowedActions: state.waiting ? [] : actions[item.phase],
+      evidenceRef: state.waiting || item.phase === 'SAVE' ? null : `proof_${id}_${state.version}`,
+      recoveryStatus: state.waiting && item.phase === 'SIGN' ? 'SUMMARY_ONLY' : null,
     } });
   };
   const { page } = await openDrlSession(t, { ...harness, output, viewport, login: true,
@@ -62,6 +64,28 @@ const decision = (route, id, action, state, status = 200, replayed = false) => r
   json: { attemptId: id, action, state, decidedAt: '2026-12-23T08:20:00Z' },
 });
 const reason = page => page.getByLabel('Lý do quyết định');
+
+test('DRL-119 · thiếu căn cứ thì chỉ được đọc, có căn cứ dùng đúng mã máy chủ', async t => {
+  const { state, page } = await openQueue(t, VIEWPORTS[0], [row(90, 'SIGN')]);
+  state.waiting = true;
+  await button(page, '#90').click();
+  await page.getByRole('heading', { name: 'Chi tiết lượt #90' }).waitFor();
+  assert.equal(await reason(page).count(), 0);
+  assert.equal(await button(page, 'Tiếp nhận biên nhận').count(), 0);
+  assert.equal(await button(page, 'Xác nhận chưa thực hiện').count(), 0);
+  assert.match(await page.locator('main').innerText(), /Chưa có đủ căn cứ/);
+  assert.match(await page.locator('main').innerText(), /chỉ trả về lịch sử tóm tắt/);
+  state.waiting = false;
+  await button(page, 'Tải lại').click();
+  await reason(page).fill('Đã đối chiếu kết quả');
+  assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
+  assert.equal(await button(page, 'Xác nhận chưa thực hiện').count(), 0);
+  state.post = route => decision(route, '90', 'acceptSigningReceipt', 'PENDING_SAVE');
+  await button(page, 'Tiếp nhận biên nhận').click();
+  await page.getByText(/Đã tiếp nhận biên nhận/).waitFor();
+  assert.equal(state.posts.length, 1);
+  assert.equal(state.posts[0].body.evidenceRef, 'proof_90_1');
+});
 
 for (const viewport of VIEWPORTS) {
   test('queue, pagination, filter and revocation at ' + viewport.width, async t => {
@@ -99,7 +123,7 @@ test('a lost response triggers GET before manual replay, even when the attempt d
   };
   await button(page, '#84').click();
   await reason(page).fill('  Đã kiểm tra biên nhận  ');
-  await page.getByLabel('Mã tham chiếu căn cứ').fill('STUB_SIGN_84_A');
+  assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
   await button(page, 'Tiếp nhận biên nhận').click();
   await button(page, 'Kiểm tra lại quyết định').waitFor();
   assert.equal(state.posts.length, 1);
@@ -113,7 +137,7 @@ test('a lost response triggers GET before manual replay, even when the attempt d
   assert.equal(state.posts[0].tag, '"v1"');
   assert.equal(state.posts[0].action, 'tiep-nhan-bien-nhan');
   assert.deepEqual(state.posts[0].body, {
-    fence: 'AAAAAAAAAAc', reason: 'Đã kiểm tra biên nhận', evidenceRef: 'STUB_SIGN_84_A',
+    fence: 'AAAAAAAAAAc', reason: 'Đã kiểm tra biên nhận', evidenceRef: 'proof_84_1',
   });
 });
 
@@ -159,7 +183,7 @@ test('late detail cannot replace a newer selection and 403 during a decision cle
   await page.getByRole('heading', { name: 'Chi tiết lượt #82' }).waitFor();
   delayed.resolve();
   await reason(page).fill('Đã xác minh tài liệu');
-  await page.getByLabel('Mã tham chiếu căn cứ').fill('STUB_UPLOAD');
+  assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
   state.post = route => problem(route, 403, 'PERMISSION_DENIED');
   await button(page, 'Ghi nhận tệp đã tải').click();
   await page.getByRole('alert').waitFor();
@@ -180,11 +204,11 @@ test('a rejected command needs a new version and an explicit new decision', asyn
     return decision(route, '91', 'recordUploadedDocument', 'UPLOAD_RESOLVED');
   };
   await button(page, '#91').click();
-  for (const evidence of ['STUB_UPLOAD_1', 'STUB_UPLOAD_2']) {
+  for (const version of [1, 2]) {
     await reason(page).fill('Đã kiểm tra căn cứ');
-    await page.getByLabel('Mã tham chiếu căn cứ').fill(evidence);
+    assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
     await button(page, 'Ghi nhận tệp đã tải').click();
-    if (evidence === 'STUB_UPLOAD_1') {
+    if (version === 1) {
       await page.getByRole('alert').waitFor();
       assert.equal(state.posts.length, 1);
     }
@@ -193,5 +217,6 @@ test('a rejected command needs a new version and an explicit new decision', asyn
   assert.equal(state.posts.length, 2);
   assert.notEqual(state.posts[0].key, state.posts[1].key);
   assert.equal(state.posts[1].tag, '"v2"');
-  assert.equal(state.posts[1].body.evidenceRef, 'STUB_UPLOAD_2');
+  assert.equal(state.posts[0].body.evidenceRef, 'proof_91_1');
+  assert.equal(state.posts[1].body.evidenceRef, 'proof_91_2');
 });

@@ -6,6 +6,7 @@ export type SigningState = 'PREPARED' | 'IN_PROGRESS' | 'PENDING_RECONCILIATION'
 export interface SigningDocument {
   classRoundId: string; documentId: string; documentVersionId: string; documentType: 'BIEN_BAN' | 'BANG_TONG_HOP';
   title: string; layoutVersion: string | null; provider: 'STUB' | 'REAL';
+  signingEmail: string | null;
   file: { fileId: string; fileName: string; contentType: 'application/pdf'; size: string; sha256: string; pageCount: number | null; allowedActions: string[] };
   signingSlots: { slotId: string; signerRole: 'lop_truong' | 'gvcn' | 'khoa'; page: number | null; x: number | null; y: number | null; width: number | null; height: number | null; state: SigningState | null; allowedActions: string[]; assignedName: string | null; signedBy: string | null; signedAt: string | null }[];
   allowedActions: string[];
@@ -30,6 +31,14 @@ function validBox(slot: SigningDocument['signingSlots'][number], pageCount: numb
     && (!slot.allowedActions.includes('sign') || slot.state === 'PREPARED' && ![page, x, y, width, height].includes(null));
 }
 
+function validActions(slot: SigningDocument['signingSlots'][number], attempt: SigningDocument['activeAttempt']) {
+  if (!slot.allowedActions.length) return true;
+  if (slot.allowedActions.length !== 1) return false;
+  if (slot.allowedActions[0] === 'sign') return attempt === null;
+  return slot.allowedActions[0] === 'retrySave' && slot.state === 'PENDING_SAVE'
+    && attempt?.slotId === slot.slotId && attempt.phase === 'SAVE' && attempt.state === 'PENDING_SAVE';
+}
+
 function valid(data: SigningDocument, id: string): boolean {
   return !!data && isId(data.classRoundId) && data.documentId === id && isId(data.documentVersionId)
     && ['BIEN_BAN', 'BANG_TONG_HOP'].includes(data.documentType) && typeof data.title === 'string' && isLabel(data.layoutVersion)
@@ -38,10 +47,13 @@ function valid(data: SigningDocument, id: string): boolean {
     && isActions(data.file.allowedActions) && isActions(data.allowedActions) && Array.isArray(data.signingSlots)
     && data.signingSlots.every(slot => isId(slot?.slotId) && ['lop_truong', 'gvcn', 'khoa'].includes(slot.signerRole)
       && (slot.state === null || ['PREPARED', 'IN_PROGRESS', 'PENDING_RECONCILIATION', 'PENDING_SAVE', 'SIGNED'].includes(slot.state))
-      && isActions(slot.allowedActions) && validBox(slot, data.file.pageCount)
+      && isActions(slot.allowedActions) && validBox(slot, data.file.pageCount) && validActions(slot, data.activeAttempt)
       && isLabel(slot.assignedName) && isLabel(slot.signedBy) && time(slot.signedAt)
       && (slot.state === 'SIGNED' || slot.signedBy === null && slot.signedAt === null))
-    && activeAttempt(data.activeAttempt);
+    && activeAttempt(data.activeAttempt)
+    && (data.provider === 'REAL' || data.signingSlots.every(slot => !slot.allowedActions.length))
+    && (data.signingEmail === null || typeof data.signingEmail === 'string' && !!data.signingEmail.trim()
+      && data.signingSlots.some(slot => slot.allowedActions.includes('sign')));
 }
 
 export async function getSigningDocument(client: AuthClient, documentId: string, signal: AbortSignal) {
@@ -52,12 +64,21 @@ export async function getSigningDocument(client: AuthClient, documentId: string,
 }
 
 export async function signSlot(client: AuthClient, documentId: string, slotId: string, etag: string, key: string) {
+  return submitSigning(client, documentId, slotId, etag, key);
+}
+
+export async function retrySigningSave(client: AuthClient, documentId: string, slotId: string, attemptId: string, etag: string, key: string) {
+  return submitSigning(client, documentId, slotId, etag, key, checkedId(attemptId));
+}
+
+async function submitSigning(client: AuthClient, documentId: string, slotId: string, etag: string, key: string, attemptId?: string) {
   const id = checkedId(documentId); const slot = checkedId(slotId);
-  if (!/^"[^"\r\n]+"$/.test(etag)) throw new Error('Thiếu ETag của văn bản đang xem.');
-  const { data, status, idempotencyReplayed } = await apiJson<SignResult>(client,
-    endpoint(id) + `/vi-tri/${slot}/ky`, { method: 'POST', body: {}, ifMatch: etag, idempotencyKey: key });
+  const path = attemptId ? `/luot-ky/${attemptId}/thu-luu-lai` : `/vi-tri/${slot}/ky`;
+  const { data, status, idempotencyReplayed } = await apiJson<SignResult>(client, endpoint(id) + path,
+    { method: 'POST', body: {}, ifMatch: checkedTag(etag), idempotencyKey: key });
   if ((status !== 200 && status !== 202) || !data || data.documentId !== id || data.slotId !== slot
-    || !isId(data.attemptId) || (status === 200 ? data.state !== 'SIGNED' : !['PENDING_RECONCILIATION', 'PENDING_SAVE'].includes(data.state))) {
+    || !isId(data.attemptId) || (attemptId && data.attemptId !== attemptId)
+    || (status === 200 ? data.state !== 'SIGNED' : data.state !== 'PENDING_SAVE' && (attemptId || data.state !== 'PENDING_RECONCILIATION'))) {
     throw new Error('Chưa xác minh được kết quả ký. Hãy đọc lại văn bản.');
   }
   return { data, status, replayed: idempotencyReplayed === true };

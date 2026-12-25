@@ -23,8 +23,8 @@ public final class DrlReconciliationQueue {
     private static final String CHAIN = """
             FROM dbo.RLLenhKy l
             JOIN dbo.yeu_cau_ky r ON r.id=l.YeuCauKyID AND r.phien_ban_adapter='ctsv-drl-b5h-v1'
-                AND r.che_do_thuc_hien='STUB'
-            JOIN dbo.he_thong_ngoai h ON h.id=r.he_thong_cung_cap_id AND h.ma='DRL_CA_STUB'
+                AND r.che_do_thuc_hien='REAL'
+            JOIN dbo.he_thong_ngoai h ON h.id=r.he_thong_cung_cap_id AND h.ma='CA_DUT'
             JOIN dbo.phien_ban_van_ban p ON p.id=r.phien_ban_van_ban_id
             JOIN dbo.van_ban v ON v.id=p.van_ban_id AND v.ma_phan_he='DRL'
             JOIN dbo.RLVanBanKy x ON x.PhienBanVanBanID=p.id
@@ -35,7 +35,7 @@ public final class DrlReconciliationQueue {
             JOIN dbo.lan_goi_dich_vu_ky a ON a.yeu_cau_ky_id=r.id AND a.buoc_ky_id=b.id
                 AND a.id=CASE WHEN l.GiaiDoan='UPLOAD' THEN l.LanTaiLenID ELSE l.LanKyID END
                 AND a.loai_thao_tac=CASE WHEN l.GiaiDoan='UPLOAD' THEN 'UPLOAD' ELSE 'SIGN' END
-                AND a.phien_ban_adapter=r.phien_ban_adapter AND a.phien_ban_hop_dong='STUB'
+                AND a.phien_ban_adapter=r.phien_ban_adapter AND a.phien_ban_hop_dong='CA_DUT_V1'
             LEFT JOIN dbo.RLDoiSoatKy pending ON pending.LenhKyID=l.ID AND pending.QuyetDinhLuc IS NULL
             WHERE l.GiaiDoan IN ('UPLOAD','SIGN','SAVE')
               AND (l.GiaiDoan<>'SAVE' OR EXISTS (
@@ -52,6 +52,23 @@ public final class DrlReconciliationQueue {
 
     public DrlReconciliationQueue(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public int interruptedCount() {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.RLLenhKy l
+                JOIN dbo.yeu_cau_ky r ON r.id=l.YeuCauKyID AND r.phien_ban_adapter='ctsv-drl-b5h-v1'
+                WHERE l.KetThuc IS NULL AND (r.che_do_thuc_hien='REAL' OR r.che_do_thuc_hien IS NULL)
+                  AND (l.HttpGoc IS NULL OR EXISTS (
+                       SELECT 1 FROM dbo.RLDoiSoatKy d WHERE d.LenhKyID=l.ID AND d.QuyetDinhLuc IS NULL))
+                """, Integer.class);
+    }
+
+    /** Includes completed SAVE commands so a replay can be authorized without redoing I/O. */
+    public Optional<Long> signerSlot(long documentId, long attemptId, long signerId) {
+        return jdbc.query("SELECT l.BuocKyID " + CHAIN + """
+                  AND v.id=? AND l.ID=? AND l.NguoiDungID=? AND l.GiaiDoan='SAVE'
+                """, (r, i) -> r.getLong(1), documentId, attemptId, signerId).stream().findFirst();
     }
 
     public Queue list(int page, int size, String phase) {

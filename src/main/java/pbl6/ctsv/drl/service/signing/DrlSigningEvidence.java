@@ -73,7 +73,8 @@ public final class DrlSigningEvidence {
                 && Objects.equals(result.certificateCheckId(), attempt.certificateCheckId())
                 && attempt.email().equals(result.email()) && DrlDossierService.FILE_SCOPE.equals(result.fileScope())
                 && result.bytes() > 0 && result.bytes() <= CaPdfPreflight.MAX_BYTES
-                && "STUB".equals(result.mode()) && "SIMULATED".equals(result.signatureCheck());
+                && (("REAL".equals(result.mode()) && "cryptographic_verified".equals(result.signatureCheck()))
+                    || ("STUB".equals(result.mode()) && "SIMULATED".equals(result.signatureCheck())));
     }
 
     private static boolean allClosed(long request, List<SigningAttempt> attempts, List<SlotHistory> calls) {

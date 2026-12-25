@@ -31,8 +31,7 @@ import static pbl6.ctsv.drl.exception.DrlProblem.invalidField;
 
 @RestController
 @RequestMapping(value = "/api/ctsv/drl/quan-ly/doi-soat", produces = "application/json")
-@ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled", "ctsv.files.enabled",
-        "ctsv.drl.signing.stub.enabled"}, havingValue = "true")
+@ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled", "ctsv.files.enabled"}, havingValue = "true")
 public final class DrlReconciliationController {
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9_-]{1,100}");
     private static final Set<String> PHASES = Set.of("UPLOAD", "SIGN", "SAVE");

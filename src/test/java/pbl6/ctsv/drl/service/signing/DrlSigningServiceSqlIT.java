@@ -46,6 +46,7 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.drl.repository.review.DrlReviewRepository;
 import pbl6.ctsv.drl.repository.adjustment.DrlAdjustmentRepository;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
@@ -88,6 +89,7 @@ class DrlSigningServiceSqlIT {
     private UserIdentity operator;
     private ManagedFiles managed;
     private boolean failStorage;
+    private String currentEmail = "test@example.test";
     private boolean corruptDownload;
     private UserIdentity actor;
     private DrlSigningService service;
@@ -129,15 +131,22 @@ class DrlSigningServiceSqlIT {
         doAnswer(call -> {
             outsideTransaction("sign");
             return call.callRealMethod();
-        }).when(provider).sign(any(), anyString(), any(), any(), anyString(), any());
+        }).when(provider).sign(any(), any(), any());
         when(access.checkDynamic(any(), any(), anyString())).thenReturn(AuthorizationDecision.allow());
         service = new DrlSigningService(jdbc, manager, classes, new DrlDossierRepository(jdbc), new DrlSigningLedger(jdbc), access,
-                (user, id) -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-                    assertThat(user).isEqualTo(actor.userId());
-                    assertThat(id).isEqualTo(account);
-                    return Optional.of(new SigningIdentity(actor, account, "DRL Test", "test@example.test"));
-                }, documents, files, provider, new ObjectMapper(), Clock.systemUTC());
+                new SigningIdentityPort() {
+                    @Override public Optional<SigningIdentity> findForSigning(long user, UUID id) {
+                        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                        assertThat(user).isEqualTo(actor.userId());
+                        assertThat(id).isEqualTo(account);
+                        return Optional.of(new SigningIdentity(actor, account, "DRL Test", currentEmail));
+                    }
+                    @Override public Optional<SigningIdentity> lockForSigning(long user, UUID id) {
+                        return findForSigning(user, id);
+                    }
+                }, documents, files, provider, new ObjectMapper(), Clock.systemUTC(),
+                new DrlReconciliationService(jdbc, manager, classes, new DrlDossierRepository(jdbc), access, files,
+                        provider, new ObjectMapper(), Clock.systemUTC()));
 
         var tx = new TransactionTemplate(manager);
         var row = tx.execute(status -> {
@@ -196,7 +205,7 @@ class DrlSigningServiceSqlIT {
             documentId = target.documentId();
             slotId = target.slots().getLast().id();
         });
-        tag = service.get(actor, documentId).etag();
+        tag = service.get(actor, account, documentId).etag();
         io.clear();
     }
 
@@ -209,7 +218,7 @@ class DrlSigningServiceSqlIT {
         var adjust = new DrlAdjustmentService(new DrlAdjustmentRepository(jdbc), new DrlReviewRepository(jdbc),
                 classes, new DrlFormRepository(jdbc), access, mock(StudentReferenceSource.class), managed, manager);
         var target = new Target(classroom.roundId(), root, classes.ballots(root).getFirst().ballotId());
-        long output = Long.parseLong(service.get(actor, documentId).document().file().fileId());
+        long output = Long.parseLong(service.get(actor, account, documentId).document().file().fileId());
         long original = originals.stream().filter(doc -> doc.documentId() == documentId).findFirst().orElseThrow().fileId();
         assertThat(output).isNotEqualTo(original);
         for (long file : List.of(original, output)) {
@@ -636,7 +645,7 @@ class DrlSigningServiceSqlIT {
     }
 
     private void signAsAssigned(ManagedDocuments.Document original, String role) {
-        var view = service.get(actor, original.documentId());
+        var view = service.get(actor, account, original.documentId());
         var slot = original.slots().stream().filter(value -> role.equals(value.role())).findFirst().orElseThrow();
         var outcome = service.sign(actor, account, original.documentId(), slot.id(),
                 UUID.randomUUID(), view.etag());
@@ -649,7 +658,7 @@ class DrlSigningServiceSqlIT {
         assertThat(first.status()).isEqualTo(200);
         assertThat(first.result().state()).isEqualTo("SIGNED");
         assertThat(first.replayed()).isFalse();
-        assertThat(service.get(actor, documentId).etag()).isNotEqualTo(tag);
+        assertThat(service.get(actor, account, documentId).etag()).isNotEqualTo(tag);
         // Shared reads the uploaded file back once to check its hash.
         assertThat(io).containsExactlyInAnyOrder("read", "certificate", "sign", "store", "read");
         io.clear();
@@ -666,7 +675,7 @@ class DrlSigningServiceSqlIT {
     @Test
     void changingTagOnUsedKeyConflictsButNewKeyWithOldTagIsStale() {
         sign(key, tag);
-        var fresh = service.get(actor, documentId).etag();
+        var fresh = service.get(actor, account, documentId).etag();
         assertThat(fresh).isNotEqualTo(tag);
         io.clear();
         rejects(key, fresh, 409, "IDEMPOTENCY_KEY_REUSED");
@@ -684,7 +693,7 @@ class DrlSigningServiceSqlIT {
 
         rejects(key, tag, 409, "DRL_SIGNING_CERTIFICATE_INVALID");
         assertThat(io).containsExactly("read", "certificate");
-        assertThat(service.get(actor, documentId).etag()).isNotEqualTo(tag);
+        assertThat(service.get(actor, account, documentId).etag()).isNotEqualTo(tag);
         io.clear();
         rejects(key, tag, 409, "DRL_SIGNING_CERTIFICATE_INVALID");
         assertThat(io).isEmpty();
@@ -792,6 +801,8 @@ class DrlSigningServiceSqlIT {
         assertThat(recovery.list(operator, 0, 100, "SIGN").items()).anyMatch(row -> row.attemptId().equals("" + id));
         var view = recovery.get(operator, id);
         var proof = reference(id);
+        assertThat(view.detail().evidenceRef()).isEqualTo(proof);
+        assertThat(view.detail().allowedActions()).containsExactly("acceptSigningReceipt");
         var decisionKey = UUID.randomUUID();
         assertThatThrownBy(() -> recovery.decide(operator, id, Action.acceptSigningReceipt, decisionKey,
                 view.etag(), view.detail().fence(), "Invalid reference", "WRONG"))
@@ -829,7 +840,7 @@ class DrlSigningServiceSqlIT {
                 p -> assertThat(p.errorCode()).isEqualTo("DRL_RECONCILIATION_EVIDENCE_INVALID"));
         assertThat(decide(id, Action.recordUploadedDocument).result().state()).isEqualTo("UPLOAD_RESOLVED");
         assertThat(io).doesNotContain("sign");
-        assertThat(sign(UUID.randomUUID(), service.get(actor, documentId).etag()).status()).isEqualTo(200);
+        assertThat(sign(UUID.randomUUID(), service.get(actor, account, documentId).etag()).status()).isEqualTo(200);
         org.mockito.Mockito.verify(provider).upload(any(), any());
     }
 
@@ -840,7 +851,7 @@ class DrlSigningServiceSqlIT {
         assertThat(decide(id, Action.confirmNotExecuted).result().state()).isEqualTo("FAILED");
         org.mockito.Mockito.doCallRealMethod().when(provider).upload(any(), any());
         org.mockito.Mockito.doCallRealMethod().when(provider).sign(any(), any(), any());
-        assertThat(sign(UUID.randomUUID(), service.get(actor, documentId).etag()).status()).isEqualTo(200);
+        assertThat(sign(UUID.randomUUID(), service.get(actor, account, documentId).etag()).status()).isEqualTo(200);
     }
 
     @Test
@@ -880,30 +891,159 @@ class DrlSigningServiceSqlIT {
     }
 
     @Test
+    void fiveSlotsThroughSharedHttpAndSql() throws Exception {
+        DrlSigningHttpJourney.verify(jdbc, manager, signingClasses, access, managed, directory, actor, classroom, originals);
+    }
+
+    @Test
+    void emailChangeRequiresANewConfirmationBeforeAnyCaCall() {
+        currentEmail = "changed@example.test";
+        rejects(key, tag, 412, "ETAG_MISMATCH");
+        assertThat(service.get(actor, account, documentId).document().signingEmail()).isEqualTo(currentEmail);
+        assertThat(io).doesNotContain("certificate", "sign");
+    }
+
+    @Test
+    void disabledCaKeepsReadAccessAndCannotStartAnAttempt() {
+        org.mockito.Mockito.doReturn(false).when(provider).enabled();
+        var current = service.get(actor, account, documentId);
+        assertThat(current.document().signingEmail()).isNull();
+        assertThat(current.document().file().fileId()).isNotBlank();
+        assertThat(current.document().signingSlots()).allMatch(slot -> slot.allowedActions().isEmpty());
+        rejects(key, current.etag(), 503, "DEPENDENCY_UNAVAILABLE");
+        assertThat(io).isEmpty();
+    }
+
+    @Test
+    void refreshFailureBeforeUploadIsNotAnUnknownWrite() {
+        org.mockito.Mockito.doAnswer(call -> {
+            pbl6.ctsv.ca.DrlSigningLoopback.failRefreshBeforeWrite(true, 503);
+            throw new AssertionError("Expected token failure");
+        }).doCallRealMethod().when(provider).upload(any(), any());
+        assertTokenFailureBeforePost("UPLOAD");
+    }
+
+    @Test
+    void refreshFailureBeforeSignIsNotARejectionOfTheSignature() {
+        org.mockito.Mockito.doAnswer(call -> {
+            pbl6.ctsv.ca.DrlSigningLoopback.failRefreshBeforeWrite(false, 400);
+            throw new AssertionError("Expected token failure");
+        }).doCallRealMethod().when(provider).sign(any(), any(), any());
+        assertTokenFailureBeforePost("SIGN");
+    }
+
+    private void assertTokenFailureBeforePost(String phase) {
+        rejects(key, tag, 503, "DEPENDENCY_UNAVAILABLE");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.RLLenhKy l JOIN dbo.lan_goi_dich_vu_ky a
+                    ON a.id=COALESCE(l.LanKyID,l.LanTaiLenID)
+                WHERE l.BuocKyID=? AND l.TrangThai='FAILED' AND l.GiaiDoan=?
+                    AND a.ket_luan='NOT_EXECUTED' AND a.ma_http IS NULL AND a.co_the_da_thay_doi_ben_ngoai=0
+                """, Integer.class, slotId, phase)).isOne();
+        io.clear();
+        rejects(key, tag, 503, "DEPENDENCY_UNAVAILABLE");
+        assertThat(io).isEmpty();
+        assertThat(sign(UUID.randomUUID(), service.get(actor, account, documentId).etag()).status()).isEqualTo(200);
+    }
+
+    @Test
+    void unavailableCheckpointBeforeDispatchDoesNotStrandTheUpload() {
+        org.mockito.Mockito.doThrow(new pbl6.ctsv.shared.ca.CaFailure("CA_CHECKPOINT_UNAVAILABLE"))
+                .doCallRealMethod().when(provider).upload(any(), any());
+        rejects(key, tag, 503, "DEPENDENCY_UNAVAILABLE");
+        assertThat(io).doesNotContain("sign");
+        assertThat(sign(UUID.randomUUID(), service.get(actor, account, documentId).etag()).status()).isEqualTo(200);
+    }
+
+    @Test
+    void changedRemoteRevisionFlagsAnomalyWithoutPostingTheNextSignature() {
+        var leader = actor;
+        actor = new UserIdentity(operator.userId(), null, classroom.advisorId());
+        signAsAssigned(originals.stream().filter(doc -> doc.documentId() == documentId).findFirst().orElseThrow(), "gvcn");
+        actor = leader;
+        org.mockito.Mockito.doThrow(new pbl6.ctsv.shared.ca.CaFailure("CA_REVISION_MISMATCH"))
+                .when(provider).checkCurrent(any(), anyString());
+        var current = service.get(actor, account, documentId);
+        rejects(key, current.etag(), 409, "DRL_SIGNING_INTEGRITY_CONFLICT");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.RLLenhKy WHERE BuocKyID=? AND TrangThai='FAILED'
+                    AND GiaiDoan='CHECK' AND CoBatThuong=1 AND LanKyID IS NULL
+                """, Integer.class, slotId)).isOne();
+        assertThat(io.stream().filter("sign"::equals)).hasSize(1);
+        assertThat(service.get(actor, account, documentId).document().file()).isEqualTo(current.document().file());
+    }
+
+    @Test
+    void signerClaimBlocksAnOperatorWithAnOlderViewUntilTheSameFileIsSaved() {
+        doAnswer(call -> new byte[]{1}).when(provider).download(any(), any(), any());
+        long id = Long.parseLong(sign(key, tag).result().attemptId());
+        var operatorView = reopen().get(operator, id);
+        var signerView = service.get(actor, account, documentId);
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThatThrownBy(() -> reopen().decide(operator, id, Action.retrySave, UUID.randomUUID(),
+                    operatorView.etag(), operatorView.detail().fence(), "Kiểm tra đồng thời", null))
+                    .isInstanceOfSatisfying(DrlProblem.class, error -> assertThat(error.status().value()).isEqualTo(412));
+            return call.callRealMethod();
+        }).when(provider).download(any(), any(), any());
+        var saved = service.retrySave(actor, documentId, id, UUID.randomUUID(), signerView.etag());
+        assertThat(saved.result().state()).isEqualTo("SIGNED");
+        assertThat(jdbc.queryForObject("SELECT SoLanTai FROM dbo.RLLenhKy WHERE ID=?", Integer.class, id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDoiSoatKy WHERE LenhKyID=?", Integer.class, id)).isOne();
+        assertThat(io.stream().filter("sign"::equals)).hasSize(1);
+    }
+
+    @Test
+    void originalSignerCanRecoverLostStorageAcknowledgementWithoutSigningOrUploadingAgain() {
+        failStorage = true;
+        long id = Long.parseLong(sign(key, tag).result().attemptId());
+        failStorage = false;
+        var pending = service.get(actor, account, documentId);
+        UUID command = UUID.randomUUID();
+        var completed = service.retrySave(actor, documentId, id, command, pending.etag());
+        assertThat(completed.result().state()).isEqualTo("SIGNED");
+        assertThat(completed.status()).isEqualTo(200);
+        assertThat(service.retrySave(actor, documentId, id, command, pending.etag()).replayed()).isTrue();
+        assertThat(io.stream().filter("sign"::equals)).hasSize(1);
+        assertThat(io.stream().filter("store"::equals)).hasSize(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.RLDoiSoatKy WHERE LenhKyID=? AND NguoiXuLyID=?
+                    AND HanhDong='retrySave' AND KetQua='SIGNED' AND NhatKyID IS NOT NULL
+                """, Integer.class, id, actor.userId())).isOne();
+    }
+
+    @Test
+    void viewingOwnPreparedSlotIncludesCurrentSigningEmailWithoutCallingCa() {
+        var document = new ObjectMapper().valueToTree(service.get(actor, account, documentId).document());
+        assertThat(document.path("signingEmail").asText()).isEqualTo("test@example.test");
+        assertThat(io).doesNotContain("certificate", "sign");
+    }
+
+    @Test
     void pendingSaveHidesUnselectedReceiptAndBlocksNewCommands() {
         failStorage = true;
         assertThat(sign(key, tag).result().state()).isEqualTo("PENDING_SAVE");
-        var current = service.get(actor, documentId);
+        var current = service.get(actor, account, documentId);
         var slot = current.document().signingSlots().stream().filter(s -> s.slotId().equals(Long.toString(slotId)))
                 .findFirst().orElseThrow();
         assertThat(slot.state()).isEqualTo("PENDING_SAVE");
         assertThat(slot.signedBy()).isNull();
         assertThat(slot.signedAt()).isNull();
-        assertThat(slot.allowedActions()).isEmpty();
+        assertThat(slot.allowedActions()).containsExactly("retrySave");
         rejects(UUID.randomUUID(), current.etag(), 409, "DRL_SIGNING_BUSY");
     }
 
     @Test
     void busyDocumentRejectsNewIntentWithFreshTag() {
         interrupt(Scenario.SIGN_LOST);
-        rejects(UUID.randomUUID(), service.get(actor, documentId).etag(), 409, "DRL_SIGNING_BUSY");
+        rejects(UUID.randomUUID(), service.get(actor, account, documentId).etag(), 409, "DRL_SIGNING_BUSY");
     }
 
     @Test
     void dualRoleAdvisorCanReadButCannotSignAsFacultyBeforeHandover() {
         actor = new UserIdentity(operator.userId(), null, classroom.advisorId());
         var summary = originals.stream().filter(doc -> doc.type().equals("BANG_TONG_HOP")).findFirst().orElseThrow();
-        var view = service.get(actor, summary.documentId());
+        var view = service.get(actor, account, summary.documentId());
         var faculty = view.document().signingSlots().stream().filter(s -> "khoa".equals(s.signerRole())).findFirst().orElseThrow();
         assertThat(faculty.allowedActions()).isEmpty();
         assertThatThrownBy(() -> service.sign(actor, account, summary.documentId(), Long.parseLong(faculty.slotId()),
@@ -945,7 +1085,7 @@ class DrlSigningServiceSqlIT {
     @Test
     void missingCoordinatesDisableSigningAndFailClosedOnPdfVerification() {
         jdbc.update("UPDATE dbo.buoc_ky SET so_trang=NULL,toa_do_x=NULL,toa_do_y=NULL,chieu_rong=NULL,chieu_cao=NULL WHERE id=?", slotId);
-        var current = service.get(actor, documentId);
+        var current = service.get(actor, account, documentId);
         assertThat(current.document().signingSlots()).filteredOn(s -> s.slotId().equals(Long.toString(slotId)))
                 .singleElement().satisfies(s -> assertThat(s.allowedActions()).isEmpty());
         rejects(key, current.etag(), 409, "DRL_SIGNING_NOT_READY");
@@ -970,7 +1110,7 @@ class DrlSigningServiceSqlIT {
         assertAdvisorMilestone(false);
         actor = leader;
         failStorage = true;
-        assertThat(sign(key, service.get(actor, documentId).etag()).result().state()).isEqualTo("PENDING_SAVE");
+        assertThat(sign(key, service.get(actor, account, documentId).etag()).result().state()).isEqualTo("PENDING_SAVE");
         failStorage = false;
         actor = new UserIdentity(operator.userId(), null, classroom.advisorId());
         signAsAssigned(summary, "gvcn");
@@ -989,15 +1129,49 @@ class DrlSigningServiceSqlIT {
 
 
     @Test
-    void publishedRoundRejectsReconciliationWithoutTakingClaim() {
-        long id = interrupt(Scenario.UPLOAD_LOST);
-        var before = reopen().get(operator, id);
+    void publishedRoundAllowsOnlyAnAuthorizedReplayOfCompletedSignerRetry() {
+        failStorage = true;
+        long id = Long.parseLong(sign(key, tag).result().attemptId());
+        failStorage = false;
+        var originalTag = service.get(actor, account, documentId).etag();
+        UUID command = UUID.randomUUID();
+        var completed = service.retrySave(actor, documentId, id, command, originalTag);
+        assertThat(completed.status()).isEqualTo(200);
+        markRoundPublished();
+        io.clear();
+
+        var replay = service.retrySave(actor, documentId, id, command, originalTag);
+        assertThat(replay.replayed()).isTrue();
+        assertThat(replay.status()).isEqualTo(200);
+        assertThat(replay.result()).isEqualTo(completed.result());
+        org.mockito.Mockito.doReturn(false).when(provider).enabled();
+        assertThat(service.retrySave(actor, documentId, id, command, originalTag).replayed()).isTrue();
+        assertThatThrownBy(() -> service.retrySave(actor, documentId, id, UUID.randomUUID(), originalTag))
+                .isInstanceOfSatisfying(DrlProblem.class, error -> {
+                    assertThat(error.status().value()).isEqualTo(403);
+                    assertThat(error.errorCode()).isEqualTo("ROUND_READ_ONLY");
+                });
+        when(access.checkDynamic(any(), any(), anyString())).thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
+        assertThatThrownBy(() -> service.retrySave(actor, documentId, id, command, originalTag))
+                .isInstanceOfSatisfying(DrlProblem.class, error -> assertThat(error.status().value()).isEqualTo(403));
+        assertThat(io).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDoiSoatKy WHERE LenhKyID=?", Integer.class, id)).isOne();
+    }
+
+    private void markRoundPublished() {
         jdbc.update("""
                 UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME(),
                     NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?
                 """, operator.userId(), classroom.classRoundId());
         jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSUTCDATETIME() WHERE ID=?", classroom.facultyRoundId());
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=2,PhienBanKetQuaCongBo=0 WHERE ID=?", classroom.roundId());
+    }
+
+    @Test
+    void publishedRoundRejectsReconciliationWithoutTakingClaim() {
+        long id = interrupt(Scenario.UPLOAD_LOST);
+        var before = reopen().get(operator, id);
+        markRoundPublished();
         assertThatThrownBy(() -> reopen().decide(operator, id, Action.recordUploadedDocument, UUID.randomUUID(),
                 before.etag(), before.detail().fence(), "Checked with STUB", reference(id)))
                 .isInstanceOfSatisfying(DrlProblem.class, problem -> {
@@ -1031,7 +1205,7 @@ class DrlSigningServiceSqlIT {
 
     private void retryMilestone(ManagedDocuments.Document doc, String role, String action) {
         var slot = doc.slots().stream().filter(s -> role.equals(s.role())).findFirst().orElseThrow();
-        var view = service.get(actor, doc.documentId());
+        var view = service.get(actor, account, doc.documentId());
         failStorage = true;
         var command = service.sign(actor, account, doc.documentId(), slot.id(), UUID.randomUUID(), view.etag());
         failStorage = false;
@@ -1045,7 +1219,7 @@ class DrlSigningServiceSqlIT {
         long id = Long.parseLong(command.result().attemptId());
         assertThat(decide(id, Action.retrySave).result().state()).isEqualTo("SIGNED");
         assertThat(jdbc.queryForObject(sql, Integer.class, action, root)).isOne();
-        assertThat(service.get(actor, doc.documentId()).document().signingSlots())
+        assertThat(service.get(actor, account, doc.documentId()).document().signingSlots())
                 .filteredOn(s -> s.slotId().equals(Long.toString(slot.id()))).singleElement().satisfies(s -> {
                     assertThat(s.signedBy()).isNotBlank();
                     assertThat(s.signedAt()).isNotNull();
@@ -1076,15 +1250,21 @@ class DrlSigningServiceSqlIT {
 
     private PrivateFileStorage storage() {
         var assets = new HashMap<String, byte[]>();
+        var committed = new HashMap<String, PrivateFileStorage.Asset>();
         var storage = mock(PrivateFileStorage.class);
         when(storage.cloud()).thenReturn("drl-signing-test");
         when(storage.publicId(anyString())).thenCallRealMethod();
         when(storage.upload(anyString(), any(), anyLong())).thenAnswer(call -> {
             outsideTransaction("store");
-            if (failStorage) throw new IllegalStateException("Storage unavailable");
             var asset = new PrivateFileStorage.Asset(UUID.randomUUID().toString(), 1);
             assets.put(asset.id(), Files.readAllBytes(call.<Path>getArgument(1)));
+            committed.put(call.getArgument(0), asset);
+            if (failStorage) throw new IllegalStateException("Lost storage acknowledgement");
             return asset;
+        });
+        when(storage.find(anyString())).thenAnswer(call -> {
+            outsideTransaction("find");
+            return Optional.ofNullable(committed.get(call.<String>getArgument(0)));
         });
         doAnswer(call -> {
             outsideTransaction("read");

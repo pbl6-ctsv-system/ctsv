@@ -57,4 +57,13 @@ class DrlSigningFileFailureTest {
         assertThat(DrlSignedOutput.isAnomaly(FileProblem.unavailable())).isFalse();
         assertThat(DrlSignedOutput.isAnomaly(new CaFailure("DEPENDENCY_UNAVAILABLE", 503, true))).isFalse();
     }
+
+    @Test
+    void invalidCmsOrMismatchedRevisionRequiresInvestigation() {
+        assertThat(DrlSignedOutput.isAnomaly(new CaFailure("CA_CRYPTO_NOT_VERIFIED"))).isTrue();
+        assertThat(DrlSignedOutput.isAnomaly(new CaFailure("CA_REVISION_MISMATCH"))).isTrue();
+        assertThat(DrlSignedOutput.isAnomaly(new CaFailure("CA_SIGNED_HASH_MISMATCH"))).isTrue();
+        assertThat(DrlSignedOutput.isAnomaly(new CaFailure("CA_RECEIPT_MISMATCH"))).isTrue();
+        assertThat(DrlSignedOutput.isAnomaly(new CaFailure("CA_DOWNLOAD_NOT_PDF"))).isTrue();
+    }
 }

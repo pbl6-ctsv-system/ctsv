@@ -18,4 +18,8 @@ public final class CaProviderDtos {
     public record Receipt(UUID id, UUID document, UUID certificate, String certificateSerial,
                           String signerEmail, String signerName, String documentHash, String signedPdfHash,
                           Instant signedAt, String status) {}
+    /** Additional API-09 evidence, without provider delivery URLs or the API client's user identity. */
+    public record DetailedReceipt(Receipt receipt, UUID signerId, CaPdfPreflight.Box box, String sourceApp) {
+        @Override public String toString() { return "DetailedReceipt[REDACTED]"; }
+    }
 }

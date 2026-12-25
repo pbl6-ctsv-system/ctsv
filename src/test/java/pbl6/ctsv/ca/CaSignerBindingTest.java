@@ -12,6 +12,20 @@ class CaSignerBindingTest {
     static final UUID CERT=UUID.fromString("11111111-1111-4111-8111-111111111111"), USER=UUID.fromString("22222222-2222-4222-8222-222222222222");
     static Certificate cert(String status,boolean valid,boolean key,Instant until) {return new Certificate(CERT,USER,"Actual E","AB12",status,NOW.minusSeconds(10),until,valid,key);}
     static CaSignerBinding.Signer bound() {return CaSignerBinding.bind("e@example.test",USER,CERT,null,new Certificates("e@example.test",List.of(cert("active",true,true,NOW.plusSeconds(600)))),new Templates("e@example.test",List.of()),NOW);}
+    @Test void everyLookupMustYieldExactlyOneEligibleCertificateForTheRequestedEmail() {
+        var ready = cert("active", true, true, NOW.plusSeconds(600));
+        var second = new Certificate(UUID.randomUUID(), USER, "Actual E", "CD34", "active",
+                NOW, NOW.plusSeconds(1), true, true);
+        var alternatives = new Certificates("e@example.test", List.of(ready, second));
+        var failure = assertThrows(CaFailure.class, () ->
+                CaSignerBinding.bindUnique("E@example.test", alternatives, NOW));
+        assertEquals("CA_CERTIFICATE_AMBIGUOUS", failure.code());
+        assertEquals(ready, CaSignerBinding.bindUnique("E@example.test", alternatives, NOW.plusSeconds(1)).certificate());
+        assertEquals("CA_CERTIFICATE_NOT_READY", assertThrows(CaFailure.class, () ->
+                CaSignerBinding.bindUnique("e@example.test", alternatives, NOW.plusSeconds(600))).code());
+        assertEquals("CA_BINDING_INVALID", assertThrows(CaFailure.class, () ->
+                CaSignerBinding.bindUnique("someone-else@example.test", alternatives, NOW)).code());
+    }
     @Test void bindingUsesFilteredOwnerNotClientActorAndAllowsNoTemplate() {
         var b=bound();assertEquals("Actual E",b.name());assertEquals(CERT,b.certificate().id());assertNull(b.template());
     }

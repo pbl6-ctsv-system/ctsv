@@ -67,11 +67,13 @@ Nếu thiếu cả 27 checkpoint và chưa có nhóm nào, khi được giao đ�
 
 Người phụ trách tự tạo tài khoản, đặt mật khẩu và chọn người thật theo hồ sơ nguồn. Dùng `Check` để đối chiếu chuyên viên và PTP trước khi cấp grant. Công cụ không tạo tài khoản, đổi mật khẩu, lưu thông tin đăng nhập nghiệp vụ hay tạo đợt. Giữ nguyên các ledger cũ để đối chiếu khi cần.
 
+Bảng dưới ghi lại trình tự dựng dữ liệu DEV cho M1–M3. Từ DRL-119, ĐRL chỉ ký qua CA_DUT thật khi bật `ca-dut.enabled`. Hồ sơ đã ký STUB chỉ dùng để tra cứu. Không ký tiếp trên chuỗi này hoặc tự gửi lệnh ký thật khi dựng dữ liệu.
+
 | Thứ tự | Thao tác trên giao diện | Điểm dừng |
 |---|---|---|
 | 1 | Tạo `DRL-2510-01` với lịch tương lai. Kiểm chọn, bỏ một phần và khôi phục toàn trường, lưu danh sách, kiểm phân công rồi mở. | Giữ OPEN. Kiểm 2–3 lớp đại diện, gồm lớp thường, lớp ghép và người kiêm nhiệm nếu có. |
-| 2 | Tạo `DRL-2520-01` với 3 lớp thuộc 2 Khoa. Kiểm từ tự chấm đến ký STUB, xác nhận và điều chỉnh. | Để người phụ trách rà trước khi PTP công bố. Sau đó kiểm kết quả học kỳ. |
-| 3 | Chỉ sau khi đợt 2 công bố mới tạo `DRL-2520-02`. Kiểm chặn SV đã có kết quả và chọn 1–2 lớp khác phù hợp cho CA thật. | Giữ OPEN với hai PDF gốc chưa ký mỗi lớp. Không ký STUB tại đây. |
+| 2 | Tạo `DRL-2520-01` với 3 lớp thuộc 2 Khoa. Tại M3 đã kiểm tự chấm, ký STUB, xác nhận và điều chỉnh. | Để người phụ trách rà trước khi PTP công bố. Sau đó kiểm kết quả học kỳ. |
+| 3 | Chỉ sau khi đợt 2 công bố mới tạo `DRL-2520-02`. Kiểm chặn SV đã có kết quả và chọn 1–2 lớp khác phù hợp cho CA thật. | Tại lúc bàn giao sang M4, giữ OPEN với hai PDF gốc chưa ký mỗi lớp. |
 
 Đối chiếu số lượng SV, lớp và Khoa theo [Plan ĐRL](../../../../docs/plan.md#drl-dev-xuyen-chang). Bàn giao trước khi chuyển khung SV sang khung lớp. Đổi lịch theo API có lý do và audit. Không đưa mật khẩu, mã định danh cá nhân hoặc URL tải tệp vào bằng chứng.
 
