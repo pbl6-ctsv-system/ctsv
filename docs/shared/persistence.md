@@ -1,5 +1,22 @@
 # Entity, Repository và migration CTSV
 
+## HBTT nhà tài trợ/thông báo — V133 (25/12/2026)
+
+T11.3/T11.4 thêm đúng hai Entity `Sponsor`/`SponsoredNotice` thuộc Học bổng, hai bảng
+`hbtt_nha_tai_tro`/`hbtt_thong_bao`. Nhà tài trợ dùng bit `dang_su_dung` cho trạng thái
+danh mục; không thêm mã kỹ thuật phải nhập. Notice ghim scalar FK sponsor/form/creator,
+chép tên sponsor và giữ exact phiên `TAI_TRO_HO_SO` đã phát hành qua public `BieuMauAccess`.
+Điều kiện là nội dung cấu hình JSON schema1, chưa là engine tự động xét HBTT.
+
+JPA ghi/refresh rowversion trong TX caller; SQL chuyên biệt giữ command applock actor/key,
+sponsor row lock → notice applock/row lock → CAS. Port `ThongBaoTaiTroAccess` chốt căn cứ
+ở lần nhận đầu trong cùng TX với submission tương lai. Không HTTP intake giả, không query
+bảng hồ sơ chưa có. Đăng/ẩn độc lập, không xóa dữ liệu; text đã dùng được so digest byte
+để giữ nguyên cả hoa/thường/khoảng trắng. Receipt/audit dùng `hb_nhat_ky` hiện có cùng TX.
+Hai quyền mới publish/self.read qua catalog/cap/default, không sửa user-selected grants.
+Không schema nguồn, bảng ký hoặc ledger mới; V1–V132 giữ nguyên.
+[Contract/rollout](hoc-bong-sponsored-notices.md).
+
 Ngày 13/11/2026, owner giao refactor Foundation và persistence MGHP P05 theo hướng Entity → Repository → Service → DTO/Controller, giữ schema và Flyway. [Inventory Entity–bảng–FK–owner](persistence-entity-inventory.md) là nơi tra cứu các class cụ thể. [Kế hoạch/kết quả](../../../nghiepvu/09-trien-khai/foundation-jpa-refactor-plan.md) ghi bằng chứng của đợt refactor.
 
 ## HSI expand phase, 02/12/2026
@@ -98,3 +115,13 @@ Final-list upload requires completed minutes for the exact confirmed review befo
 Publication inserts one immutable `hb_cong_bo` row plus audit in the same transaction, linking the exact review and shared signed list request/output. It does not recreate award effectivity, change final amounts or add to a fund again. Unique review and actor/key plus scoped DB guards back application checks. Student reads use the canonical personal entry context and only published metadata/final PDF; management and signing callers retain their existing staff checks. [Contract and API](hoc-bong-final-list-publication.md).
 
 ---
+
+
+## Học bổng forms-1 — V132 (25/12/2026)
+
+T11.1/T11.2 thêm hb_form_phien_ban/FormVersion, không thay schema nguồn. Chỉ NHAP được sửa, PHAT_HANH luôn bất biến; kế thừa tạo dòng mới ghim exact parent. Public BieuMauAccess cần transaction caller và quyền thông báo/hồ sơ từ consumer; chỉ nhận exact published ID/kind, không latest. FILE validation của form chỉ kiểm ID/cấu trúc, consumer tiếp nhận phải resolve/authorize/bind tệp thật qua public kho tệp.
+
+Writer giữ command fence actor/UUID → family applock → row lock/CAS; JPA flush/clear/refresh đúng lúc. Form và receipt/audit trong hb_nhat_ky cùng transaction; audit lỗi rollback cả hai. Receipt giữ exact response/hash/ETag để replay, kể cả sau phiên được phát hành, và kiểm quyền hiện tại trước replay. Không transaction qua mạng hoặc upload trong builder. Một bảng mới, dùng audit cũ với filtered unique index/immutable guard; V1–V131 không sửa. [Contract](hoc-bong-forms.md) · [Entity inventory](persistence-entity-inventory.md#học-bổng--biểu-mẫu-phiên-bản-v132-25122026).
+
+
+**Tự sinh mã, follow-up25/12/2026:** Không có DDL/migration mới. Backend cấp mã `bm_<UUIDhex>` cho họ biểu mẫu và `f_<UUIDhex>` cho trường mới sau kiểm receipt của actor/key. `clientId` tạm của editor không lưu vào JSON định nghĩa hoặc detail/receipt. Sửa nhãn/sắp thứ tự/kế thừa giữ mã đã lưu; payload/receipt cũ vẫn replay theo hash cũ, không viết lại lịch sử. Hai ô mã và mã trong danh sách đã bỏ khỏi UI.

@@ -83,6 +83,10 @@ public class HocBongErrors {
                 String code=message.contains("DOCUMENT_REQUIRED")?"DOCUMENT_REQUIRED":message.contains("SOURCE_CHANGED")||message.contains("MEMBERSHIP_CHANGED")||message.contains("FUND_CHANGED")?"PREPARED_DATA_CHANGED":"REVIEW_STATE_CONFLICT";
                 return problem(409,code,"request",request,HttpHeaders.EMPTY);
             }
+            if(cause instanceof SQLException sql&&sql.getErrorCode()==52132)
+                return problem(409,"FORM_IMMUTABLE","request",request,HttpHeaders.EMPTY);
+            if(cause instanceof SQLException sql&&sql.getErrorCode()==52133)
+                return problem(409,"NOTICE_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
             // Older scope triggers also use 51962; only the fund CAS marker represents a stale ETag.
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51962
                     && sql.getMessage()!=null && sql.getMessage().contains("FUND_VERSION_CONFLICT")) {

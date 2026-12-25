@@ -129,6 +129,17 @@
   border-left: 1.5px solid #bdd2e6;
 }
 
+.subgroup { min-width: 0; }
+.subgroupTrigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 10px 12px; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; font-size: 13px;
+  font-weight: 600; text-align: left; cursor: pointer;
+}
+.subgroupTrigger:hover { background: var(--color-surface-soft, #edf3f8); }
+.subgroupTrigger:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.subgroupTrigger[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.subgroup > div:not([hidden]) { padding-left: 10px; }
 .subnav[hidden] {
   display: none;
 }

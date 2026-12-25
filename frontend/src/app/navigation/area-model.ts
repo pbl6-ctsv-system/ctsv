@@ -22,6 +22,7 @@ export type { ManagementSubMenuSpec, SubsystemModuleDescriptor };
 export type NavIconName = 'home' | 'user' | 'users' | 'building' | 'grid' | 'shield' | 'file' | 'calendar' | 'check';
 
 export interface NavLinkItem {
+  readonly navigationGroup?: { readonly id: string; readonly label: string };
   readonly id: string;
   readonly label: string;
   readonly path: string;
@@ -203,6 +204,7 @@ function buildManagementGroups(
         groupLabel: mod.label,
         description: sub.description,
         subsystem: mod.code,
+        ...(sub.navigationGroup ? { navigationGroup: sub.navigationGroup } : {}),
       });
     }
     if (mod.showManagementRoot === true || (mod.showManagementRoot !== false && !mod.releasedNavigation && items.length === 0)) {

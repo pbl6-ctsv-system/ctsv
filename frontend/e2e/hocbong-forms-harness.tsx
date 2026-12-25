@@ -1,0 +1,29 @@
+import React,{useMemo,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {hocBongModule} from '../src/features/hocbong/hocBongModule';
+import {Navbar} from '../src/app/navigation/Navbar';
+import {buildNavigationGroups} from '../src/app/navigation/area-model';
+import {allowNavigation} from '../src/shared/hooks/useDirtyGuard';
+import {ApiError} from '../src/shared/auth/auth-client.mjs';
+import '../src/shared/styles/tokens.css';
+const mode=new URL(location.href).searchParams.get('mode')??'normal';
+const state=(window as any).__forms={calls:[],ended:new Set<()=>void>(),navigate:(_href:string)=>{},remount:()=>{}};
+const client:any={accountId:()=> '9ec50000-1213-4000-8000-000000000001',sessionGeneration:()=>1,onSessionEnded:(fn:()=>void)=>{state.ended.add(fn);return()=>state.ended.delete(fn);},request:async(path:string,options:any={})=>{
+ state.calls.push({path,method:options.method??'GET',headers:Object.fromEntries(new Headers(options.headers).entries()),body:options.body});
+ const response=await fetch(path,options);
+ if(!response.ok){const value=await response.json();throw new ApiError(response.status,value.code,[],value);}
+ return response;
+}};
+const Area=hocBongModule.AreaPage;
+function App(){
+ const [path,setPath]=useState('/quan-ly/hoc-bong/bieu-mau'),[key,setKey]=useState(0);
+ const permissions=useMemo(()=>mode==='kkht'?['hocbong.kkht.round.read']:mode==='dh'?['hocbong.duhoc.notice.manage']:mode==='tt'?['hocbong.taitro.notice.manage']:['hocbong.kkht.round.read','hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage'],[]);
+ const snapshot:any=useMemo(()=>({status:'ready',snapshot:{authzRevision:'forms-test',identity:{userId:'301',studentId:null,staffId:'901'},authFunctions:['ctsv.access'],platformPermissions:[],managementPermissions:{HOC_BONG:permissions},contextualAreas:{},degradedModules:[]}}),[permissions]);
+ const groups=useMemo(()=>buildNavigationGroups([hocBongModule],snapshot,null),[snapshot]);
+ function navigate(href:string){if(allowNavigation(path,href))setPath(href);}
+ state.navigate=navigate;state.remount=()=>setKey(v=>v+1);
+ return <div className="test-layout"><aside className="test-nav"><Navbar groups={groups} loading={false} currentPath={path} collapsed={false} onExpand={()=>{}} onNavigate={navigate}/></aside><main id="ctsv-main" tabIndex={-1}>
+  {path.endsWith('/bieu-mau')?<Area key={key} {...{client,scope:'QUAN_LY',area:{navPermissions:[]},managementPermissions:permissions,activeSubMenu:{slug:'bieu-mau'},degraded:false,onRetryDegraded:()=>{}} as any}/>:<h1>Đợt xét KKHT</h1>}
+ </main></div>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);

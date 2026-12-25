@@ -69,6 +69,8 @@ export interface ProblemDetailFieldError {
 }
 
 export interface ManagementSubMenuSpec {
+  /** Optional visual subgroup; route matching and capability checks stay on this same flat entry. */
+  readonly navigationGroup?: { readonly id: string; readonly label: string };
   /** Hide the menu entry while preserving permission checks on direct links. */
   readonly hideFromNavigation?: boolean;
   readonly id: string;

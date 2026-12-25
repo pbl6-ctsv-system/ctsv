@@ -92,10 +92,13 @@ export function Navbar({
     if (activeGroup) {
       setToggled((prev) => {
         const isCurrentlyOpen = defaultExpandAll ? prev[activeGroup.id] !== false : prev[activeGroup.id] === true;
-        if (isCurrentlyOpen) {
+        const child = activeGroup.items.find(item => isItemActive(item.path, pathname));
+        const subgroupKey = child?.navigationGroup ? `${activeGroup.id}--${child.navigationGroup.id}` : null;
+        const subgroupOpen = !subgroupKey || (defaultExpandAll ? prev[subgroupKey] !== false : prev[subgroupKey] === true);
+        if (isCurrentlyOpen && subgroupOpen) {
           return prev;
         }
-        return { ...prev, [activeGroup.id]: true };
+        return { ...prev, [activeGroup.id]: true, ...(subgroupKey ? { [subgroupKey]: true } : {}) };
       });
     }
   }, [pathname, groups, defaultExpandAll]);
@@ -207,7 +210,29 @@ export function Navbar({
               </button>
 
               <div id={`nav-panel-${group.id}`} className={styles.subnav} hidden={!isOpen}>
-                {group.items.map((item) => renderSubLink(item))}
+                {(() => {
+                  // Keep the public navigation model flat for home/search/route guards.
+                  // Only opted-in entries are grouped visually inside this dropdown.
+                  const sections: ({ kind: 'link'; item: NavLinkItem } | { kind: 'section'; id: string; label: string; items: NavLinkItem[] })[] = [];
+                  for (const item of group.items) {
+                    if (!item.navigationGroup) { sections.push({ kind: 'link', item }); continue; }
+                    const existing = sections.find(section => section.kind === 'section' && section.id === item.navigationGroup!.id);
+                    if (existing?.kind === 'section') existing.items.push(item);
+                    else sections.push({ kind: 'section', id: item.navigationGroup.id, label: item.navigationGroup.label, items: [item] });
+                  }
+                  return sections.map(section => {
+                    if (section.kind === 'link') return renderSubLink(section.item);
+                    const key = `${group.id}--${section.id}`;
+                    const active = section.items.some(item => isItemActive(item.path, pathname));
+                    const open = toggled[key] ?? (defaultExpandAll || active);
+                    return <div key={key} className={styles.subgroup}>
+                      <button type="button" className={styles.subgroupTrigger} aria-expanded={open} aria-controls={`nav-section-${key}`} onClick={() => setToggled(previous => ({ ...previous, [key]: !open }))}>
+                        <span>{section.label}</span><Icon name="chevron" size={12} />
+                      </button>
+                      <div id={`nav-section-${key}`} hidden={!open}>{section.items.map(renderSubLink)}</div>
+                    </div>;
+                  });
+                })()}
               </div>
             </div>
           );
