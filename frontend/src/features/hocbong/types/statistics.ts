@@ -1,0 +1,13 @@
+export type StatsSemester={id:string;code:string;name:string|null;academicYear:string;order:number};
+export type StatsProgramme={id:string;code:string|null;name:string|null};
+export type StatsGroup={id:string;name:string|null;cohortId:string;cohortCode:string|null;facultyId:string|null;facultyName:string|null;programmes:StatsProgramme[]};
+export type StatsRound={id:string;semester:StatsSemester;number:number;name:string;assessed:boolean;confirmed:boolean;published:boolean;groups:StatsGroup[]};
+export type StatsCatalogue={academicYears:string[];academicYear:string|null;rounds:StatsRound[]};
+export type StatsFilters={academicYear:string;semesterId:string|null;roundId:string|null;cohortId:string|null;facultyId:string|null;groupId:string|null;programmeId:string|null};
+export type StatsCounts={studentCount:number;assessmentCount:number;eligibleCount:number;failedCount:number;notAssessedCount:number;recipientCount:number;awardCount:number;notGrantedCount:number;levelA:number;levelB:number;levelC:number;finalAmount:string};
+export type StatsFunds={openingBalance:string;tuitionPaid:string;generatedFund:string;budget:string;grantedAmount:string;remaining:string};
+export type StatsProgress={roundCount:number;assessedRoundCount:number;confirmedRoundCount:number;publishedRoundCount:number;groupCount:number;programmeCount:number};
+export type StatsPeriodReport={semester:StatsSemester;counts:StatsCounts;funds:StatsFunds};
+export type StatsRoundReport={round:StatsRound;counts:StatsCounts|null;funds:StatsFunds|null};
+export type StatsGroupReport={semester:StatsSemester;roundId:string;group:StatsGroup;counts:StatsCounts;funds:StatsFunds};
+export type StatsReport={filters:StatsFilters;progress:StatsProgress;totals:StatsCounts;funds:StatsFunds|null;fundScope:'WHOLE_GROUP';semesters:StatsPeriodReport[];rounds:StatsRoundReport[];groups:StatsGroupReport[]};

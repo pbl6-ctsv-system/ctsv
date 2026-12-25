@@ -25,6 +25,7 @@ public final class HocBongAccess {
 
     private final TransactionTemplate transaction;
     private final TransactionTemplate consistentRead;
+    private final TransactionTemplate statisticsRead;
     private final TransactionTemplate dataRead;
     private final TransactionTemplate localAuthorization;
     private final Semaphore dataReads = new Semaphore(2);
@@ -42,6 +43,10 @@ public final class HocBongAccess {
         this.consistentRead = new TransactionTemplate(manager);
         this.consistentRead.setReadOnly(true);
         this.consistentRead.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        this.statisticsRead = new TransactionTemplate(manager);
+        this.statisticsRead.setReadOnly(true);
+        this.statisticsRead.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        this.statisticsRead.setTimeout(15);
         this.dataRead = new TransactionTemplate(manager);
         this.dataRead.setReadOnly(true);
         this.dataRead.setTimeout(15);
@@ -69,6 +74,10 @@ public final class HocBongAccess {
     }
     public <T> T executeConsistentRead(Caller caller, Function<Actor, T> action) {
         return execute(consistentRead, caller, QuyenHocBong.READ, action);
+    }
+    /** Bounded historical aggregates; never acquire a round/group write fence to read statistics. */
+    public <T> T executeStatisticsRead(Caller caller, Function<Actor,T> action) {
+        return execute(statisticsRead,caller,QuyenHocBong.READ,action);
     }
     public boolean hasManagementAccess(long user){return !authz.resolveManagementPermissions(user,FoundationAuthzPort.SubsystemCode.HOC_BONG).isEmpty();}
 
