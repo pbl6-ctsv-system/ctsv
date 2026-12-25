@@ -54,7 +54,7 @@ class DrlReconciliationWebTest {
                 .andExpect(jsonPath("$.items[0].fence").doesNotExist())
                 .andExpect(jsonPath("$.items[0].allowedActions").isEmpty());
         when(service.get(ACTOR, 84)).thenReturn(new View(new AttemptDetail("84", "SAVE", "PENDING_SAVE", NOW, NOW,
-                false, List.of("retrySave"), FENCE), TAG));
+                false, List.of("retrySave"), FENCE, null, null), TAG));
         mvc.perform(as(get(ROOT + "/84"))).andExpect(status().isOk()).andExpect(header().string("ETag", TAG))
                 .andExpect(jsonPath("$.fence").value(FENCE)).andExpect(jsonPath("$.allowedActions[0]").value("retrySave"))
                 .andExpect(jsonPath("$.file").doesNotExist()).andExpect(jsonPath("$.reason").doesNotExist());

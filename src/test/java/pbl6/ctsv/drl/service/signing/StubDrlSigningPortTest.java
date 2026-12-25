@@ -41,7 +41,7 @@ class StubDrlSigningPortTest {
         assertThat(reopened.download(request, evidence.receipt(), input)).isEqualTo(input);
         assertThatThrownBy(() -> reopened.verify(other, evidence.receipt())).isInstanceOf(IllegalArgumentException.class);
         var changed = new Request(request.attemptId() + 1, request.correlation(), "SIGN", request.documentId(),
-                request.actorId(), request.email(), request.certificate(), SLOT, request.inputSha256(), request.startedAt());
+                request.actorId(), request.email(), request.certificate(), SLOT, request.inputSha256(), request.startedAt(), null, null);
         assertThat(reopened.evidence(changed, reference)).isNull();
         assertThatThrownBy(() -> reopened.verify(changed, evidence.receipt())).isInstanceOf(IllegalArgumentException.class);
     }
@@ -74,10 +74,14 @@ class StubDrlSigningPortTest {
     }
 
     private static Request request(DrlSigningPort port, byte[] input, String phase) {
+        return request(port, phase, SLOT, CaPdfPreflight.sha256(input));
+    }
+
+    private static Request request(DrlSigningPort port, String phase, Slot slot, String hash) {
         String email = "staff@example.test";
-        return new Request(42, port.correlation(phase), phase, phase.equals("UPLOAD") ? null : UUID.randomUUID(),
-                ACTOR.userId(), email, port.certificate(ACTOR, email), SLOT, CaPdfPreflight.sha256(input),
-                OffsetDateTime.parse("2026-12-23T08:11:00Z"));
+        return new Request(42, UUID.randomUUID(), phase, phase.equals("UPLOAD") ? null : UUID.randomUUID(),
+                ACTOR.userId(), email, port.certificate(ACTOR, email), slot, hash,
+                OffsetDateTime.parse("2026-12-23T08:11:00Z"), null, null);
     }
 
     private static byte[] pdf() throws Exception {
@@ -89,64 +93,40 @@ class StubDrlSigningPortTest {
     }
 
     @Test
-    void preservesPdfAndMarksTheProviderAsSimulated() throws Exception {
-        byte[] pdf;
-        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
-            document.addPage(new PDPage());
-            document.save(output);
-            pdf = output.toByteArray();
-        }
-        var port = new StubDrlSigningPort();
-        var certificate = port.certificate(ACTOR, "staff@example.test");
-        String inputSha256 = pbl6.ctsv.shared.ca.CaPdfPreflight.sha256(pdf);
-        var signed = port.sign(pdf, inputSha256, new Slot(7, 1, "lt", null, 51L,
-                1, 20d, 20d, 100d, 40d, "prepared"), ACTOR, "staff@example.test", certificate);
-
-        assertThat(signed.bytes()).isEqualTo(pdf);
-        assertThat(signed.inputSha256()).isEqualTo(inputSha256);
-        assertThat(signed.outputSha256()).hasSize(64);
+    void preservesPdfAndMarksTheProviderAsSimulated(@TempDir Path root) throws Exception {
+        byte[] input = pdf();
+        var port = new StubDrlSigningPort(root);
+        var request = request(port, input, "SIGN");
+        var signed = port.sign(request, input, ACTOR);
+        var downloaded = port.download(request, signed, input);
+        assertThat(downloaded).isEqualTo(input);
+        assertThat(signed.inputSha256()).isEqualTo(CaPdfPreflight.sha256(input));
+        assertThat(signed.outputSha256()).hasSize(64).isEqualTo(signed.inputSha256());
         assertThat(signed.signatureCheck()).isEqualTo("SIMULATED");
         assertThat(signed.trustStatus()).isEqualTo("NOT_VERIFIED");
-        assertThat(signed.certificate()).isEqualTo(certificate);
-        assertThat(pbl6.ctsv.shared.ca.CaPdfPreflight.inspect(signed.bytes(),
-                new pbl6.ctsv.shared.ca.CaPdfPreflight.Box(1, 20d, 20d, 100d, 40d)).pages())
-                .isEqualTo(1);
+        assertThat(signed.certificate()).isEqualTo(request.certificate());
+        assertThat(CaPdfPreflight.inspect(downloaded, signed.detail().box()).pages()).isOne();
 
-        var repeated = port.sign(pdf, inputSha256, new Slot(7, 1, "lt", null, 51L,
-                1, 20d, 20d, 100d, 40d, "prepared"), ACTOR, "staff@example.test", certificate);
-        assertThat(repeated.bytes()).isEqualTo(signed.bytes());
+        var next = request(port, input, "SIGN");
+        var repeated = port.sign(next, input, ACTOR);
+        assertThat(port.download(next, repeated, input)).isEqualTo(downloaded);
     }
 
     @Test
-    void rejectsABoxOutsideTheInputPdf() throws Exception {
-        byte[] pdf;
-        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
-            document.addPage(new PDPage());
-            document.save(output);
-            pdf = output.toByteArray();
-        }
-        var port = new StubDrlSigningPort();
-        var certificate = port.certificate(ACTOR, "staff@example.test");
-
-        assertThatThrownBy(() -> port.sign(pdf, "input-hash", new Slot(7, 1, "lt", null, 51L,
-                1, -1d, 20d, 100d, 40d, "prepared"), ACTOR, "staff@example.test", certificate))
-                .isInstanceOf(CaFailure.class);
+    void rejectsABoxOutsideTheInputPdf(@TempDir Path root) throws Exception {
+        var input = pdf();
+        var port = new StubDrlSigningPort(root);
+        var slot = new Slot(7, 1, "lt", null, 51L, 1, -1d, 20d, 100d, 40d, "prepared");
+        var invalid = request(port, "SIGN", slot, CaPdfPreflight.sha256(input));
+        assertThatThrownBy(() -> port.sign(invalid, input, ACTOR)).isInstanceOf(CaFailure.class);
     }
 
     @Test
-    void rejectsAHashThatDoesNotDescribeTheInputPdf() throws Exception {
-        byte[] pdf;
-        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
-            document.addPage(new PDPage());
-            document.save(output);
-            pdf = output.toByteArray();
-        }
-        var port = new StubDrlSigningPort();
-        var certificate = port.certificate(ACTOR, "staff@example.test");
-
-        assertThatThrownBy(() -> port.sign(pdf, "0".repeat(64), new Slot(7, 1, "lt", null, 51L,
-                1, 20d, 20d, 100d, 40d, "prepared"), ACTOR, "staff@example.test", certificate))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("hash");
+    void rejectsAHashThatDoesNotDescribeTheInputPdf(@TempDir Path root) throws Exception {
+        var input = pdf();
+        var port = new StubDrlSigningPort(root);
+        var invalid = request(port, "SIGN", SLOT, "0".repeat(64));
+        assertThatThrownBy(() -> port.sign(invalid, input, ACTOR))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("hash");
     }
 }

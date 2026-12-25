@@ -1,6 +1,6 @@
 package pbl6.ctsv.drl.service.signing;
 
-import java.util.UUID;
+import java.util.Objects;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository.Step;
 import pbl6.ctsv.drl.service.dossier.DrlDossierService;
@@ -23,19 +23,38 @@ record DrlSignedOutput(ManagedFiles files, DrlSigningPort provider) {
 
     static boolean isAnomaly(RuntimeException failure) {
         return failure instanceof IllegalArgumentException || failure instanceof DrlProblem
-                || failure instanceof FileProblem file && "FILE_INTEGRITY_FAILED".equals(file.getMessage())
-                || failure instanceof CaFailure ca && ca.code().startsWith("PDF_");
+                || failure instanceof FileProblem file && ("FILE_INTEGRITY_FAILED".equals(file.getMessage())
+                        || "KEY_REUSED".equals(file.getMessage()))
+                || failure instanceof CaFailure ca && (ca.code().startsWith("PDF_") || switch (ca.code()) {
+                    case "CA_CRYPTO_NOT_VERIFIED", "CA_REVISION_MISMATCH", "CA_SIGNED_HASH_MISMATCH",
+                            "CA_RECEIPT_MISMATCH", "CA_DOWNLOAD_NOT_PDF" -> true;
+                    default -> false;
+                });
     }
 
-    ManagedFiles.Info save(Step step, byte[] input) {
+    ManagedFiles.Info save(Step step, byte[] input, Runnable beforeGet) {
         var request = step.request();
         var receipt = step.receipt();
         provider.verify(request, receipt);
         checkPdf(input, request.inputSha256(), request.slot());
-        var bytes = provider.download(request, receipt, input);
+        // The SIGN correlation is durable before any I/O and survives all SAVE retries.
+        var operation = request.correlation();
+        var committed = files.committed(operation, request.actorId(), receipt.outputSha256());
+        byte[] bytes;
+        if (committed.isPresent()) {
+            var existing = files.operation(DrlDossierService.FILE_SCOPE, operation, request.actorId());
+            if (!"ready".equals(existing.state()) || !committed.get().equals(existing.file())) throw integrity();
+            bytes = readInput(files, existing.file().id()).bytes();
+        } else {
+            bytes = provider.download(request, receipt, input, beforeGet);
+        }
         checkPdf(bytes, receipt.outputSha256(), request.slot());
-        var output = files.store(DrlDossierService.FILE_SCOPE, UUID.randomUUID(), request.actorId(), bytes, step.name());
-        if (!output.ready() || !receipt.outputSha256().equals(output.sha256())) throw integrity();
+        provider.verifyOutput(request, receipt, input, bytes);
+        // ManagedFiles reconciles a pending upload by deterministic key, without re-uploading it.
+        var output = committed.orElseGet(() ->
+                files.store(DrlDossierService.FILE_SCOPE, operation, request.actorId(), bytes, step.name()));
+        if (!output.ready() || !Objects.equals(output.owner(), request.actorId())
+                || bytes.length != output.size() || !receipt.outputSha256().equals(output.sha256())) throw integrity();
         return output;
     }
 

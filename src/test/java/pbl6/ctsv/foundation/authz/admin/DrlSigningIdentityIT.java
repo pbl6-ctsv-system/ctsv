@@ -55,6 +55,8 @@ class DrlSigningIdentityIT {
             var reader = new SigningIdentityReader(db, env.support(), guard, new AuthzGrantReader(db));
             var person = createVerifiedUser(db, role, env.issuer(), "drlreader", true, true, true);
             var actor = new UserIdentity(person.userId(), null, person.staffId());
+            assertThat(DrlSigner.previewEmail(reader, actor, person.accountId())).isEqualTo("drlreader@dut.udn.vn");
+            assertThat(reader.findForSigning(person.userId() + 1, person.accountId())).isEmpty();
             var identity = DrlSigner.lockIdentity(reader, actor, person.accountId());
             assertThat(identity.fullName()).isEqualTo("Nguoi dung drlreader");
             assertThat(identity.email()).isEqualTo("drlreader@dut.udn.vn");
@@ -62,9 +64,11 @@ class DrlSigningIdentityIT {
             assertThat(startWithLateAccount(db, ledger, identity, true)).isPositive();
             assertThat(reader.lockForSigning(person.userId() + 1, person.accountId())).isEmpty();
             db.update("UPDATE dbo.nguoi_dung SET dia_chi_email=NULL WHERE id=?", person.userId());
+            assertThat(DrlSigner.previewEmail(reader, actor, person.accountId())).isNull();
             assertThat(assertThrows(DrlProblem.class, () -> DrlSigner.lockIdentity(reader, actor, person.accountId()))
                     .errorCode()).isEqualTo("DRL_SIGNER_IDENTITY_INVALID");
             db.update("UPDATE dbo.dinh_danh_dang_nhap SET thoi_diem_xac_minh=NULL WHERE nguoi_dung_id=?", person.userId());
+            assertThat(reader.findForSigning(person.userId(), person.accountId())).isEmpty();
             assertThat(reader.lockForSigning(person.userId(), person.accountId())).isEmpty();
         });
     }
@@ -90,6 +94,7 @@ class DrlSigningIdentityIT {
                 default -> throw new AssertionError(reason);
             };
             assertThat(rows).isOne();
+            assertThat(reader.findForSigning(person.userId(), person.accountId())).isEmpty();
             assertThat(assertThrows(DrlProblem.class, () -> DrlSigner.lockIdentity(reader, actor, person.accountId()))
                     .errorCode()).isEqualTo("DRL_SIGNER_IDENTITY_INVALID");
             assertThat(count(db, "SELECT COUNT(*) FROM dbo.RLLenhKy WHERE NguoiDungID=?", person.userId())).isZero();

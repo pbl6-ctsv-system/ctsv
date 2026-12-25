@@ -24,6 +24,14 @@ public final class SigningIdentityReader implements SigningIdentityPort {
     }
 
     @Override
+    public Optional<SigningIdentity> findForSigning(long userId, UUID accountId) {
+        if (accountId == null || userId <= 0 || !support.hasActiveCtsvAccount(accountId)) {
+            return Optional.empty();
+        }
+        return verifiedIdentity(userId, accountId);
+    }
+
+    @Override
     public Optional<SigningIdentity> lockForSigning(long userId, UUID accountId) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
@@ -40,6 +48,10 @@ public final class SigningIdentityReader implements SigningIdentityPort {
             return Optional.empty();
         }
         adminGuard.lockUsersAscending(users);
+        return verifiedIdentity(userId, accountId);
+    }
+
+    private Optional<SigningIdentity> verifiedIdentity(long userId, UUID accountId) {
         var identity = grantReader.findVerifiedIdentity(support.trustedIssuer(), accountId).orElse(null);
         if (identity == null || identity.userId() != userId || !identity.active() || identity.deleted()) {
             return Optional.empty();

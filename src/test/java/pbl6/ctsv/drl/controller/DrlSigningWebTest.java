@@ -53,6 +53,20 @@ class DrlSigningWebTest {
     }
 
     @Test
+    void retrySaveRejectsMissingIdentityAndOverridesFromBodyBeforeClaim() throws Exception {
+        var route = ROOT + "/41/luot-ky/91/thu-luu-lai";
+        mvc.perform(post(route).contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header(HttpHeaders.IF_MATCH, ETAG).header("Idempotency-Key", KEY))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(18L, 24L, post(route).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"bypass\"}").header(HttpHeaders.IF_MATCH, ETAG)
+                        .header("Idempotency-Key", KEY))).andExpect(status().isBadRequest());
+        mvc.perform(as(18L, 24L, post(route).contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("Idempotency-Key", KEY))).andExpect(status().isPreconditionRequired());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void validatesQueryBodyAndConcurrencyHeadersBeforeCallingService() throws Exception {
         var actor = as(18L, 24L, get(ROOT + "/41").param("extra", "1"));
         mvc.perform(actor).andExpect(status().isBadRequest())
@@ -71,13 +85,13 @@ class DrlSigningWebTest {
     @Test
     void returnsDocumentEtagAndPassesIdentityToReadService() throws Exception {
         var document = document();
-        when(service.get(any(UserIdentity.class), eq(41L))).thenReturn(new DrlSigningService.View(document, ETAG));
+        when(service.get(any(UserIdentity.class), eq(ACCOUNT), eq(41L))).thenReturn(new DrlSigningService.View(document, ETAG));
         mvc.perform(as(18L, 24L, get(ROOT + "/41"))).andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ETAG, ETAG))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
                 .andExpect(jsonPath("$.documentId").value("41"))
                 .andExpect(jsonPath("$.file.sha256").value("a".repeat(64)));
-        verify(service).get(eq(new UserIdentity(11, 18L, 24L)), eq(41L));
+        verify(service).get(eq(new UserIdentity(11, 18L, 24L)), eq(ACCOUNT), eq(41L));
     }
 
     @Test
@@ -145,11 +159,23 @@ class DrlSigningWebTest {
                 .andExpect(jsonPath("$.state").value("PENDING_SAVE"));
     }
 
+    @Test
+    void retrySaveReturnsTheOriginalSignersResultAndReplayHeader() throws Exception {
+        var result = new DrlSigningResponse.SignResult("91", "41", "7", "SIGNED");
+        when(service.retrySave(eq(new UserIdentity(11, 18L, 24L)), eq(41L), eq(91L), eq(UUID.fromString(KEY)), eq(ETAG)))
+                .thenReturn(new DrlSigningService.Outcome(result, 200, true));
+        mvc.perform(as(18L, 24L, post(ROOT + "/41/luot-ky/91/thu-luu-lai")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header(HttpHeaders.IF_MATCH, ETAG).header("Idempotency-Key", KEY)))
+                .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+                .andExpect(jsonPath("$.attemptId").value("91")).andExpect(jsonPath("$.state").value("SIGNED"));
+    }
+
     private static DrlSigningResponse.SigningDocument document() {
         var file = new DrlSigningResponse.File("9", "drl.pdf", "application/pdf", "3", "a".repeat(64), 1,
                 List.of("downloadPdf"));
         return new DrlSigningResponse.SigningDocument("19", "41", "51", "BANG_LOP", "ĐRL", "v1", "STUB", file,
-                List.of(), List.of("downloadPdf"), null);
+                List.of(), List.of("downloadPdf"), null, null);
     }
 
     private static MockHttpServletRequestBuilder as(Long studentId, Long staffId,

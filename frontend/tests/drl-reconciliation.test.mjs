@@ -8,7 +8,7 @@ resolver.deregister();
 
 const row = { attemptId: '501', phase: 'SAVE', state: 'PENDING_SAVE', startedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:01:00Z', anomaly: false, allowedActions: [] };
 const queue = { items: [row], page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }, allowedActions: [], meta: {} };
-const detail = { ...row, fence: 'AAAAAAAAAAc', allowedActions: ['retrySave'] };
+const detail = { ...row, fence: 'AAAAAAAAAAc', evidenceRef: null, recoveryStatus: null, allowedActions: ['retrySave'] };
 const key = '9bd51007-3997-4e6a-8d68-775aa373436e';
 const signed = { attemptId: '501', action: 'retrySave', state: 'SIGNED', decidedAt: '2026-01-01T00:02:00Z' };
 const client = (data, capture = {}, headers = {}, status = 200) => ({
@@ -59,6 +59,24 @@ test('retry save sends fence and reason without evidenceRef', async () => {
   assert.equal(capture.options.headers['Idempotency-Key'], key);
   assert.equal(capture.options.headers['If-Match'], '"etag"');
   assert.equal(result.data.state, 'SIGNED');
+});
+
+test('only a server-provided reference can enable an upload or signing decision', async () => {
+  const read = data => api.getReconciliation(client(data, {}, { ETag: '"v1"' }), '501');
+  const pending = { ...detail, phase: 'SIGN', state: 'PENDING_RECONCILIATION', allowedActions: [] };
+  assert.equal((await read(pending)).data.evidenceRef, null);
+  for (const recoveryStatus of ['SUMMARY_ONLY', 'UNAVAILABLE']) {
+    assert.equal((await read({ ...pending, recoveryStatus })).data.recoveryStatus, recoveryStatus);
+    await assert.rejects(read({ ...detail, recoveryStatus }), /Chi tiết/);
+  }
+  await assert.rejects(read({ ...pending, recoveryStatus: 'VERIFIED' }), /Chi tiết/);
+  const ready = { ...pending, evidenceRef: 'checkpoint_501', allowedActions: ['acceptSigningReceipt'] };
+  await assert.rejects(read({ ...ready, recoveryStatus: 'SUMMARY_ONLY' }), /Chi tiết/);
+  assert.equal((await read(ready)).data.evidenceRef, 'checkpoint_501');
+  for (const evidenceRef of [undefined, null, 'https://example.test', '', 501, 'a'.repeat(101)]) {
+    await assert.rejects(read({ ...ready, evidenceRef }), /Chi tiết/);
+  }
+  await assert.rejects(read({ ...detail, evidenceRef: 'unwanted' }), /Chi tiết/);
 });
 
 test('reconciliation checks the action, result state, HTTP status and replay header together', async () => {

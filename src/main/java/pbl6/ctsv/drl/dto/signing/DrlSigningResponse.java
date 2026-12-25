@@ -14,7 +14,7 @@ public final class DrlSigningResponse {
     public record ActiveAttempt(String attemptId, String slotId, String phase, String state) {}
     public record SigningDocument(String classRoundId, String documentId, String documentVersionId, String documentType,
                                   String title, String layoutVersion, String provider, File file, List<Slot> signingSlots,
-                                  List<String> allowedActions, ActiveAttempt activeAttempt) {}
+                                  List<String> allowedActions, ActiveAttempt activeAttempt, String signingEmail) {}
     public record SignResult(String attemptId, String documentId, String slotId, String state) {}
     public record FacultyDossierRow(String roundId, String roundCode, String classRoundId, String classCode,
                                     String className, String submittedToFacultyAt, String facultySignedAt,

@@ -10,6 +10,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CaDutClientTest {
     static final UUID ID=UUID.fromString("11111111-1111-4111-8111-111111111111");
+    @Test void incompleteOrChangingCountsCannotHideAnotherCertificate() throws Exception {
+        try (var server = new CaHttpStub(); var client = server.client()) {
+            for (var invalid : new String[] {
+                    "{\"count\":1,\"next\":null,\"results\":[]}",
+                    "{\"count\":0.5,\"next\":null,\"results\":[]}"}) {
+                server.handler = r -> r.path().endsWith("token/") ? CaHttpStub.token() : CaHttpStub.Reply.json(200, invalid);
+                assertThrows(CaFailure.class, () -> client.certificates("e@example.test"));
+            }
+            server.handler = r -> r.path().endsWith("token/") ? CaHttpStub.token()
+                    : r.query().contains("page=2") ? CaHttpStub.Reply.json(200, "{\"count\":0,\"next\":null,\"results\":[]}")
+                    : CaHttpStub.Reply.json(200, "{\"count\":2,\"next\":\"/api/v1/certificates/?" + r.query()
+                            + "&page=2\",\"results\":[]}");
+            assertThrows(CaFailure.class, () -> client.certificates("e@example.test"));
+        }
+    }
     @Test void signingOmitsTemplateOverridesAndUsesProviderDefault() throws Exception {
         try(var s=new CaHttpStub()) {
             var posted=new java.util.concurrent.atomic.AtomicReference<String>();
@@ -92,11 +107,27 @@ class CaDutClientTest {
             assertTrue(assertThrows(CaFailure.class,()->s.client().upload(input,"TEST",ID)).uncertain());
         }
     }
+    @Test void onlyAnExplicitJsonRejectionClosesTheSigningAttempt() throws Exception {
+        try (var server = new CaHttpStub(); var client = server.client()) {
+            for (int status : new int[]{400, 404}) {
+                var rejection = "{\"success\":false,\"message\":\"Rejected\",\"errors\":{\"detail\":\"Invalid document\"}}";
+                for (var response : java.util.List.of(CaHttpStub.Reply.json(status, "{}"),
+                        new CaHttpStub.Reply(status, "text/html", rejection.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        CaHttpStub.Reply.json(status, rejection))) {
+                    server.handler = r -> r.path().endsWith("token/") ? CaHttpStub.token() : response;
+                    var failure = assertThrows(CaFailure.class, () -> client.sign(ID, ID, "e@example.test",
+                            "Actual E", new CaPdfPreflight.Box(1, 100, 100, 200, 60)));
+                    assertEquals(response.body().length == 2 || response.contentType().equals("text/html"), failure.uncertain());
+                }
+            }
+        }
+    }
     @Test void sideEffectingPostIsNeverRetriedOn401Or500() throws Exception {
         try(var s=new CaHttpStub()) {
             for(int status:new int[]{401,500}) {
                 s.requests.clear();s.handler=r->r.path().endsWith("token/")?CaHttpStub.token():CaHttpStub.Reply.json(status,"{}");
-                var c=s.client();assertThrows(CaFailure.class,()->c.sign(ID,ID,"e@example.test","Actual E",null,new CaPdfPreflight.Box(1,100,100,200,60)));
+                var c=s.client();var failure=assertThrows(CaFailure.class,()->c.sign(ID,ID,"e@example.test","Actual E",null,new CaPdfPreflight.Box(1,100,100,200,60)));
+                assertTrue(failure.uncertain());
                 assertEquals(1,s.requests.stream().filter(r->r.path().endsWith("sign/")).count());
                 assertEquals(0,s.requests.stream().filter(r->r.path().endsWith("refresh/")).count());
             }

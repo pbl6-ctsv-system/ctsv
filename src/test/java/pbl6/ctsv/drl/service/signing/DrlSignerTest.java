@@ -9,6 +9,7 @@ import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
 import pbl6.ctsv.shared.documents.ManagedDocuments.Slot;
 import pbl6.ctsv.shared.ca.CaProviderDtos.Certificate;
@@ -25,6 +26,22 @@ class DrlSignerTest {
     private static final UserIdentity ACTOR = new UserIdentity(15, 18L, 24L);
     private static final UUID ACCOUNT = UUID.randomUUID();
     private static final Assignment BOTH = new Assignment(RoundStatus.OPEN, null, 18L, 24L, 24L);
+
+    @Test
+    void confirmationOnlyShowsTheVerifiedCurrentAccountsEmailWithoutTakingAWriteLock() {
+        var identities = new SigningIdentityPort() {
+            @Override public Optional<SigningIdentity> findForSigning(long userId, UUID accountId) {
+                return Optional.of(new SigningIdentity(ACTOR, ACCOUNT, "Người dùng CTSV", "Signer@example.test"));
+            }
+            @Override public Optional<SigningIdentity> lockForSigning(long userId, UUID accountId) {
+                throw new AssertionError("Viewing a document must not take signing locks");
+            }
+        };
+        assertThat(DrlSigner.previewEmail(identities, ACTOR, ACCOUNT)).isEqualTo(EMAIL);
+        assertThat(DrlSigner.previewEmail(identities, ACTOR, UUID.randomUUID())).isNull();
+        assertThat(DrlSigner.previewEmail(identities, new UserIdentity(16, 18L, 24L), ACCOUNT)).isNull();
+        assertThat(DrlSigner.previewEmail((id, account) -> Optional.empty(), ACTOR, ACCOUNT)).isNull();
+    }
 
     @Test
     void requiresTheSameVerifiedLoginAndCurrentProfileBeforeUsingTheSnapshot() {
@@ -72,6 +89,15 @@ class DrlSignerTest {
     private static final Certificate ACTIVE = certificate("active", NOW, NOW.plusSeconds(10), true, true);
 
     @Test
+    void firstSignatureUsesTheOnlyEligibleOwnersCertificateWithoutAnIndependentMapping() {
+        var response = new Certificates(EMAIL, List.of(ACTIVE));
+        var signer = DrlSigner.certificate(EMAIL, response, NOW);
+        assertThat(signer.certificate().user()).isEqualTo(OWNER);
+        assertThat(signer.name()).isEqualTo("Signer");
+        assertThat(signer.email()).isEqualTo(EMAIL);
+    }
+
+    @Test
     void selectsTheOnlyReadyCertificateAtThisInstantWithoutTemplates() {
         var response = new Certificates(EMAIL, List.of(
                 certificate("revoked", NOW, NOW.plusSeconds(1), true, true),
@@ -80,27 +106,41 @@ class DrlSignerTest {
                 certificate("active", NOW, NOW.plusSeconds(1), false, true),
                 certificate("active", NOW, NOW.plusSeconds(1), true, false),
                 ACTIVE));
-        var signer = DrlSigner.certificate(EMAIL, OWNER, response, NOW);
+        var signer = DrlSigner.certificate(EMAIL, response, NOW);
         assertThat(signer.certificate()).isEqualTo(ACTIVE);
         assertThat(signer.template()).isNull();
-        rejected(EMAIL, OWNER, response, NOW.plusSeconds(10));
+        rejected(EMAIL, response, NOW.plusSeconds(10));
     }
 
     @Test
-    void rejectsEmptyDuplicateOrAmbiguousResultsAndRequiresIndependentOwner() {
-        rejected(EMAIL, OWNER, new Certificates(EMAIL, List.of()), NOW);
-        rejected(EMAIL, OWNER, null, NOW);
-        rejected(EMAIL, OWNER, new Certificates(EMAIL, List.of(ACTIVE, ACTIVE)), NOW);
-        rejected(EMAIL, OWNER, new Certificates(EMAIL, List.of(ACTIVE,
+    void rejectsEmptyDuplicateOrAmbiguousResultsAndCrossEmailBindings() {
+        rejected(EMAIL, new Certificates(EMAIL, List.of()), NOW);
+        rejected(EMAIL, null, NOW);
+        rejected(EMAIL, new Certificates(EMAIL, List.of(ACTIVE, ACTIVE)), NOW);
+        rejected(EMAIL, new Certificates(EMAIL, List.of(ACTIVE,
                 certificate("active", NOW, NOW.plusSeconds(1), true, true))), NOW);
         var single = new Certificates(EMAIL, List.of(ACTIVE));
-        rejected(EMAIL, UUID.randomUUID(), single, NOW);
-        rejected(EMAIL, null, single, NOW);
-        rejected("other@example.test", OWNER, single, NOW);
+        rejected("other@example.test", single, NOW);
+        var noOwner = new Certificate(ACTIVE.id(), null, "Signer", "SERIAL", "active", NOW,
+                NOW.plusSeconds(10), true, true);
+        rejected(EMAIL, new Certificates(EMAIL, List.of(noOwner)), NOW);
     }
 
-    private static void rejected(String email, UUID owner, Certificates certificates, Instant now) {
-        var problem = assertThrows(DrlProblem.class, () -> DrlSigner.certificate(email, owner, certificates, now));
+    @Test
+    void renewalForTheSamePersonOnTheSameDocumentRequiresTheSameCaOwner() {
+        var replacement = new Certificate(UUID.randomUUID(), OWNER, "Tên mới của CA", "NEW-SERIAL",
+                "active", NOW, NOW.plusSeconds(10), true, true);
+        var renewed = DrlSigner.certificate(EMAIL, new Certificates(EMAIL, List.of(replacement)), NOW);
+        assertThat(renewed.certificate().id()).isNotEqualTo(ACTIVE.id());
+        DrlSigner.requireSameOwner(ACTIVE.user(), renewed.certificate().user());
+        var mismatch = assertThrows(DrlProblem.class, () -> DrlSigner.requireSameOwner(OWNER, UUID.randomUUID()));
+        assertThat(mismatch.errorCode()).isEqualTo("DRL_SIGNING_CERTIFICATE_INVALID");
+        assertThrows(DrlProblem.class, () -> DrlSigner.requireSameOwner(null, OWNER));
+        assertThrows(DrlProblem.class, () -> DrlSigner.requireSameOwner(OWNER, null));
+    }
+
+    private static void rejected(String email, Certificates certificates, Instant now) {
+        var problem = assertThrows(DrlProblem.class, () -> DrlSigner.certificate(email, certificates, now));
         assertThat(problem.status().value()).isEqualTo(409);
         assertThat(problem.errorCode()).isEqualTo("DRL_SIGNING_CERTIFICATE_INVALID");
         assertThat(problem.getMessage()).doesNotContain(EMAIL, "SERIAL");

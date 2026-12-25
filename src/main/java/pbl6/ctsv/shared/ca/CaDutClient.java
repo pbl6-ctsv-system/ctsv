@@ -87,16 +87,23 @@ public final class CaDutClient implements AutoCloseable {
     }
     private <T> List<T> pages(String route,Function<JsonNode,T> convert) {
         var start=origin.resolve(route);var next=start;var visited=new HashSet<URI>();var result=new ArrayList<T>();
+        int expected = -1;
         while(next!=null) {
             if(!sameOrigin(next) || !start.getPath().equals(next.getPath()) || !sameFilter(start,next) || !visited.add(next) || visited.size()>50)
                 throw new CaFailure("CA_PAGINATION_INVALID");
             var root=parse(get(next,1_000_000));var items=root.get("results");
-            if(!root.path("count").canConvertToInt() || root.path("count").asInt()<0 || items==null || !items.isArray() || !root.has("next"))throw new CaFailure("CA_SCHEMA_INVALID");
+            var count = root.path("count");
+            if (!count.isIntegralNumber() || !count.canConvertToInt() || count.intValue() < 0
+                    || items == null || !items.isArray() || !root.has("next")) throw new CaFailure("CA_SCHEMA_INVALID");
+            if (expected < 0) expected = count.intValue();
+            if (count.intValue() != expected || items.size() > expected - result.size())
+                throw new CaFailure("CA_PAGINATION_INVALID");
             for(var n:items) { result.add(convert.apply(n));if(result.size()>1000)throw new CaFailure("CA_RESPONSE_LIMIT"); }
             var link=root.get("next");
             if(!link.isNull() && (!link.isTextual() || link.asText().isBlank()))throw new CaFailure("CA_SCHEMA_INVALID");
             try { next=link.isNull()?null:origin.resolve(link.asText()); } catch(IllegalArgumentException e){throw new CaFailure("CA_PAGINATION_INVALID");}
         }
+        if (result.size() != expected) throw new CaFailure("CA_PAGINATION_INVALID");
         return List.copyOf(result);
     }
     private boolean sameFilter(URI a,URI b) {return filters(a).equals(filters(b));}
@@ -112,9 +119,13 @@ public final class CaDutClient implements AutoCloseable {
         return Objects.equals(origin.getScheme(),uri.getScheme()) && Objects.equals(origin.getRawAuthority(),uri.getRawAuthority()) && uri.getFragment()==null && uri.getUserInfo()==null;
     }
     private Reply get(URI uri,int max) {
+        return get(uri, max, () -> {});
+    }
+    private Reply get(URI uri, int max, Runnable beforeGet) {
         var access=tokens.access();boolean refreshed=false;
         for(int attempt=1;attempt<=3;attempt++) {
             Reply reply;
+            beforeGet.run();
             try {reply=exchange("GET",uri,null,null,access,max,false);}
             catch(CaFailure failure) {
                 if(attempt==3 || !Set.of("CA_TIMEOUT","CA_TRANSPORT_FAILURE").contains(failure.code()))throw failure;
@@ -133,8 +144,15 @@ public final class CaDutClient implements AutoCloseable {
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new CaFailure("CA_INTERRUPTED");}
     }
     public byte[] download(UUID document) {
-        Objects.requireNonNull(document);var reply=get(origin.resolve("/api/v1/documents/"+document+"/view-file/"),CaPdfPreflight.MAX_BYTES);
-        if(!reply.type.toLowerCase(Locale.ROOT).startsWith("application/pdf"))throw new CaFailure("CA_DOWNLOAD_NOT_PDF",reply.status,false);
+        return download(document, () -> {});
+    }
+    /** Runs once before each API-10 dispatch, including retries. Token requests are excluded. */
+    public byte[] download(UUID document, Runnable beforeGet) {
+        Objects.requireNonNull(document);
+        var reply = get(origin.resolve("/api/v1/documents/" + document + "/view-file/"),
+                CaPdfPreflight.MAX_BYTES, Objects.requireNonNull(beforeGet));
+        if (!"application/pdf".equalsIgnoreCase(reply.type.split(";", 2)[0].trim()))
+            throw new CaFailure("CA_DOWNLOAD_NOT_PDF", reply.status, false);
         return reply.body.clone();
     }
     public record SignatureSummary(UUID id,String email,String name,String serial,int page,Instant signedAt,String status) {}
@@ -163,9 +181,33 @@ public final class CaDutClient implements AutoCloseable {
     }
     private Reply post(String route,byte[] body,String type) {
         // Reauthentication/retry of GET is safe; a POST is dispatched exactly once.
-        var reply=exchange("POST",origin.resolve(route),body,type,tokens.access(),1_000_000,true);
-        if(reply.status!=201)throw error(reply,reply.status>=500 || reply.status>=200 && reply.status<300);
+        String access;
+        try {
+            access = tokens.access();
+        } catch (CaFailure failure) {
+            throw CaFailure.beforePost(failure);
+        }
+        var reply=exchange("POST",origin.resolve(route),body,type,access,1_000_000,true);
+        if (reply.status != 201) {
+            boolean signingWrite = route.equals("/api/v1/documents/") || route.equals("/api/v1/signatures/sign/");
+            boolean uncertain = reply.status >= 500 || reply.status >= 200 && reply.status < 300
+                    || signingWrite && (reply.status == 401 || reply.status == 408 || reply.status / 100 == 3
+                    || (reply.status == 400 || reply.status == 404) && !explicitRejection(reply));
+            throw error(reply, uncertain);
+        }
         return reply;
+    }
+    private boolean explicitRejection(Reply reply) {
+        if (!"application/json".equalsIgnoreCase(reply.type.split(";", 2)[0].trim())) return false;
+        try {
+            JsonNode root = json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readTree(reply.body);
+            return root != null && root.path("success").isBoolean() && !root.path("success").booleanValue()
+                    && root.path("message").isTextual() && !root.path("message").textValue().isBlank()
+                    && root.path("errors").isObject() && !root.path("errors").isEmpty();
+        } catch (IOException invalid) {
+            return false;
+        }
     }
     public Uploaded upload(CaPdfPreflight.Input input,String title,UUID category) {
         Objects.requireNonNull(input);Objects.requireNonNull(category);
@@ -192,14 +234,38 @@ public final class CaDutClient implements AutoCloseable {
         return sign(document,certificate,signerEmail,signerName,box);
     }
     public Receipt sign(UUID document,UUID certificate,String signerEmail,String signerName,CaPdfPreflight.Box box) {
+        return submitSignature(document, certificate, signerEmail, signerName, box, this::receipt);
+    }
+    public DetailedReceipt signDetailed(UUID document, UUID certificate, String signerEmail, String signerName,
+                                        CaPdfPreflight.Box box) {
+        return submitSignature(document, certificate, signerEmail, signerName, box, n -> {
+            var page = n.path("page_number");
+            if (!page.isIntegralNumber() || !page.canConvertToInt() || page.intValue() < 1)
+                throw new CaFailure("CA_SCHEMA_INVALID");
+            var actual = new CaPdfPreflight.Box(page.intValue(), coordinate(n, "pos_x"), coordinate(n, "pos_y"),
+                    coordinate(n, "width"), coordinate(n, "height"));
+            if (actual.width() <= 0 || actual.height() <= 0) throw new CaFailure("CA_SCHEMA_INVALID");
+            return new DetailedReceipt(receipt(n), uuid(n, "signer_id"), actual, text(n, "source_app"));
+        });
+    }
+    private double coordinate(JsonNode node, String key) {
+        var value = node.path(key);
+        if (!value.isNumber() || !Double.isFinite(value.doubleValue()) || value.doubleValue() < 0)
+            throw new CaFailure("CA_SCHEMA_INVALID");
+        return value.doubleValue();
+    }
+    private <T> T submitSignature(UUID document, UUID certificate, String signerEmail, String signerName,
+                                  CaPdfPreflight.Box box, Function<JsonNode, T> decode) {
         if(document==null || certificate==null || box==null || signerName==null || signerName.isBlank())throw new CaFailure("CA_SIGN_INVALID");
         var payload=new LinkedHashMap<String,Object>();payload.put("document_id",document);payload.put("certificate_id",certificate);payload.put("signer_email",email(signerEmail));payload.put("signer_name",signerName);
         payload.put("page_number",box.page());payload.put("pos_x",box.x());payload.put("pos_y",box.y());payload.put("width",box.width());payload.put("height",box.height());
         var reply=post("/api/v1/signatures/sign/",encode(payload),"application/json");
         try {
-        var n=data(parse(reply));
-        return new Receipt(uuid(n,"id"),uuid(n,"document"),uuid(n,"certificate"),text(n,"certificate_serial"),email(text(n,"signer_email")),text(n,"signer_name"),hash(n,"document_hash"),hash(n,"signed_pdf_hash"),instant(n,"signed_at"),text(n,"status"));
+            return decode.apply(data(parse(reply)));
         }catch(CaFailure failure){throw new CaFailure(failure.code(),201,true);}
+    }
+    private Receipt receipt(JsonNode n) {
+        return new Receipt(uuid(n,"id"),uuid(n,"document"),uuid(n,"certificate"),text(n,"certificate_serial"),email(text(n,"signer_email")),text(n,"signer_name"),hash(n,"document_hash"),hash(n,"signed_pdf_hash"),instant(n,"signed_at"),text(n,"status"));
     }
     private record Reply(int status,String type,byte[] body) {}
     private Reply exchange(String method,URI uri,byte[] body,String type,String access,int max,boolean sideEffect) {

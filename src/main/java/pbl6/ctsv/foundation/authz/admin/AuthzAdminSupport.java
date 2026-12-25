@@ -82,6 +82,11 @@ public final class AuthzAdminSupport {
         }
     }
 
+    boolean hasActiveCtsvAccount(UUID accountId) {
+        return authReadPort.findAccountStateInCurrentTx(accountId, false)
+                .filter(account -> account.active() && account.ctsvAccess()).isPresent();
+    }
+
     // Hold both unique subject keys (including missing ones) and each affected user's binding range.
     Map<UUID, AuthIdentityReadPort.AccountAuthState> lockAccountsAndBindings(
             List<UUID> accounts, List<Long> users) {

@@ -19,6 +19,18 @@ public final class CaSignerBinding {
     }
     public record Consent(String authorityReference,String email,UUID certificate,String inputHash,int step) {}
 
+    /** Select from the complete lookup for this email when no independent CA owner is on file. */
+    public static Signer bindUnique(String email, Certificates certs, Instant now) {
+        var normalized = CaDutClient.email(email);
+        if (certs == null || !normalized.equals(certs.email()) || now == null)
+            throw new CaFailure("CA_BINDING_INVALID");
+        var eligible = certs.items().stream().filter(c -> isReady(c, now)).toList();
+        if (eligible.isEmpty()) throw new CaFailure("CA_CERTIFICATE_NOT_READY");
+        if (eligible.size() != 1) throw new CaFailure("CA_CERTIFICATE_AMBIGUOUS");
+        var selected = eligible.getFirst();
+        return bind(normalized, selected.user(), selected.id(), certs, now);
+    }
+
     public static Signer bind(String email,UUID expectedUser,UUID certificate,UUID template,
                               Certificates certs,Templates templates,Instant now) {
         email=CaDutClient.email(email);

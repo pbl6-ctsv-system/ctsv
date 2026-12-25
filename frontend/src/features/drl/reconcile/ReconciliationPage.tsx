@@ -46,7 +46,6 @@ export function ReconciliationPage({ client }: { client: AuthClient }) {
   const [queue, setQueue] = useState<ReconciliationQueue | null>(null);
   const [selected, setSelected] = useState<Detail | null>(null);
   const [reason, setReason] = useState('');
-  const [evidenceRef, setEvidenceRef] = useState('');
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,7 +59,6 @@ export function ReconciliationPage({ client }: { client: AuthClient }) {
   function clearDetail() {
     setSelected(null);
     setReason('');
-    setEvidenceRef('');
   }
 
   function denied(failure: unknown) {
@@ -172,7 +170,7 @@ export function ReconciliationPage({ client }: { client: AuthClient }) {
         || (failure.status >= 500 && failure.code !== 'DEPENDENCY_UNAVAILABLE');
       setPendingIntent(uncertain ? intent : null);
       const message = failure instanceof ApiError && failure.code === 'DRL_RECONCILIATION_EVIDENCE_INVALID'
-        ? 'Căn cứ không khớp hoặc chưa đủ để xác nhận. Hãy kiểm tra lại mã tham chiếu.' : errorMessage(failure);
+        ? 'Căn cứ đã thay đổi hoặc chưa đủ để xác nhận. Hãy tải lại chi tiết lượt xử lý.' : errorMessage(failure);
       await reload(attemptId, uncertain, uncertain ? '' : message);
     } finally {
       if (currentWrite.current === intent) {
@@ -183,18 +181,14 @@ export function ReconciliationPage({ client }: { client: AuthClient }) {
   }
 
   function decide(action: ReconciliationAction) {
-    if (!selected || pendingIntent) return;
+    if (!selected || pendingIntent || !selected.data.allowedActions.includes(action)) return;
     if (reason.trim().length < 5 || reason.trim().length > 500) {
       setError('Lý do phải có từ 5 đến 500 ký tự.');
       return;
     }
-    if (action !== 'retrySave' && !/^[A-Za-z0-9_-]{1,100}$/.test(evidenceRef.trim())) {
-      setError('Mã tham chiếu căn cứ không hợp lệ.');
-      return;
-    }
     void submit({
       attemptId: selected.data.attemptId, action, fence: selected.data.fence, etag: selected.etag,
-      reason: reason.trim(), evidenceRef: action === 'retrySave' ? undefined : evidenceRef.trim(), key: crypto.randomUUID(),
+      reason: reason.trim(), evidenceRef: selected.data.evidenceRef ?? undefined, key: crypto.randomUUID(),
     });
   }
 
@@ -256,17 +250,21 @@ export function ReconciliationPage({ client }: { client: AuthClient }) {
         <div><dt>Bắt đầu</dt><dd>{formatShortVnDateTime(detail.startedAt)}</dd></div>
         <div><dt>Cảnh báo</dt><dd>{detail.anomaly ? 'Có' : 'Không'}</dd></div>
       </dl>
-      <label htmlFor="reconcile-reason">Lý do quyết định</label>
-      <textarea id="reconcile-reason" className={styles.reason} value={reason} disabled={locked}
-        maxLength={500} onChange={event => setReason(event.target.value)} />
-      {detail.allowedActions.some(action => action !== 'retrySave') && <>
-        <label htmlFor="reconcile-evidence">Mã tham chiếu căn cứ</label>
-        <input id="reconcile-evidence" className={styles.reason} value={evidenceRef} disabled={locked}
-          maxLength={100} onChange={event => setEvidenceRef(event.target.value)} />
-      </>}
-      <div className={styles.actions}>{detail.allowedActions.map(action =>
-        <Button key={action} variant={action === 'confirmNotExecuted' ? 'secondary' : 'primary'}
-          disabled={locked} onClick={() => decide(action)}>{actionLabels[action]}</Button>)}</div>
+      {detail.recoveryStatus === 'SUMMARY_ONLY' && <p>CA chỉ trả về lịch sử tóm tắt, chưa đủ thông tin để xác minh biên nhận.</p>}
+      {detail.recoveryStatus === 'UNAVAILABLE' && <p>Hiện chưa thể tra cứu lịch sử ký từ CA. Hãy tải lại sau.</p>}
+      {detail.allowedActions.length === 0
+        ? <p role="status">{detail.phase === 'SAVE' ? 'Chưa thể thử lưu. Hãy tải lại để kiểm tra trạng thái.'
+          : 'Chưa có đủ căn cứ từ CA để kết luận. Hãy liên hệ đầu mối CA và giữ nguyên lượt này.'}</p>
+        : <>
+          <p>{detail.phase === 'SAVE' ? 'Hệ thống sẽ kiểm tra và lưu lại bản đã ký, không gửi thêm yêu cầu ký.'
+            : 'Hệ thống đã kiểm tra căn cứ từ CA và sẽ đính kèm căn cứ này khi bạn gửi quyết định.'}</p>
+          <label htmlFor="reconcile-reason">Lý do quyết định</label>
+          <textarea id="reconcile-reason" className={styles.reason} value={reason} disabled={locked}
+            maxLength={500} onChange={event => setReason(event.target.value)} />
+          <div className={styles.actions}>{detail.allowedActions.map(action =>
+            <Button key={action} variant={action === 'confirmNotExecuted' ? 'secondary' : 'primary'}
+              disabled={locked} onClick={() => decide(action)}>{actionLabels[action]}</Button>)}</div>
+        </>}
     </section>}
   </section></SplitWorkspace>;
 }

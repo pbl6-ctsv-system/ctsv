@@ -23,7 +23,7 @@ import static pbl6.ctsv.drl.controller.DrlWebRequests.requireQuery;
 
 @RestController
 @RequestMapping(value = "/api/ctsv/drl", produces = "application/json")
-@ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled", "ctsv.files.enabled", "ctsv.drl.signing.stub.enabled"}, havingValue = "true")
+@ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled", "ctsv.files.enabled"}, havingValue = "true")
 public final class DrlSigningController {
     private final DrlSigningService service;
     public DrlSigningController(DrlSigningService service) { this.service = service; }
@@ -31,18 +31,33 @@ public final class DrlSigningController {
     @GetMapping("/van-ban/{documentId}")
     ResponseEntity<SigningDocument> get(HttpServletRequest request, @PathVariable String documentId) {
         requireQuery(request, Set.of());
-        var view = service.get(identity(request), id(documentId, "documentId"));
+        var view = service.get(identity(request), FoundationAuthzRequestContext.currentAccountId(request).orElse(null),
+                id(documentId, "documentId"));
         return headers(ResponseEntity.ok()).eTag(view.etag()).body(view.document());
     }
 
     @PostMapping(value = "/van-ban/{documentId}/vi-tri/{slotId}/ky", consumes = "application/json")
     ResponseEntity<SignResult> sign(HttpServletRequest request, @PathVariable String documentId, @PathVariable String slotId) {
+        requireEmptyCommand(request);
+        return response(service.sign(identity(request), FoundationAuthzRequestContext.currentAccountId(request).orElse(null),
+                id(documentId, "documentId"), id(slotId, "slotId"), DrlRequestHeaders.requireIdempotencyKey(request),
+                DrlRequestHeaders.requireIfMatch(request)));
+    }
+
+    @PostMapping(value = "/van-ban/{documentId}/luot-ky/{attemptId}/thu-luu-lai", consumes = "application/json")
+    ResponseEntity<SignResult> retrySave(HttpServletRequest request, @PathVariable String documentId, @PathVariable String attemptId) {
+        requireEmptyCommand(request);
+        return response(service.retrySave(identity(request), id(documentId, "documentId"), id(attemptId, "attemptId"),
+                DrlRequestHeaders.requireIdempotencyKey(request), DrlRequestHeaders.requireIfMatch(request)));
+    }
+
+    private static void requireEmptyCommand(HttpServletRequest request) {
         requireQuery(request, Set.of());
         var body = DrlJsonPayloads.readObject(request, 1024, () -> DrlProblem.payloadTooLarge("request"));
         DrlJsonPayloads.requireAllowedFields(body, "", Set.of(), "Body phải là đối tượng rỗng.");
-        var outcome = service.sign(identity(request), FoundationAuthzRequestContext.currentAccountId(request).orElse(null),
-                id(documentId, "documentId"), id(slotId, "slotId"), DrlRequestHeaders.requireIdempotencyKey(request),
-                DrlRequestHeaders.requireIfMatch(request));
+    }
+
+    private static ResponseEntity<SignResult> response(DrlSigningService.Outcome outcome) {
         return headers(ResponseEntity.status(outcome.status())).header("Idempotency-Replayed", Boolean.toString(outcome.replayed()))
                 .body(outcome.result());
     }

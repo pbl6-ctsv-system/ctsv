@@ -46,7 +46,7 @@ function scenario() {
   const signing = () => ({
     classRoundId: row.classRoundId, documentId: row.summaryDocumentId, documentVersionId: '902',
     documentType: 'BANG_TONG_HOP', title: 'Bảng tổng hợp kết quả ĐRL', layoutVersion: 'drl-dossier-2',
-    provider: 'STUB',
+    provider: 'REAL', signingEmail: state.signed || state.pending ? null : 'faculty@example.test',
     file: { fileId: state.signed ? '802' : '801', fileName: 'bang-tong-hop.pdf',
       contentType: 'application/pdf', size: String(bytes.length), sha256: sha, pageCount: 1,
       allowedActions: ['viewAttachment', 'downloadPdf'] },
@@ -57,7 +57,7 @@ function scenario() {
     allowedActions: ['viewAttachment', 'downloadPdf'],
     activeAttempt: state.pending ? { attemptId: '991', slotId: '911', phase: state.pending === 'PENDING_SAVE' ? 'SAVE' : 'SIGN', state: state.pending } : null,
   });
-  const minutes = () => ({ ...signing(), documentId: '701', documentType: 'BIEN_BAN', title: 'Biên bản họp lớp', file: { ...signing().file, fileId: '800', fileName: 'bien-ban.pdf' }, signingSlots: [], activeAttempt: null });
+  const minutes = () => ({ ...signing(), signingEmail: null, documentId: '701', documentType: 'BIEN_BAN', title: 'Biên bản họp lớp', file: { ...signing().file, fileId: '800', fileName: 'bien-ban.pdf' }, signingSlots: [], activeAttempt: null });
   state.handleApi = async (route, url) => {
     const method = route.request().method();
     if (url.pathname === '/api/ctsv/drl/don-vi/tien-do' && method === 'GET') {
@@ -149,8 +149,8 @@ for (const [reason, minutes] of [['khác lớp', { classRoundId: '191' }], ['sai
     assert.equal(await invalid.count(), 1);
     assert.equal(await page.locator('[data-rendered-file="800"]').count(), 0);
     await button(page, 'Xem bảng tổng hợp').click();
-    await button(page, 'Ký mô phỏng').waitFor();
-    assert.equal(await button(page, 'Ký mô phỏng').isEnabled(), false);
+    await button(page, 'Ký').waitFor();
+    assert.equal(await button(page, 'Ký').isEnabled(), false);
     assert.equal(state.postCount, 0);
   });
 }
@@ -164,7 +164,7 @@ test('DRL-112 · biên bản đổi thẻ khi chuyển về bảng tổng hợp 
   await page.locator('[data-rendered-file="800"]').waitFor();
   state.minutesTag = '"updated-minutes"';
   await button(page, 'Xem bảng tổng hợp').click();
-  const sign = button(page, 'Ký mô phỏng');
+  const sign = button(page, 'Ký');
   await sign.waitFor();
   assert.equal(await sign.isEnabled(), false);
   await button(page, 'Xem biên bản').click();
@@ -193,18 +193,18 @@ test('DRL-112 · POST mất phản hồi được phục hồi bằng GET, khôn
   });
   await page.goto(harness.origin + '/don-vi/drl?page=0&size=20');
   await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).click();
-  await page.getByRole('heading', { name: 'Ký mô phỏng', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Bảng tổng hợp kết quả ĐRL', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Xem biên bản', exact: true }).click();
   await page.locator('[data-rendered-file="800"]').waitFor();
   await page.getByRole('button', { name: 'Xem bảng tổng hợp', exact: true }).click();
   await page.locator('[data-rendered-file="801"]').waitFor();
-  await page.getByRole('button', { name: 'Ký mô phỏng', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Ký mô phỏng', exact: true }).click();
+  await page.getByRole('button', { name: 'Ký', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Ký', exact: true }).click();
   await page.getByRole('dialog', { name: 'Xác nhận ký văn bản', exact: true }).getByRole('button', { name: 'Xác nhận ký', exact: true }).click();
   await page.getByRole('alert').getByText(/Chưa xác định được kết quả/).waitFor();
   assert.equal(state.postCount, 1);
   await page.getByRole('alert').getByRole('button', { name: 'Đọc lại văn bản', exact: true }).click();
-  await page.getByRole('cell', { name: 'Đã ký', exact: true }).waitFor();
+  await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText('Đã ký', { exact: true }).waitFor();
   await page.getByText(/13:02/).waitFor();
   assert.equal(await button(page, 'Đối chiếu lệnh đã gửi').count(), 0);
   assert.equal(await page.getByText(/Chưa xác định được kết quả/).count(), 0);
@@ -237,7 +237,7 @@ async function readyForSignature(t, state, viewport) {
   await page.locator('[data-rendered-file="800"]').waitFor();
   await button(page, 'Xem bảng tổng hợp').click();
   await page.locator('[data-rendered-file="801"]').waitFor();
-  await button(page, 'Ký mô phỏng').click();
+  await button(page, 'Ký').click();
   await button(page.getByRole('dialog'), 'Xác nhận ký').click();
   return page;
 }
@@ -263,7 +263,7 @@ test('DRL-112 · đối chiếu gặp 409 đang xử lý vẫn giữ lệnh gố
     await replay.click();
     await button(page.getByRole('dialog'), 'Xác nhận ký').click();
   }
-  await page.getByRole('cell', { name: 'Đã ký', exact: true }).waitFor();
+  await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText('Đã ký', { exact: true }).waitFor();
   assert.equal(state.postCount, 3);
   assert.ok(state.posts[0]['idempotency-key']);
   for (const headers of state.posts) {
@@ -293,13 +293,13 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     assert.equal(await replay.isEnabled(), false);
     await reload.click();
     if (index === 2) {
-      await page.getByRole('cell', { name: 'Đang xử lý', exact: true }).waitFor();
+      await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText('Đang xử lý', { exact: true }).waitFor();
       assert.equal(await replay.isEnabled(), false);
       state.pending = null;
       await reload.click();
     }
     if (index === 0) {
-      await page.getByRole('cell', { name: 'Chờ lưu bản ký', exact: true }).waitFor();
+      await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText('Chờ lưu bản ký', { exact: true }).waitFor();
       await button(page, 'Xem biên bản').click();
       await page.locator('[data-rendered-file="800"]').waitFor();
       assert.equal(await replay.count(), 0);
@@ -310,7 +310,7 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     assert.equal(state.postCount, 1);
     await button(page.getByRole('dialog'), 'Xác nhận ký').click();
     await page.getByText(pending === 'PENDING_SAVE' ? /Lượt ký đang chờ lưu bản ký/ : /Lượt ký đang chờ đối soát/).waitFor();
-    await page.getByRole('cell', { name: pending === 'PENDING_SAVE' ? 'Chờ lưu bản ký' : 'Chờ đối soát', exact: true }).waitFor();
+    await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText(pending === 'PENDING_SAVE' ? 'Chờ lưu bản ký' : 'Chờ đối soát', { exact: true }).waitFor();
     assert.equal(state.postCount, 2);
     assert.ok(state.posts[0]['idempotency-key']);
     assert.equal(state.posts[0]['idempotency-key'], state.posts[1]['idempotency-key']);

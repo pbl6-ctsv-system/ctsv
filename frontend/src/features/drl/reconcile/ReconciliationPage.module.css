@@ -22,5 +22,5 @@
 .facts dd { margin: .2rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
 .actions { display: flex; gap: var(--ed-sp-2); flex-wrap: wrap; }
 .reason { box-sizing: border-box; min-width: 0; width: min(38rem, 100%); min-height: 5rem; padding: var(--ed-sp-2); border: 1px solid var(--ed-border-strong); border-radius: var(--ed-r-sm); font: inherit; resize: vertical; }
-input.reason { min-height: 2.5rem; resize: none; }
+.detail p { margin: 0; color: var(--ed-text-2); }
 @media (max-width: 640px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .table { min-width: 38rem; } }

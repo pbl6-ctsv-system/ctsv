@@ -90,6 +90,10 @@ public final class DrlReconciliationLedger {
 
     /** Only SQL work in persistOutcome. The caller must roll back on any failure. */
     public void decide(Claim claim, Evidence evidence, Runnable persistOutcome) {
+        decide(claim, evidence, persistOutcome, false);
+    }
+
+    public void decide(Claim claim, Evidence evidence, Runnable persistOutcome, boolean bySigner) {
         var before = takeForUpdate(claim);
         persistOutcome.run();
         var outcome = jdbc.query("""
@@ -109,7 +113,7 @@ public final class DrlReconciliationLedger {
         long audit = jdbc.execute((ConnectionCallback<Long>) connection -> new AuditWriter().append(connection,
                 outcome.actor(), null, outcome.key(), "RL_DOI_SOAT_KY", "RLLenhKy", Long.toString(claim.attempt()),
                 outcome.reason(), Map.of("action", outcome.action(), "state", outcome.state(),
-                        "callId", Long.toString(claim.call()))));
+                        "callId", Long.toString(claim.call()), "initiator", bySigner ? "SIGNER" : "OPERATOR")));
         int updated = jdbc.update("""
                 UPDATE dbo.RLDoiSoatKy SET NguonCanCu=?,ThoiDiemCanCu=?,NguoiXacNhan=?,BienNhanKyID=?,
                     KetQua=?,NhatKyID=?,QuyetDinhLuc=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')

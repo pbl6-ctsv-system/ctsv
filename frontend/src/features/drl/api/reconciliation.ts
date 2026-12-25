@@ -43,6 +43,8 @@ export interface ReconciliationQueue {
 }
 export interface ReconciliationDetail extends ReconciliationRow {
   fence: string;
+  evidenceRef: string | null;
+  recoveryStatus: 'SUMMARY_ONLY' | 'UNAVAILABLE' | null;
 }
 export interface ReconciliationDecision {
   attemptId: string;
@@ -53,13 +55,19 @@ export interface ReconciliationDecision {
 
 // Eight bytes encode to 11 base64url characters. The last two bits must be zero.
 const validFence = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]{10}[AEIMQUYcgkosw048]$/.test(value);
+const validEvidence = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 
 function validRow(row: ReconciliationRow, detail = false) {
   if (!isObject(row) || !isId(row.attemptId) || !Object.hasOwn(phaseActions, row.phase)
       || !isUtcTimestamp(row.startedAt) || !isUtcTimestamp(row.updatedAt) || typeof row.anomaly !== 'boolean'
-      || !isActions(row.allowedActions) || Object.keys(row).length !== (detail ? 8 : 7)) return false;
+      || !isActions(row.allowedActions) || Object.keys(row).length !== (detail ? 10 : 7)) return false;
   if (row.state !== (row.phase === 'SAVE' ? 'PENDING_SAVE' : 'PENDING_RECONCILIATION')) return false;
   if (!detail) return row.allowedActions.length === 0;
+  if (row.recoveryStatus !== null && (row.phase !== 'SIGN' || row.allowedActions.length > 0
+      || (row.recoveryStatus !== 'SUMMARY_ONLY' && row.recoveryStatus !== 'UNAVAILABLE'))) return false;
+  if (row.phase === 'SAVE' || row.allowedActions.length === 0) {
+    if (row.evidenceRef !== null) return false;
+  } else if (!validEvidence(row.evidenceRef)) return false;
   const allowed = phaseActions[row.phase];
   return new Set(row.allowedActions).size === row.allowedActions.length
     && row.allowedActions.every(action => allowed.includes(action));
@@ -103,10 +111,10 @@ export async function decideReconciliation(
   const id = checkedId(attemptId);
   const body: Record<string, string> = { reason: reason.trim(), fence };
   if (body.reason.length < 5 || body.reason.length > 500) throw new Error('Lý do phải có từ 5 đến 500 ký tự.');
-  if (action === 'retrySave' ? evidenceRef !== undefined : !/^[A-Za-z0-9_-]{1,100}$/.test(evidenceRef?.trim() ?? '')) {
+  if (action === 'retrySave' ? evidenceRef !== undefined : !validEvidence(evidenceRef)) {
     throw new Error('Mã tham chiếu căn cứ không hợp lệ.');
   }
-  if (evidenceRef !== undefined) body.evidenceRef = evidenceRef.trim();
+  if (evidenceRef !== undefined) body.evidenceRef = evidenceRef;
   const { data, status, idempotencyReplayed } = await apiJson<ReconciliationDecision>(client, `${base}/${id}/${actionPath[action]}`, {
     method: 'POST', body, ifMatch: checkedTag(etag), idempotencyKey: key,
   });

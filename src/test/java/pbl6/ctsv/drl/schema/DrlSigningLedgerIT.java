@@ -22,6 +22,8 @@ import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.drl.service.signing.DrlSigningPort;
+import pbl6.ctsv.shared.ca.CaPdfPreflight;
+import pbl6.ctsv.shared.ca.CaProviderDtos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -320,14 +322,45 @@ class DrlSigningLedgerIT {
     }
 
     @Test
-    void completeStubPersistsSharedEvidenceAndClosesTheRequest() {
+    void unselectedCertificatesAreRecordedWithoutDispatchingAPost() {
+        new TransactionTemplate(new JdbcTransactionManager(source)).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var jdbc = new JdbcTemplate(source);
+            var data = fixture(jdbc);
+            var flow = new DrlSigningFlowRepository(jdbc);
+            long attempt = data.start(jdbc, UUID.randomUUID());
+            var step = flow.checkFailed(flow.load(attempt), "CA_CERTIFICATE_AMBIGUOUS");
+            flow.failed(step, 409, "DRL_SIGNING_CERTIFICATE_INVALID");
+            assertThat(jdbc.queryForObject("""
+                    SELECT c.ma_loi FROM dbo.RLLenhKy l JOIN dbo.lan_kiem_tra_chung_thu c
+                         ON c.id=l.KiemTraChungThuID AND c.buoc_ky_id=l.BuocKyID
+                    WHERE l.ID=? AND l.TrangThai='FAILED' AND l.LanTaiLenID IS NULL AND l.LanKyID IS NULL
+                         AND c.chung_thu_ca_id IS NULL AND c.ket_qua='FAILED'
+                    """, String.class, attempt)).isEqualTo("CA_CERTIFICATE_AMBIGUOUS");
+        });
+    }
+
+    // Synthetic API-09 metadata isolates the SQL transitions. The HTTP/CMS test verifies the PDF bytes.
+    private static DrlSigningPort.SignedPdf receipt(UUID document, DrlSigningPort.Certificate cert, String input, String output) {
+        var core = new CaProviderDtos.Receipt(UUID.randomUUID(), document, cert.id(), cert.serial(), cert.email(),
+                cert.name(), input, output, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), "valid");
+        var detail = new CaProviderDtos.DetailedReceipt(core, cert.owner(), new CaPdfPreflight.Box(3, 20, 30, 150, 60), "CTSV");
+        return new DrlSigningPort.SignedPdf(document, core.id(), cert, input, output,
+                "VERIFIED", "NOT_VERIFIED", detail);
+    }
+
+    @Test
+    void verifiedOutputPersistsSharedEvidenceAndClosesTheRequest() {
         new TransactionTemplate(new JdbcTransactionManager(source)).executeWithoutResult(status -> {
             status.setRollbackOnly();
             var jdbc = new JdbcTemplate(source);
             var ledger = new DrlSigningLedger(jdbc);
             var data = fixture(jdbc);
             var other = new Data(data.actor(), data.version(), data.request(), slot(jdbc, data.request(), 2));
-            jdbc.update("UPDATE dbo.buoc_ky SET trang_thai='prepared' WHERE yeu_cau_ky_id=?", data.request());
+            jdbc.update("""
+                    UPDATE dbo.buoc_ky SET trang_thai='prepared',so_trang=3,toa_do_x=20,toa_do_y=30,chieu_rong=150,chieu_cao=60
+                    WHERE yeu_cau_ky_id=?
+                    """, data.request());
             var original = uploadedPdf(jdbc, HASH);
             var first = uploadedPdf(jdbc, "b".repeat(64));
             var last = uploadedPdf(jdbc, "c".repeat(64));
@@ -335,23 +368,42 @@ class DrlSigningLedgerIT {
             var key = UUID.randomUUID();
             long attempt = other.start(jdbc, key);
             var certificate = new DrlSigningPort.Certificate(UUID.randomUUID(), UUID.randomUUID(),
-                    "DRL-STUB-1", "Test signer", "test@example.test");
-            var signed = new DrlSigningPort.SignedPdf(UUID.randomUUID(), UUID.randomUUID(), certificate,
-                    new byte[] {1, 2, 3}, HASH, first.sha256(), "SIMULATED", "NOT_VERIFIED");
+                    "serial-1", "Test signer", "test@example.test", Instant.parse("2020-01-01T00:00:00Z"),
+                    Instant.parse("2099-01-01T00:00:00Z"));
+            var signed = receipt(UUID.randomUUID(), certificate, HASH, first.sha256());
             var flow = new DrlSigningFlowRepository(jdbc);
-            var upload = flow.intent(flow.load(attempt), UUID.randomUUID(), "UPLOAD", certificate, original.id(), HASH);
+            var category = UUID.randomUUID();
+            var upload = flow.intent(flow.checked(flow.load(attempt), certificate), UUID.randomUUID(),
+                    "UPLOAD", certificate, original.id(), HASH, category);
+            assertThat(upload.request().categoryId()).isEqualTo(category);
+            assertThat(jdbc.queryForObject("""
+                    SELECT CONCAT(h.ma, '/', r.che_do_thuc_hien) FROM dbo.yeu_cau_ky r
+                    JOIN dbo.he_thong_ngoai h ON h.id=r.he_thong_cung_cap_id WHERE r.id=?
+                    """, String.class, data.request())).isEqualTo("CA_DUT/REAL");
             var checked = flow.uploaded(upload, signed.documentId(), false);
-            var signing = flow.intent(checked, UUID.randomUUID(), "SIGN", certificate, original.id(), HASH);
-            flow.complete(flow.received(signing, signed, java.time.OffsetDateTime.now()), first, Instant.now());
+            var signing = flow.intent(checked, UUID.randomUUID(), "SIGN", certificate, original.id(), HASH, null);
+            var save = flow.received(signing, signed, signed.detail().receipt().signedAt().atOffset(java.time.ZoneOffset.UTC));
+            assertThat(save.receipt().detail()).isEqualTo(signed.detail());
+            var firstGet = flow.downloadStarted(save);
+            assertThatThrownBy(() -> flow.downloadStarted(save)).isInstanceOf(ManagedDocuments.Problem.class);
+            flow.complete(flow.downloadStarted(firstGet), first, Instant.now());
+            assertThat(jdbc.queryForObject("SELECT SoLanTai FROM dbo.RLLenhKy WHERE ID=?", Integer.class, attempt)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.yeu_cau_ky WHERE id=?", String.class, data.request()))
                     .isEqualTo("signing");
             long next = data.start(jdbc, UUID.randomUUID());
-            assertThatThrownBy(() -> flow.intent(flow.load(next), UUID.randomUUID(), "SIGN", certificate, original.id(), HASH))
+            var changedOwner = new DrlSigningPort.Certificate(UUID.randomUUID(), UUID.randomUUID(), "serial-2",
+                    certificate.name(), certificate.email(), certificate.validFrom(), certificate.validTo());
+            assertThatThrownBy(() -> flow.checked(flow.load(next), changedOwner))
+                    .isInstanceOf(pbl6.ctsv.drl.exception.DrlProblem.class);
+            var replacement = new DrlSigningPort.Certificate(UUID.randomUUID(), certificate.owner(), "serial-3",
+                    certificate.name(), certificate.email(), certificate.validFrom(), certificate.validTo());
+            var nextChecked = flow.checked(flow.load(next), replacement);
+            assertThatThrownBy(() -> flow.intent(nextChecked, UUID.randomUUID(), "SIGN", replacement, original.id(), HASH, null))
                     .isInstanceOf(ManagedDocuments.Problem.class);
-            var second = new DrlSigningPort.SignedPdf(signed.documentId(), UUID.randomUUID(), certificate,
-                    new byte[] {4, 5, 6}, first.sha256(), last.sha256(), "SIMULATED", "NOT_VERIFIED");
-            var nextCall = flow.intent(flow.load(next), UUID.randomUUID(), "SIGN", certificate, first.id(), first.sha256());
-            flow.complete(flow.received(nextCall, second, java.time.OffsetDateTime.now()), last, Instant.now());
+            var second = receipt(signed.documentId(), replacement, first.sha256(), last.sha256());
+            var nextCall = flow.intent(nextChecked, UUID.randomUUID(), "SIGN", replacement, first.id(), first.sha256(), null);
+            var secondSave = flow.received(nextCall, second, second.detail().receipt().signedAt().atOffset(java.time.ZoneOffset.UTC));
+            flow.complete(flow.downloadStarted(secondSave), last, Instant.now());
             assertThat(jdbc.queryForList("""
                     SELECT a.tep_dau_vao_id FROM dbo.RLLenhKy l JOIN dbo.lan_goi_dich_vu_ky a ON a.id=l.LanKyID
                     WHERE l.YeuCauKyID=? ORDER BY l.ThuTuBanKy
@@ -381,9 +433,11 @@ class DrlSigningLedgerIT {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.tep_ket_qua_ky WHERE yeu_cau_ky_id=?", Integer.class, data.request()))
                     .isEqualTo(2);
             assertThat(jdbc.queryForList("SELECT trang_thai_kiem_tra_chu_ky FROM dbo.tep_ket_qua_ky WHERE yeu_cau_ky_id=?", String.class, data.request()))
-                    .containsExactly("SIMULATED", "SIMULATED");
+                    .containsExactly("cryptographic_verified", "cryptographic_verified");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE hanh_dong=N'RL_KY_VAN_BAN' AND doi_tuong_id=?", Integer.class,
                     Long.toString(attempt))).isEqualTo(1);
+            jdbc.update("UPDATE dbo.bien_nhan_ky SET du_lieu_bien_nhan_json=N'{}' WHERE chu_ky_ben_ngoai_id=?", signed.signatureId());
+            assertThatThrownBy(() -> flow.load(attempt)).isInstanceOf(ManagedDocuments.Problem.class);
         });
     }
 
