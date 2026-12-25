@@ -1,5 +1,22 @@
 # Entity, Repository và migration CTSV
 
+## HBTT nộp/rút — V134 (25/12/2026)
+
+T11.5/T11.6 thêm `hbtt_ho_so`, `hbtt_lan_nop_ho_so`, `hbtt_tep_ho_so` và ba Entity HBTT;
+notice thêm mốc/người khóa rút. Mỗi notice/student một root, MSSV nguồn và CTSV studentId
+tách biệt, bản đầu số1 immutable; bổ sung chỉ mở ở task sau. Lớp/Khoa/họ tên/MSSV chụp qua
+public StudentClassSource.profile (read-only join nguồn), không viết dữ liệu Foundation.
+Audit role sinh viên dùng public FoundationRoleAccess.findActiveDynamicRole để lưu provenance,
+không yêu cầu global user grant và không thay quyết định quyền dynamic/L2.
+
+Lệnh: actor/key receipt range (khởi động JDBC TX trước applock) → notice fence → root →
+sorted file row locks. Same TX nộp chốt căn cứ+root+answers+links+audit/receipt. Rút không xét
+lại deadline/visibility; cùng notice fence với khóa Hội đồng, giữ root/answers/file/history.
+Storage dùng Shared ngoài TX, liên kết thật và immutable guard metadata; không bảng kho/ledger
+mới. MigrationDataSnapshot của SQL tests so các cột trước upgrade, không coi cột nullable mới
+là dữ liệu cũ bị đổi; history/checksum/owner/marker/constraints vẫn kiểm nghiêm.
+[Contract và giới hạn rollout](hoc-bong-sponsored-applications.md).
+
 ## HBTT nhà tài trợ/thông báo — V133 (25/12/2026)
 
 T11.3/T11.4 thêm đúng hai Entity `Sponsor`/`SponsoredNotice` thuộc Học bổng, hai bảng

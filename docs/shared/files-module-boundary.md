@@ -6,6 +6,23 @@ Ký biên bản dùng lại `ManagedFiles.store("module:hoc_bong",operation,owne
 
 # Boundary tệp theo module
 
+## HBTT evidence — V134/T11.5/T11.6
+
+API cá nhân `/api/ctsv/hoc-bong/ca-nhan/tai-tro/tep` dùng cùng `ManagedFiles.uploadEvidence`,
+scope `module:hoc_bong`, ledger/validator/PDFBox/storage chung. Chỉ identity sinh viên có
+dynamic self.read+self.interact; không cấp cho SV global uploadDocument/KKHT manage.
+Upload/download tách khỏi SQL TX và kiểm lại identity/quyền sau mạng; lookup operation chỉ SQL.
+`forEvidenceBinding` kiểm ledger evidence/committed/owner và giữ file row lock; consumer ghi
+`hbtt_tep_ho_so` cùng hồ sơ/lần nộp/receipt/audit. Không bảng kho hoặc bytes mới.
+
+Shared metadata projection nhận diện FK HBTT, `ApplicationService` là resolver binding thật:
+own studentId+self.read mới đọc, kể cả file cũ/hồ sơ đã rút; không fallback uploader/KKHT read.
+Resolver tài liệu KKHT giữ kiểm quyền riêng. V134 bảo vệ mọi UPDATE/DELETE metadata của file
+đã gắn HBTT, gồm scope/state/soft-delete, để không mất căn cứ hoặc đổi bytes qua đổi state.
+API trả backend PDF/metadata whitelist; UI abort và kiểm account/session/lifecycle trước lưu blob.
+Cloudinary thật chưa được kiểm bởi browser fixture hoặc metadata SQL IT của slice này.
+[Contract](hoc-bong-sponsored-applications.md).
+
 T07.1, 10/12/2026. Tái dùng `pbl6.ctsv.shared.files.ManagedFiles`, kho authenticated/raw và các bảng `tep_dinh_kem`, `luot_tai_tep`, `lan_kiem_tra_tep`, audit chung. Không thêm bảng, Entity hoặc transaction manager riêng; không đổi SQL/checksum migration đã áp dụng. Các API tệp MGHP/SHCN và phương thức ManagedFiles trước đây được giữ tương thích.
 
 ## Scope và quyền đọc

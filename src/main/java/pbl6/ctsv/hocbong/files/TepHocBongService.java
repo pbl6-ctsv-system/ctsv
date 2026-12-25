@@ -94,8 +94,13 @@ public final class TepHocBongService implements TepHocBongAccess {
  }
  /** Shared endpoint already verified online identity. Only local grant/object reads here. */
  public boolean canRead(long id,FoundationAccess.Identity identity){
+  var actor=new Actor(identity.userId(),identity.studentId(),null);var file=files().describeScoped(id);
+  if(!SCOPE.equals(file.scope()))return false;
+  var bindings=references.orderedStream().map(r->r.canRead(id,actor)).filter(java.util.Optional::isPresent).map(java.util.Optional::get).toList();
+  if(!bindings.isEmpty())return bindings.stream().allMatch(Boolean.TRUE::equals);
+  if(identity.studentId()!=null&&authz.checkDynamic(pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,"hocbong.taitro.self.read").allowed())return !file.bound()&&Objects.equals(file.file().owner(),identity.userId());
   if(!authz.checkManagement(identity.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.READ).allowed())return false;
-  return readable(files().describeScoped(id),new Actor(identity.userId(),identity.studentId(),null));
+  return readable(file,actor);
  }
  @Override public Tep requireBindable(Actor actor,long id,String hash){
   return bind(actor,id,hash,QuyenHocBong.MANAGE);
@@ -106,7 +111,21 @@ public final class TepHocBongService implements TepHocBongAccess {
  private Tep bind(Actor actor,long id,String hash,String capability){
   if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Binding requires the business transaction");
   permission(actor.userId(),capability);
-  var file=files().forBinding(SCOPE,id);
+  return bindFile(actor,id,hash,false);
+ }
+ @Override public Tep requireBindableForStudent(Actor actor,long id,String hash){
+  if(actor.studentId()==null)throw new HocBongFailure(403,"FORBIDDEN");
+  var d=authz.checkDynamic(pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,"hocbong.taitro.self.interact");if(!d.allowed())throw HocBongFailure.authorization(d);
+  return bindFile(actor,id,hash,true);
+ }
+ @Override public Tep describeForStudent(Actor actor,long id){
+  if(actor.studentId()==null)throw new HocBongFailure(403,"FORBIDDEN");
+  var d=authz.checkDynamic(pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,"hocbong.taitro.self.read");if(!d.allowed())throw HocBongFailure.authorization(d);
+  return dto(allowed(id,actor));
+ }
+ private Tep bindFile(Actor actor,long id,String hash,boolean evidence){
+  if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Binding requires the business transaction");
+  var file=evidence?files().forEvidenceBinding(SCOPE,id,actor.userId()):files().forBinding(SCOPE,id);
   if(!Objects.equals(file.file().owner(),actor.userId()))throw new HocBongFailure(404,"NOT_FOUND");
   if(!file.file().ready())throw new HocBongFailure(409,"FILE_NOT_READY");
   if(hash==null||!hash.matches("[a-f0-9]{64}")||!hash.equals(file.file().sha256()))throw new HocBongFailure(409,"FILE_INTEGRITY_FAILED");

@@ -1,0 +1,10 @@
+import type {FormField} from '../../forms/types';
+export type Evidence={id:string;fileName:string;contentType:string;size:string;sha256:string;state:string};
+export type Link={fieldCode:string;file:Evidence};
+export type PublicNotice={id:string;title:string;content:string;conditions:string;sponsorName:string;academicYear:string;awardAmount:string;formId:string;form:{id:string;kind:string;name:string;version:number;definitionJson:string;rulesJson:string}|null;opensAt:string;closesAt:string;accepting:boolean};
+export type ApplicationItem={id:string;noticeId:string;title:string;status:'DA_NOP'|'DA_RUT';submittedAt:string;withdrawnAt:string|null;etag:string};
+export type ApplicationDetail=ApplicationItem&{studentId:string;reason:string|null;formId:string;form:NonNullable<PublicNotice['form']>;answers:Record<string,unknown>;profile:{studentId:string;mssv:string;fullName:string|null;className:string|null;facultyName:string|null};basis:Record<string,unknown>;files:Link[];canWithdraw:boolean};
+export type Draft={noticeId:string;formId:string;values:Record<string,unknown>;uploaded:Link[]};
+export type StudentPending={owner:string;key:string;operation:'submit'|'withdraw'|'upload';targetId:string;etag:string|null;body:Record<string,unknown>;fieldCode?:string;fileMeta?:{name:string;size:number;sha256:string};draft?:Draft};
+export type StudentPage<T>={items:T[];page:number;size:number;totalElements:number};
+export type EditorForm={fields:FormField[];notice:PublicNotice};

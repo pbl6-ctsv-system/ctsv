@@ -587,3 +587,17 @@ task tương lai; hiện chỉ mốc bắt đầu dùng căn cứ nhằm khóa n
 Receipt dùng `hb_nhat_ky` cũ với loại `hbtt_notice_command`, unique actor/key và guard
 bất biến. Không có bảng file/hồ sơ/ledger mới ngoài đúng hai bảng trên.
 [Contract và public intake boundary](hoc-bong-sponsored-notices.md).
+
+## HBTT hồ sơ sinh viên — V134
+
+| Entity | Bảng | Ownership/FK |
+| --- | --- | --- |
+| `hocbong.sponsorship.application.entity.SponsoredApplication` | `hbtt_ho_so` | HBTT; notice, exact form, sinh_vien_id và người nộp scalar FK; ma_sv=MSSV source; rowversion8bytes read-only |
+| `hocbong.sponsorship.application.entity.ApplicationSubmission` | `hbtt_lan_nop_ho_so` | HBTT; root/form FK; câu trả lời, lớp/Khoa/profile và căn cứ JSON bất biến, số1 trong slice nộp đầu |
+| `hocbong.sponsorship.application.entity.ApplicationAttachment` | `hbtt_tep_ho_so` | HBTT; submission/file FK; fieldCode exact FILE, unique file, không copy bytes/metadata storage |
+
+V134 còn thêm hai nullable field khóa rút vào SponsoredNotice. Public notice port sở hữu
+same fence cho nộp/rút/khóa; chưa có HTTP Hội đồng riêng trong task này. Ba Entity dùng JPA
+caller TX; nativeSQL chỉ command/root/file fencing, receipt và resolver link thật.
+StudentClassRepository bổ sung public profile projection; FoundationSecurity bổ sung audit role
+lookup, không đổi Entity/schema nguồn. [Contract/OpenAPI](hoc-bong-sponsored-applications.md).
