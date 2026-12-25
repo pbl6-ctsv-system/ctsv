@@ -58,6 +58,7 @@ const EXACT_PERMISSION_LABELS: Record<string, string> = {
   'hocbong.taitro.notice.publish': 'Đăng và ẩn thông báo HB Tài trợ',
   'hocbong.taitro.self.read': 'Xem thông báo và hồ sơ HB Tài trợ của tôi',
   'hocbong.taitro.self.interact': 'Nộp và rút hồ sơ HB Tài trợ của tôi',
+  'hocbong.taitro.record.manage': 'Quản lý hồ sơ và yêu cầu bổ sung HB Tài trợ',
   'hocbong.duhoc.notice.manage': 'Quản lý thông báo và biểu mẫu HB Du học',
 };
 

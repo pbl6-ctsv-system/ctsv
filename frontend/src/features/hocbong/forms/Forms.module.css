@@ -14,7 +14,12 @@
 .list small,.muted{color:var(--color-text-muted,#52647a);font-size:13px}
 .editor,.fields{display:grid;gap:18px;min-width:0}
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.field{display:grid;gap:14px;background:var(--color-surface-soft,#f6f9fc)}
+.field{display:grid;gap:18px;background:var(--color-surface,#fff);border:0;border-radius:0;padding:20px;margin:0}
+.fieldDisclosure{min-width:0;border:1px solid var(--color-border,#cbd5e1);border-radius:10px}
+.fieldDisclosure>summary{cursor:pointer;padding:16px 20px;background:#f3f7fb;font-weight:600;overflow-wrap:anywhere}
+.fieldDisclosure>summary small{display:block;margin-top:4px;margin-left:20px;font-size:13px;font-weight:400;color:#52647a}
+.fieldDisclosure[open]>summary{border-bottom:1px solid var(--color-border,#cbd5e1)}
+.fieldLegend{position:absolute;width:1px;height:1px;padding:0!important;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .field legend{font-weight:600;padding:0 8px}
 .check{display:flex!important;align-items:center;gap:8px!important}
 .check input,.choices input{width:16px!important;height:16px;flex:0 0 auto}
@@ -23,7 +28,7 @@
 .status,.notice{padding:12px 14px;border:1px solid var(--color-border,#cbd5e1);border-radius:8px;background:var(--color-surface-soft,#f3f8fc)}
 .notice{border-color:#badcc8;background:#edf8f1}
 .pending{display:grid;gap:12px;padding:16px;border:1px solid #e5c784;background:#fff8e9;border-radius:8px}
-.renderer{display:grid;gap:18px;min-width:0}
+.renderer{display:grid;gap:24px;min-width:0}
 .answer{display:grid;gap:6px;min-width:0}
 .answer>label{font-weight:600}
 .answer input:not([type=checkbox]),.answer select,.answer textarea{width:100%;min-width:0;box-sizing:border-box}

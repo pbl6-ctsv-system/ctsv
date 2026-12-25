@@ -14,6 +14,10 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(scope==='CA_NHAN'&&area?.navPermissions.some(p=>['hocbong.kkht.result.read','hocbong.taitro.self.read'].includes(p)))return <StudentScholarshipsPage key={area.navPermissions.join('|')} client={transport} permissions={area.navPermissions}/>;
  if(scope!=='QUAN_LY')return <Alert>Bạn chưa có quyền xem kết quả Học bổng đã công bố.</Alert>;
+ if(activeSubMenu?.slug==='tai-tro-ho-so'||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.record.manage')&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.')||p==='hocbong.taitro.notice.manage')){
+  if(!managementPermissions.includes('hocbong.taitro.record.manage'))return <Alert>Bạn chưa có quyền quản lý hồ sơ HB Tài trợ.</Alert>;
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="sponsored-applications"/></HocBongPermissions.Provider>;
+ }
  if(activeSubMenu?.slug==='tai-tro-thong-bao'||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.notice.manage')&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.'))){
   if(!managementPermissions.includes('hocbong.taitro.notice.manage'))return <Alert>Bạn chưa có quyền quản lý thông báo HB Tài trợ.</Alert>;
   return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="notices"/></HocBongPermissions.Provider>;
@@ -45,6 +49,7 @@ export const hocBongModule:SubsystemModulePlugin={
   {id:'hocbong-rules',slug:'quy-tac',label:'Quyết định và phiên quy tắc',description:'Đối chiếu và cấu hình quy tắc học bổng',requiredPermissions:['hocbong.kkht.round.read']},
  ].map(menu=>({...menu,navigationGroup:{id:'kkht',label:'Khuyến khích học tập'}})),
   {id:'hocbong-taitro-notices',slug:'tai-tro-thong-bao',label:'Nhà tài trợ và thông báo',description:'Danh mục nhà tài trợ, soạn và đăng thông báo học bổng Tài trợ',requiredPermissions:['hocbong.taitro.notice.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-applications',slug:'tai-tro-ho-so',label:'Hồ sơ và xét duyệt',description:'Yêu cầu bổ sung và lịch sử hồ sơ học bổng Tài trợ',requiredPermissions:['hocbong.taitro.record.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-forms',slug:'bieu-mau',label:'Cấu hình biểu mẫu',description:'Biểu mẫu hồ sơ Tài trợ và thông báo Du học',requiredPermissions:['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage']},
  ],AreaPage:HocBongAreaPage,
 };

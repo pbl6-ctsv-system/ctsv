@@ -1,10 +1,26 @@
 # Entity, Repository và migration CTSV
 
+## HBTT bổ sung — V135 (T11.7/T11.8)
+
+`SupplementRequest`/`hbtt_yeu_cau_bo_sung` là bảng mới duy nhất: nội dung/hạn/người/mốc,
+root và lần nộp căn cứ, trạng thái chờ/đã trả lời/hết hạn. `ApplicationSubmission` thêm
+nullable FK yêu cầu, bản đầu giữ NULL; các lần sau tăng số trong khóa root. Root thêm
+revision để rowversion/ETag thay đổi cả khi CV yêu cầu và SV trả lời. Không sửa snapshot cũ.
+Một pending/root, một response/request bằng filtered unique; trigger giữ exact form/root,
+cửa sổ bổ sung, trạng thái rút/khóa và lịch sử bất biến. File có thể lặp qua các lần nộp
+của cùng root, không chia sẻ chéo root; unique(snapshot,file) và guard thay global unique(file).
+
+Thứ tự command receipt range/applock → notice fence → root lock/CAS → request/submission/
+sorted file validation. Cùng TX với audit/receipt `hbtt_supplement_command` trong bảng cũ;
+replay nguyên kết quả trước state/deadline/CAS. Storage/bytes ngoài TX và kiểm quyền lại.
+V1–V134 không đổi; V135 đăng ký record.manage/ceiling/default, không sửa user-selected grants.
+Không bảng thông báo hoặc bảng kho tệp mới. [Contract/rollout](hoc-bong-sponsored-supplements.md).
+
 ## HBTT nộp/rút — V134 (25/12/2026)
 
 T11.5/T11.6 thêm `hbtt_ho_so`, `hbtt_lan_nop_ho_so`, `hbtt_tep_ho_so` và ba Entity HBTT;
 notice thêm mốc/người khóa rút. Mỗi notice/student một root, MSSV nguồn và CTSV studentId
-tách biệt, bản đầu số1 immutable; bổ sung chỉ mở ở task sau. Lớp/Khoa/họ tên/MSSV chụp qua
+tách biệt, bản đầu số1 immutable; bổ sung từ V135 ở mục trên. Lớp/Khoa/họ tên/MSSV chụp qua
 public StudentClassSource.profile (read-only join nguồn), không viết dữ liệu Foundation.
 Audit role sinh viên dùng public FoundationRoleAccess.findActiveDynamicRole để lưu provenance,
 không yêu cầu global user grant và không thay quyết định quyền dynamic/L2.

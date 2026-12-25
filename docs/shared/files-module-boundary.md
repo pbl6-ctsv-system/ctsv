@@ -6,6 +6,21 @@ Ký biên bản dùng lại `ManagedFiles.store("module:hoc_bong",operation,owne
 
 # Boundary tệp theo module
 
+## HBTT bổ sung và CV đọc minh chứng — V135/T11.7/T11.8
+
+SV tiếp tục dùng endpoint evidence V134. Khi bổ sung có thể giữ file đã liên kết cùng root:
+service xác minh binding/root, metadata/hash qua public port; metadata đã gắn được guard
+V134 bảo vệ. File mới vẫn phải unbound/committed evidence/owner/scope/hash; không reuse
+chéo root. Mỗi submission lưu bộ links riêng, không thay links/answers cũ, không upload lại
+mọi minh chứng chỉ để tạo lần nộp mới. Shared metadata đã nhận diện hbtt_tep_ho_so từ V134.
+
+`ApplicationService` binding resolver bổ sung `hocbong.taitro.record.manage` cho CV;
+dynamic own+self.read giữ nguyên cho SV. Không dùng quyền KKHT để đọc HBTT.
+Public `TepHocBongAccess.describeForSponsoredRecord` yêu cầu record.manage và file bound.
+CV tải `/api/ctsv/hoc-bong/quan-ly/tai-tro/ho-so/tep/{id}/noi-dung`, dùng cùng Shared read,
+kiểm Auth/identity/capability/binding trước và sau storage ngoài TX, đối chiếu exact metadata/hash.
+Không mở upload cho CV dưới route hồ sơ hoặc thêm uploader fallback cho file đã gắn.
+
 ## HBTT evidence — V134/T11.5/T11.6
 
 API cá nhân `/api/ctsv/hoc-bong/ca-nhan/tai-tro/tep` dùng cùng `ManagedFiles.uploadEvidence`,

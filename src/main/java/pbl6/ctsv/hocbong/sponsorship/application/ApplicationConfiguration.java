@@ -10,8 +10,10 @@ import pbl6.ctsv.foundation.api.*;
 import pbl6.ctsv.hocbong.api.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 
-@Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
+@Configuration(value="hbttApplicationConfiguration",proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class ApplicationConfiguration {
-    @Bean ApplicationRepository applicationRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new ApplicationRepository(em,jdbc,json);}
-    @Bean ApplicationService applicationService(ApplicationRepository repo,ObjectMapper json,ThongBaoTaiTroAccess notices,BieuMauAccess forms,TepHocBongAccess files,StudentClassSource profiles,FoundationAuthzPort authz,FoundationRoleAccess roles,NhatKyHocBongWriter audit){return new ApplicationService(repo,json,notices,forms,files,profiles,authz,roles,audit,Clock.systemUTC());}
+    @Bean("hbttApplicationRepository") ApplicationRepository applicationRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new ApplicationRepository(em,jdbc,json);}
+    @Bean("hbttSupplementRepository") SupplementRepository supplementRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new SupplementRepository(em,jdbc,json);}
+    @Bean("hbttSupplementService") SupplementService supplementService(SupplementRepository repo,ApplicationRepository applications,ApplicationService views,ObjectMapper json,ThongBaoTaiTroAccess notices,BieuMauAccess forms,TepHocBongAccess files,StudentClassSource profiles,FoundationAuthzPort authz,FoundationRoleAccess roles,NhatKyHocBongWriter audit){return new SupplementService(repo,applications,views,json,notices,forms,files,profiles,authz,roles,audit,Clock.systemUTC());}
+    @Bean("hbttApplicationService") ApplicationService applicationService(ApplicationRepository repo,ObjectMapper json,ThongBaoTaiTroAccess notices,BieuMauAccess forms,TepHocBongAccess files,StudentClassSource profiles,FoundationAuthzPort authz,FoundationRoleAccess roles,NhatKyHocBongWriter audit){return new ApplicationService(repo,json,notices,forms,files,profiles,authz,roles,audit,Clock.systemUTC());}
 }

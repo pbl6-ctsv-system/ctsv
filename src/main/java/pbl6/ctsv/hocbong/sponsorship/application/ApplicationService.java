@@ -57,7 +57,9 @@ public class ApplicationService implements TepHocBongReference {
     }
     @Override public Optional<Boolean> canRead(long fileId,Actor a){
         var owner=repo.boundStudent(fileId);if(owner.isEmpty())return Optional.empty();
-        return Optional.of(a.studentId()!=null&&owner.get().equals(a.studentId())&&authz.checkDynamic(SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,READ).allowed());
+        if(a.studentId()!=null&&owner.get().equals(a.studentId())&&authz.checkDynamic(SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,READ).allowed())return Optional.of(true);
+        var management=authz.checkManagement(a.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,SupplementDtos.MANAGE);
+        return Optional.of(management!=null&&management.allowed());
     }
     private Written replay(String hash,UUID key,Actor a){var r=repo.receipt(a.userId(),key);if(r==null)return null;ownReceipt(r.receipt(),a);if(!r.requestHash().equals(hash))throw new HocBongFailure(409,"KEY_REUSED");return new Written(r.receipt().detail(),true);}
     private void ownReceipt(Receipt r,Actor a){if(!Long.toString(a.studentId()).equals(r.detail().studentId()))throw new HocBongFailure(404,"NOT_FOUND");repo.own(Long.parseLong(r.detail().id()),a.studentId(),false);}
@@ -65,10 +67,11 @@ public class ApplicationService implements TepHocBongReference {
         long role=roles.findActiveDynamicRole(SINH_VIEN).orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE")).roleId();
         audit.ghi(new NhatKyHocBongWriter.SuKien(a.userId(),role,"hbtt_application_command",Long.parseLong(after.id()),"CA_NHAN",operation,before,new ApplicationRepository.CommandRecord(hash,new Receipt(operation,target,after)),OffsetDateTime.now(clock),key));return new Written(after,false);
     }
-    private Detail detail(SponsoredApplication a,Actor actor){
+    Detail detail(SponsoredApplication a,Actor actor){return detail(a,actor,false);}
+    Detail detail(SponsoredApplication a,Actor actor,boolean management){
         var s=repo.latest(a.getId());var f=forms.banPhatHanh(s.getFormId(),"TAI_TRO_HO_SO");
         Profile profile;try{profile=json.readValue(s.getProfile(),Profile.class);}catch(Exception e){throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");}
-        var links=repo.attachments(s.getId()).stream().map(l->new Attachment(l.getFieldCode(),files.describeForStudent(actor,l.getFileId()))).toList();
+        var links=repo.attachments(s.getId()).stream().map(l->new Attachment(l.getFieldCode(),management?files.describeForSponsoredRecord(actor,l.getFileId()):files.describeForStudent(actor,l.getFileId()))).toList();
         return new Detail(a.getId().toString(),Long.toString(a.getNoticeId()),Long.toString(a.getStudentId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),a.getReason(),Long.toString(s.getFormId()),new FormReference(Long.toString(f.id()),f.loai(),f.ten(),f.phienBan(),f.dinhNghiaJson(),f.quyTacJson()),tree(s.getAnswers()),profile,tree(s.getBasis()),links,a.getStatus().equals("DA_NOP")&&!notices.daKhoaRut(a.getNoticeId()),tag(a));
     }
     private Item item(SponsoredApplication a){return new Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));}

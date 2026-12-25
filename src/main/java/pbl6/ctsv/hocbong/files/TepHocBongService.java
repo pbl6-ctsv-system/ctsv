@@ -78,8 +78,12 @@ public final class TepHocBongService implements TepHocBongAccess {
  }
  public Tep metadata(AuthAccess.Principal principal,LongSupplier selector){var before=authorize(principal);long id=selector.getAsLong();return tx.execute(s->{sameActor(before,actor(principal));return dto(allowed(id,before));});}
  public ManagedFiles.Pdf noiDung(AuthAccess.Principal principal,LongSupplier selector){
-  var before=authorize(principal);long id=selector.getAsLong();var info=tx.execute(s->{sameActor(before,actor(principal));return allowed(id,before);});
-  var pdf=files().read(id);sameActor(before,authorize(principal));var after=tx.execute(s->allowed(id,before));
+  return noiDung(principal,selector,QuyenHocBong.READ);
+ }
+ public ManagedFiles.Pdf noiDungHoSoTaiTro(AuthAccess.Principal principal,LongSupplier selector){return noiDung(principal,selector,"hocbong.taitro.record.manage");}
+ private ManagedFiles.Pdf noiDung(AuthAccess.Principal principal,LongSupplier selector,String permission){
+  var before=authorize(principal,permission);long id=selector.getAsLong();var info=tx.execute(s->{sameActor(before,actor(principal,permission));return allowed(id,before,permission);});
+  var pdf=files().read(id);sameActor(before,authorize(principal,permission));var after=tx.execute(s->allowed(id,before,permission));
   if(!info.equals(after)||!Objects.equals(after.sha256(),pdf.sha256()))throw new HocBongFailure(502,"FILE_INTEGRITY_FAILED");return pdf;
  }
  private boolean readable(ManagedFiles.Scoped file,Actor actor){
@@ -91,6 +95,10 @@ public final class TepHocBongService implements TepHocBongAccess {
  private ManagedFiles.Info allowed(long id,Actor actor){
   var file=files().describeScoped(id);if(!readable(file,actor))throw new HocBongFailure(404,"NOT_FOUND");
   if(!file.file().ready())throw new HocBongFailure(409,"FILE_NOT_READY");return file.file();
+ }
+ private ManagedFiles.Info allowed(long id,Actor actor,String permission){
+  if("hocbong.taitro.record.manage".equals(permission)&&!files().describeScoped(id).bound())throw new HocBongFailure(404,"NOT_FOUND");
+  return allowed(id,actor);
  }
  /** Shared endpoint already verified online identity. Only local grant/object reads here. */
  public boolean canRead(long id,FoundationAccess.Identity identity){
@@ -133,4 +141,7 @@ public final class TepHocBongService implements TepHocBongAccess {
   return dto(file.file());
  }
  private static Tep dto(ManagedFiles.Info f){return new Tep(Long.toString(f.id()),f.name(),"application/pdf",Long.toString(f.size()),f.sha256(),"ready");}
+ @Override public Tep describeForSponsoredRecord(Actor actor,long id){
+  permission(actor.userId(),"hocbong.taitro.record.manage");return dto(allowed(id,actor,"hocbong.taitro.record.manage"));
+ }
 }

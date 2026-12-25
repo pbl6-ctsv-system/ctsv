@@ -39,6 +39,20 @@ class TepHocBongTest {
  @Test void deniedCapabilityPrecedesInvalidIdOrMultipartParsing()throws Exception{
   allowed.set(false);mvc.perform(get("/api/ctsv/hoc-bong/tep/bad").header("Authorization","Bearer test")).andExpect(status().isForbidden());mvc.perform(post("/api/ctsv/hoc-bong/tep").header("Authorization","Bearer test").content("invalid")).andExpect(status().isForbidden());verifyNoInteractions(files);
  }
+ @Test void sponsoredReaderRequiresBoundEvidenceAndReauthorizesAfterStorage(){
+  var actor=new pbl6.ctsv.hocbong.access.HocBongAccess.Actor(10,null,20L);
+  assertThatThrownBy(()->tx.execute(s->service.describeForSponsoredRecord(actor,1))).hasMessage("PERMISSION_DENIED");
+  var authz=mock(FoundationAuthzPort.class);
+  when(authz.checkManagement(eq(10L),any(),eq("hocbong.taitro.record.manage"))).thenAnswer(i->allowed.get()?FoundationAuthzPort.AuthorizationDecision.allow():FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+  var references=new StaticListableBeanFactory(Map.of("reference",(TepHocBongReference)(id,a)->binding));
+  var sponsored=new TepHocBongService(auth,identities,roles,new StaticListableBeanFactory(Map.of("files",files)).getBeanProvider(ManagedFiles.class),references.getBeanProvider(TepHocBongReference.class),tx.getTransactionManager(),authz);
+  assertThatThrownBy(()->tx.execute(s->sponsored.describeForSponsoredRecord(actor,1))).hasMessage("NOT_FOUND");
+  genericBound=true;binding=Optional.of(true);
+  assertThat(tx.execute(s->sponsored.describeForSponsoredRecord(actor,1)).id()).isEqualTo("1");
+  when(files.read(1)).thenAnswer(i->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();allowed.set(false);return new ManagedFiles.Pdf(1,"test.pdf",hash,new byte[]{1,2,3});});
+  assertThatThrownBy(()->sponsored.noiDungHoSoTaiTro(principal,()->1)).hasMessage("PERMISSION_DENIED");
+  verify(files).read(1);
+ }
  @Test void missingOrDuplicateBearerIsUnauthorized()throws Exception{
   mvc.perform(get("/api/ctsv/hoc-bong/tep/1")).andExpect(status().isUnauthorized());mvc.perform(get("/api/ctsv/hoc-bong/tep/1").header("Authorization","Bearer test","Bearer test")).andExpect(status().isBadRequest());verifyNoInteractions(files);
  }

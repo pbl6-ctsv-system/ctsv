@@ -16,7 +16,7 @@ import pbl6.ctsv.hocbong.validation.HocBongRequestValidator;
 import pbl6.ctsv.hocbong.web.HocBongHttp;
 import static pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.*;
 
-@RestController @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
+@RestController("hbttApplicationController") @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 @RequestMapping(ApplicationController.BASE)
 public class ApplicationController {
     public static final String BASE=HocBongHttp.BASE+"/ca-nhan/tai-tro";

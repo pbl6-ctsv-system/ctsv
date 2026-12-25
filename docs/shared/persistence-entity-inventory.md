@@ -1,3 +1,17 @@
+## HBTT bổ sung hồ sơ — V135
+
+| Entity/projection | Bảng | Thay đổi |
+| --- | --- | --- |
+| SupplementRequest | hbtt_yeu_cau_bo_sung | Bảng mới duy nhất; scalar FK root/base submission/requester, content/deadline/state/timestamps |
+| SponsoredApplication | hbtt_ho_so | Revision bổ sung, rowversion có sẵn tiếp tục làm CAS |
+| ApplicationSubmission | hbtt_lan_nop_ho_so | Nullable yeu_cau_bo_sung_id; bản đầu NULL, bản sau gắn exact request; append-only |
+| ApplicationAttachment | hbtt_tep_ho_so | Không cột mới; unique mỗi snapshot/file, reuse chỉ cùng root dưới guard |
+
+Repository Học bổng sở hữu TX/SQL; Foundation profile/roles qua public ports, Shared tệp
+giữ metadata/ledger/bytes; không Entity nguồn, bảng ký hoặc bảng receipt mới.
+RequestView/SubmissionView/Snapshot/Workspace chỉ DTO, không phải bảng.
+[Contract](hoc-bong-sponsored-supplements.md) · [Persistence](persistence.md).
+
 ## Học bổng — ký biên bản dùng ledger chung V128
 
 Xem thêm [HBTT nhà tài trợ/thông báo V133](#hbtt-nhà-tài-trợthông-báo--v133) cho hai Entity mới, độc lập ledger ký.

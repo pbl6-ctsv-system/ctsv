@@ -2,6 +2,11 @@
 
 [OpenAPI/schema](hoc-bong-sponsored-applications.openapi.json).
 
+T11.7/T11.8/V135 đã mở bổ sung theo yêu cầu và đọc hồ sơ/minh chứng cho CV bằng quyền
+record.manage riêng. [Contract bổ sung](hoc-bong-sponsored-supplements.md) ·
+[OpenAPI](hoc-bong-sponsored-supplements.openapi.json). Các giới hạn bên dưới mô tả slice
+ban đầu V134; nộp lần đầu/rút/receipt cũ giữ nguyên, không mở sửa tự do snapshot.
+
 Contract `sponsored-applications-1`, media `application/vnd.ctsv.hocbong.sponsored-applications-1+json`.
 CTSV; không có notification/bổ sung/xét duyệt/Hội đồng trong slice này.
 

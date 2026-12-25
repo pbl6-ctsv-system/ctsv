@@ -11,6 +11,7 @@ public class ApplicationSubmission {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(name="ho_so_tt_id",nullable=false) private long applicationId;
     @Column(name="lan_nop",nullable=false) private int number;
+    @Column(name="yeu_cau_bo_sung_id") private Long requestId;
     @Column(name="form_id",nullable=false) private long formId;
     @Nationalized @Column(name="cau_tra_loi_json",nullable=false,columnDefinition="nvarchar(max)") private String answers;
     @Nationalized @Column(name="anh_chup_lop_khoa",nullable=false,columnDefinition="nvarchar(max)") private String profile;
@@ -20,6 +21,8 @@ public class ApplicationSubmission {
     public long getApplicationId(){return applicationId;}
     public void setApplicationId(long v){applicationId=v;}
     public int getNumber(){return number;}
+    public Long getRequestId(){return requestId;}
+    public void setRequestId(Long v){requestId=v;}
     public void setNumber(int v){number=v;}
     public long getFormId(){return formId;}
     public void setFormId(long v){formId=v;}

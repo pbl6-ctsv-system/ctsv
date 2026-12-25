@@ -6,6 +6,9 @@ import {buildNavigationGroups} from '../src/app/navigation/area-model';
 import {allowNavigation} from '../src/shared/hooks/useDirtyGuard';
 import {ApiError} from '../src/shared/auth/auth-client.mjs';
 import '../src/shared/styles/tokens.css';
+import '../src/shared/styles/editorial-tokens.css';
+import '../src/shared/styles/global.css';
+import {AppShell} from '../src/app/layouts/AppShell';
 const mode=new URL(location.href).searchParams.get('mode')??'normal';
 const state=(window as any).__notices={calls:[],ended:new Set<()=>void>(),navigate:(_href:string)=>{},remount:()=>{}};
 const client:any={accountId:()=> '9ec50000-1213-4000-8000-000000000001',sessionGeneration:()=>1,onSessionEnded:(fn:()=>void)=>{state.ended.add(fn);return()=>state.ended.delete(fn);},request:async(path:string,options:any={})=>{
@@ -22,7 +25,7 @@ function App(){
  const groups=useMemo(()=>buildNavigationGroups([hocBongModule],snapshot,null),[snapshot]);
  function navigate(href:string){if(allowNavigation(path,href))setPath(href);}
  state.navigate=navigate;state.remount=()=>setKey(v=>v+1);
- return <div className="test-layout"><aside className="test-nav"><Navbar groups={groups} loading={false} currentPath={path} collapsed={false} onExpand={()=>{}} onNavigate={navigate}/></aside><main id="ctsv-main" tabIndex={-1}>
+ return mode==='shell'?<AppShell skin="editorial" username="Chuyên viên" busy={false} onLogout={async()=>{}} onChangePassword={()=>{}} groups={groups} currentPath={path} onNavigate={navigate}><Area key={key} {...{client,scope:'QUAN_LY',area:{navPermissions:[]},managementPermissions:permissions,activeSubMenu:{slug:'tai-tro-thong-bao'},degraded:false,onRetryDegraded:()=>{}} as any}/></AppShell>:<div className="test-layout"><aside className="test-nav"><Navbar groups={groups} loading={false} currentPath={path} collapsed={false} onExpand={()=>{}} onNavigate={navigate}/></aside><main id="ctsv-main" tabIndex={-1}>
   {path.endsWith('/tai-tro-thong-bao')?<Area key={key} {...{client,scope:'QUAN_LY',area:{navPermissions:[]},managementPermissions:permissions,activeSubMenu:{slug:'tai-tro-thong-bao'},degraded:false,onRetryDegraded:()=>{}} as any}/>:<h1>Đợt xét KKHT</h1>}
  </main></div>;
 }
