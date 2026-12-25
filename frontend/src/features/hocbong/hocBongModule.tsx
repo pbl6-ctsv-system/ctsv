@@ -13,6 +13,11 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(scope==='CA_NHAN'&&area?.navPermissions.includes('hocbong.kkht.result.read'))return <HocBongWorkspace client={transport} view="publications"/>;
  if(scope!=='QUAN_LY')return <Alert>Bạn chưa có quyền xem kết quả Học bổng đã công bố.</Alert>;
+ const formsAllowed=managementPermissions.some(p=>['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage'].includes(p));
+ if(activeSubMenu?.slug==='bieu-mau'||!activeSubMenu&&formsAllowed&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.'))){
+  if(!formsAllowed)return <Alert>Bạn chưa có quyền cấu hình biểu mẫu Học bổng.</Alert>;
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="forms"/></HocBongPermissions.Provider>;
+ }
  if(activeSubMenu?.slug==='ket-qua-cong-bo'&&managementPermissions.includes('hocbong.kkht.result.read'))return <HocBongWorkspace client={transport} view="publications"/>;
  if(activeSubMenu?.slug==='ky-danh-sach'&&managementPermissions.includes('hocbong.kkht.signing.sign'))return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace client={transport} view="awards-signing"/></HocBongPermissions.Provider>;
  const signing=activeSubMenu?.slug==='ky-bien-ban'||!activeSubMenu&&managementPermissions.includes('hocbong.kkht.signing.sign')&&!managementPermissions.some(p=>['hocbong.kkht.round.read','hocbong.kkht.decision.manage','hocbong.kkht.decision.confirm'].includes(p));
@@ -22,9 +27,9 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace client={transport} view={review?'reviews':activeSubMenu?.slug==='thong-ke'?'statistics':activeSubMenu?.slug==='nhom-ctdt'?'groups':activeSubMenu?.slug==='quy-tac'?'rules':'rounds'}/></HocBongPermissions.Provider>;
 }
 export const hocBongModule:SubsystemModulePlugin={
- code:'HOC_BONG',slug:'hoc-bong',label:'Học bổng',description:'Quản lý học bổng khuyến khích học tập',
+ code:'HOC_BONG',slug:'hoc-bong',label:'Học bổng',description:'Quản lý học bổng Khuyến khích học tập, Tài trợ và Du học',
  showManagementRoot:false,
- managementSubMenus:[
+ managementSubMenus:[...[
   {id:'hocbong-rounds',slug:'dot-xet',label:'Đợt xét KKHT',description:'Phạm vi, quỹ, chạy xét và kết quả Hội đồng',requiredPermissions:['hocbong.kkht.round.read']},
   {id:'hocbong-statistics',slug:'thong-ke',label:'Thống kê KKHT',description:'So sánh kết quả và quỹ theo kỳ, đợt và nhóm CTĐT',requiredPermissions:['hocbong.kkht.round.read']},
   {id:'hocbong-groups',slug:'nhom-ctdt',label:'Cấu hình nhóm CTĐT',description:'Cấu hình thành viên nhóm và số dư đầu kỳ',requiredPermissions:['hocbong.kkht.round.read']},
@@ -33,5 +38,7 @@ export const hocBongModule:SubsystemModulePlugin={
   {id:'hocbong-awards-signing',slug:'ky-danh-sach',label:'Ký danh sách và công bố KKHT',description:'Tải PDF danh sách, PP và PHT ký, chuyên viên công bố',requiredPermissions:['hocbong.kkht.signing.sign']},
   {id:'hocbong-publications',slug:'ket-qua-cong-bo',label:'Kết quả KKHT đã công bố',description:'Xem và tải danh sách đã ký được công bố',requiredPermissions:['hocbong.kkht.result.read']},
   {id:'hocbong-rules',slug:'quy-tac',label:'Quyết định và phiên quy tắc',description:'Đối chiếu và cấu hình quy tắc học bổng',requiredPermissions:['hocbong.kkht.round.read']},
+ ].map(menu=>({...menu,navigationGroup:{id:'kkht',label:'Khuyến khích học tập'}})),
+  {id:'hocbong-forms',slug:'bieu-mau',label:'Cấu hình biểu mẫu',description:'Biểu mẫu hồ sơ Tài trợ và thông báo Du học',requiredPermissions:['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage']},
  ],AreaPage:HocBongAreaPage,
 };

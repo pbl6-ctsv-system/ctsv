@@ -1,0 +1,2562 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CTSV scholarship versioned forms",
+    "version": "forms-1",
+    "description": "T11.1/T11.2 only. No student intake or notice publication endpoints. Published versions immutable; draft changes require CAS; commands are recoverable using existing scholarship audit receipts. Backend assigns form/field codes; draft clientId is temporary. Existing/replayed/historical codes are preserved; no schema migration for auto-coding."
+  },
+  "paths": {
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau": {
+      "get": {
+        "operationId": "listScholarshipForms",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Kind"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        }
+      },
+      "post": {
+        "operationId": "createScholarshipForm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau/{id}": {
+      "get": {
+        "operationId": "readScholarshipForm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        }
+      },
+      "put": {
+        "operationId": "editScholarshipFormDraft",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Edit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau/{id}/phat-hanh": {
+      "post": {
+        "operationId": "releaseScholarshipForm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau/{id}/ke-thua": {
+      "post": {
+        "operationId": "inheritScholarshipForm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau/lenh/{key}": {
+      "get": {
+        "operationId": "lookupScholarshipFormCommand",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/bieu-mau/xem-truoc": {
+      "post": {
+        "operationId": "previewScholarshipForm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.forms-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store and nosniff. Exact detail response carries ETag.",
+            "content": {
+              "application/vnd.ctsv.hocbong.forms-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current kind permission required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Form state/key conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permissions-by-kind": {
+          "TAI_TRO_HO_SO": "hocbong.taitro.notice.manage",
+          "DU_HOC_THONG_BAO": "hocbong.duhoc.notice.manage"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preview"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "TAI_TRO_HO_SO",
+          "DU_HOC_THONG_BAO"
+        ]
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$",
+        "description": "Canonical positive signed bigint, <=9223372036854775807."
+      },
+      "Option": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "FieldTEXT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "TEXT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 500
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldTEXTAREA": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "TEXTAREA"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 4000
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldNUMBER": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "NUMBER"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "min": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+              },
+              "max": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldDATE": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "DATE"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "minDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "maxDate": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldURL": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "URL"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldSELECT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "SELECT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required",
+          "options"
+        ]
+      },
+      "FieldMULTISELECT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "MULTISELECT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required",
+          "options"
+        ]
+      },
+      "FieldCHECKBOX": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "CHECKBOX"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "FieldFILE": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "FILE"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxFiles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "default": 1
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "type",
+          "required"
+        ]
+      },
+      "Field": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FieldTEXT"
+          },
+          {
+            "$ref": "#/components/schemas/FieldTEXTAREA"
+          },
+          {
+            "$ref": "#/components/schemas/FieldNUMBER"
+          },
+          {
+            "$ref": "#/components/schemas/FieldDATE"
+          },
+          {
+            "$ref": "#/components/schemas/FieldURL"
+          },
+          {
+            "$ref": "#/components/schemas/FieldSELECT"
+          },
+          {
+            "$ref": "#/components/schemas/FieldMULTISELECT"
+          },
+          {
+            "$ref": "#/components/schemas/FieldCHECKBOX"
+          },
+          {
+            "$ref": "#/components/schemas/FieldFILE"
+          }
+        ]
+      },
+      "Fields": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "$ref": "#/components/schemas/Field"
+        },
+        "description": "Field codes are unique. Select option values are unique after normalization. FILE is PDF only (<=10MB each); real file authorization remains consumer-owned."
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "status": {
+            "enum": [
+              "NHAP",
+              "PHAT_HANH"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbform_[A-Za-z0-9_-]{11}\"$"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "kind",
+          "name",
+          "version",
+          "status",
+          "updatedAt",
+          "etag"
+        ]
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "status": {
+            "enum": [
+              "NHAP",
+              "PHAT_HANH"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbform_[A-Za-z0-9_-]{11}\"$"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Canonical positive signed bigint, <=9223372036854775807."
+          },
+          "fields": {
+            "$ref": "#/components/schemas/Fields"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "kind",
+          "name",
+          "version",
+          "status",
+          "updatedAt",
+          "etag",
+          "parentId",
+          "fields",
+          "createdAt",
+          "releasedAt"
+        ]
+      },
+      "Create": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "deprecated": true,
+            "description": "Legacy command hint for backwards-compatible receipt replay; never selects the generated code of a new form. When present, legacy fields must use code references."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "fields": {
+            "$ref": "#/components/schemas/InputFields"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "fields"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "properties": {
+                "fields": {
+                  "$ref": "#/components/schemas/Fields"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Edit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "fields": {
+            "$ref": "#/components/schemas/InputFields"
+          }
+        },
+        "required": [
+          "name",
+          "fields"
+        ]
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      },
+      "Issue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ]
+      },
+      "Validation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "valid",
+          "issues"
+        ]
+      },
+      "Answers": {
+        "type": "object",
+        "maxProperties": 50,
+        "propertyNames": {
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "description": "Only field codes in this exact definition are accepted. NUMBER values are decimal strings. FILE values are canonical file ID strings, never file bytes; reference validation alone does not authorize/bind files."
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/InputFields"
+          },
+          "answers": {
+            "$ref": "#/components/schemas/Answers"
+          }
+        },
+        "required": [
+          "kind",
+          "fields",
+          "answers"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "enum": [
+              "create",
+              "update",
+              "release",
+              "inherit"
+            ]
+          },
+          "targetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Canonical positive signed bigint, <=9223372036854775807."
+          },
+          "detail": {
+            "$ref": "#/components/schemas/Detail"
+          }
+        },
+        "required": [
+          "operation",
+          "targetId",
+          "detail"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "code"
+        ],
+        "additionalProperties": true
+      },
+      "NewFieldTEXT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "TEXT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 500
+              }
+            },
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldTEXTAREA": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "TEXTAREA"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "default": 4000
+              }
+            },
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldNUMBER": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "NUMBER"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "min": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+              },
+              "max": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+              }
+            },
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldDATE": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "DATE"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "minDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "maxDate": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldURL": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "URL"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldSELECT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "SELECT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "options",
+          "clientId"
+        ]
+      },
+      "NewFieldMULTISELECT": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "MULTISELECT"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "options",
+          "clientId"
+        ]
+      },
+      "NewFieldCHECKBOX": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "CHECKBOX"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "NewFieldFILE": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "type": {
+            "const": "FILE"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 500,
+            "default": ""
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 0,
+            "maxItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxFiles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "default": 1
+              }
+            },
+            "required": []
+          },
+          "clientId": {
+            "type": "string",
+            "pattern": "^draft_[0-9a-f]{32}$",
+            "description": "Transient draft reference, never the stored field code."
+          }
+        },
+        "required": [
+          "label",
+          "type",
+          "required",
+          "clientId"
+        ]
+      },
+      "InputField": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Field"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldTEXT"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldTEXTAREA"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldNUMBER"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldDATE"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldURL"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldSELECT"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldMULTISELECT"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldCHECKBOX"
+          },
+          {
+            "$ref": "#/components/schemas/NewFieldFILE"
+          }
+        ]
+      },
+      "InputFields": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "$ref": "#/components/schemas/InputField"
+        }
+      }
+    }
+  }
+}

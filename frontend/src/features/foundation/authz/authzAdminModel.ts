@@ -49,6 +49,13 @@ const EXACT_PERMISSION_LABELS: Record<string, string> = {
   'hocbong.kkht.round.read': 'Xem đợt xét học bổng KKHT',
   'hocbong.kkht.config.manage': 'Quản lý cấu hình học bổng KKHT',
   'hocbong.kkht.round.manage': 'Quản lý đợt xét học bổng KKHT',
+  'hocbong.kkht.signing.sign': 'Ký biên bản và danh sách học bổng KKHT',
+  'hocbong.kkht.decision.confirm': 'Kiểm tra và xác nhận kết quả học bổng KKHT',
+  'hocbong.kkht.decision.manage': 'Điều chỉnh và gửi kiểm tra kết quả học bổng KKHT',
+  'hocbong.kkht.result.publish': 'Công bố kết quả học bổng KKHT',
+  'hocbong.kkht.result.read': 'Xem kết quả học bổng KKHT đã công bố',
+  'hocbong.taitro.notice.manage': 'Quản lý thông báo và biểu mẫu HB Tài trợ',
+  'hocbong.duhoc.notice.manage': 'Quản lý thông báo và biểu mẫu HB Du học',
 };
 
 const GENERIC_PERMISSION_SUFFIX_LABELS: Record<string, string> = {

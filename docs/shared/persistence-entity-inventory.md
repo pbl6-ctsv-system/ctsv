@@ -557,3 +557,17 @@ CTSV V100 thêm hai FK lineage từ hoc_phi_sinh_vien_ky tới dong_bo_luot (luo
 List PDFs reuse `hb_tai_lieu_nghiep_vu` (`DANH_SACH_KET_QUA`, pinned Council revision, round scope) and shared document/version/files/signing tables, adapter `ctsv-hocbong-awards-v1`. The same HB signing engine/worker supports two slots PP→PHT and preserves three-slot minutes CV→PP→PHT. Upload recovery pins actor/key/review/original ETag in existing immutable `hb_nhat_ky` before network. V1–V128 remain unchanged. [Contract/OpenAPI](hoc-bong-final-list-publication.md) separates implemented source from TEST/REAL rollout.
 
 ---
+
+
+## Học bổng — biểu mẫu phiên bản, V132 (25/12/2026)
+
+| Entity | Bảng | Sở hữu và tham chiếu |
+| --- | --- | --- |
+| `pbl6.ctsv.hocbong.forms.entity.FormVersion` | `hb_form_phien_ban` | Học bổng; scalar FK `phien_cha_id` tự tham chiếu, `nguoi_tao_id`/`nguoi_phat_hanh_id` → Foundation `nguoi_dung`; rowversion 8bytes read-only. Không import Entity/Repository Foundation để ghi nguồn |
+
+Một dòng cho một phiên TT/DH; JSON definition/rules schema1, mã/loại/parent/number bất biến, một NHAP/mã, PHAT_HANH bất biến. Entity được JPA ghi trong transaction caller; repo giữ applock/rowlock SQL, flush/clear/refresh và ETag/CAS. Receipt lệnh dùng hb_nhat_ky/NhatKyHocBong đã có, thêm index actor/key và trigger riêng chỉ cho loại form; không thêm bảng receipt/audit/file.
+
+V132 còn đăng ký đúng hai capability quản lý form qua catalog/cap/default CV, không tự đổi user-selected grants. Upgrade131→132 đã kiểm trên guarded TEST cùng Hibernate validate; runtime DEV do owner, không suy từ tài liệu này. [Contract và ranh giới public consumer](hoc-bong-forms.md) · [OpenAPI](hoc-bong-forms.openapi.json).
+
+
+**Tự sinh mã, follow-up25/12/2026:** Không có DDL/migration mới. Backend cấp mã `bm_<UUIDhex>` cho họ biểu mẫu và `f_<UUIDhex>` cho trường mới sau kiểm receipt của actor/key. `clientId` tạm của editor không lưu vào JSON định nghĩa hoặc detail/receipt. Sửa nhãn/sắp thứ tự/kế thừa giữ mã đã lưu; payload/receipt cũ vẫn replay theo hash cũ, không viết lại lịch sử. Hai ô mã và mã trong danh sách đã bỏ khỏi UI.

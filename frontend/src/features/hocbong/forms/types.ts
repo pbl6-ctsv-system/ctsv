@@ -1,0 +1,11 @@
+export type FormKind='TAI_TRO_HO_SO'|'DU_HOC_THONG_BAO';
+export type FieldType='TEXT'|'TEXTAREA'|'NUMBER'|'DATE'|'URL'|'SELECT'|'MULTISELECT'|'CHECKBOX'|'FILE';
+export type FormField={code:string;label:string;type:FieldType;required:boolean;help:string;options:{value:string;label:string}[];rules:Record<string,string|number>};
+export type FormFieldInput=Omit<FormField,'code'>&({code:string;clientId?:never}|{clientId:string;code?:never});
+export type FormDetail={id:string;code:string;kind:FormKind;name:string;version:number;status:'NHAP'|'PHAT_HANH';parentId:string|null;fields:FormField[];createdAt:string;updatedAt:string;releasedAt:string|null;etag:string};
+export type FormItem=Pick<FormDetail,'id'|'code'|'kind'|'name'|'version'|'status'|'updatedAt'|'etag'>;
+export type FormPage={items:FormItem[];page:number;size:number;totalElements:number};
+export type FormIssue={field:string;code:string;message:string};
+export type FormValidation={valid:boolean;issues:FormIssue[]};
+export type FormOperation='create'|'update'|'release'|'inherit';
+export type FormPending={owner:string;key:string;kind:FormKind;operation:FormOperation;targetId:string|null;etag:string|null;body:Record<string,unknown>};
