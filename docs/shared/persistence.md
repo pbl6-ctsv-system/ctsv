@@ -1,5 +1,22 @@
 # Entity, Repository và migration CTSV
 
+## HBTT nhà tài trợ/thông báo — V133 (25/12/2026)
+
+T11.3/T11.4 thêm đúng hai Entity `Sponsor`/`SponsoredNotice` thuộc Học bổng, hai bảng
+`hbtt_nha_tai_tro`/`hbtt_thong_bao`. Nhà tài trợ dùng bit `dang_su_dung` cho trạng thái
+danh mục; không thêm mã kỹ thuật phải nhập. Notice ghim scalar FK sponsor/form/creator,
+chép tên sponsor và giữ exact phiên `TAI_TRO_HO_SO` đã phát hành qua public `BieuMauAccess`.
+Điều kiện là nội dung cấu hình JSON schema1, chưa là engine tự động xét HBTT.
+
+JPA ghi/refresh rowversion trong TX caller; SQL chuyên biệt giữ command applock actor/key,
+sponsor row lock → notice applock/row lock → CAS. Port `ThongBaoTaiTroAccess` chốt căn cứ
+ở lần nhận đầu trong cùng TX với submission tương lai. Không HTTP intake giả, không query
+bảng hồ sơ chưa có. Đăng/ẩn độc lập, không xóa dữ liệu; text đã dùng được so digest byte
+để giữ nguyên cả hoa/thường/khoảng trắng. Receipt/audit dùng `hb_nhat_ky` hiện có cùng TX.
+Hai quyền mới publish/self.read qua catalog/cap/default, không sửa user-selected grants.
+Không schema nguồn, bảng ký hoặc ledger mới; V1–V132 giữ nguyên.
+[Contract/rollout](hoc-bong-sponsored-notices.md).
+
 Ngày 13/11/2026, owner giao refactor Foundation và persistence MGHP P05 theo hướng Entity → Repository → Service → DTO/Controller, giữ schema và Flyway. [Inventory Entity–bảng–FK–owner](persistence-entity-inventory.md) là nơi tra cứu các class cụ thể. [Kế hoạch/kết quả](../../../nghiepvu/09-trien-khai/foundation-jpa-refactor-plan.md) ghi bằng chứng của đợt refactor.
 
 ## HSI expand phase, 02/12/2026

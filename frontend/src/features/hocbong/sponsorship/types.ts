@@ -1,0 +1,10 @@
+export type Sponsor={id:string;name:string;contact:string;active:boolean;updatedAt:string;etag:string};
+export type NoticeItem={id:string;title:string;sponsorName:string;academicYear:string;awardAmount:string;status:'NHAP'|'DANG_HIEN'|'DA_AN';opensAt:string;closesAt:string;accepting:boolean;locked:boolean;etag:string};
+export type NoticeDetail=Omit<NoticeItem,'locked'>&{content:string;conditions:string;sponsorId:string;annualThreshold:string;formId:string;form:{id:string;kind:string;name:string;version:number;definitionJson:string;rulesJson:string};usedAt:string|null;publishedAt:string|null;updatedAt:string};
+export type NoticeEditor={title:string;content:string;conditions:string;sponsorId:string;academicYear:string;awardAmount:string;annualThreshold:string;formId:string;opensAt:string;closesAt:string};
+export type SponsorEditor=Pick<Sponsor,'name'|'contact'|'active'>;
+export type Resource='sponsor'|'notice';
+export type Operation='create'|'update'|'publish'|'hide';
+export type NoticePending={owner:string;key:string;resource:Resource;operation:Operation;targetId:string|null;etag:string|null;body:Record<string,unknown>};
+export type Receipt={resource:Resource;operation:Operation;targetId:string|null;sponsor:Sponsor|null;notice:NoticeDetail|null};
+export type Page<T>={items:T[];page:number;size:number;totalElements:number};

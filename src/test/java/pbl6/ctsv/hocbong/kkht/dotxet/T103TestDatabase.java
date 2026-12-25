@@ -30,8 +30,8 @@ final class T103TestDatabase implements AutoCloseable {
         try(var connection=admin.getConnection()){
             var ds=new SingleConnectionDataSource(connection,true);var jdbc=new JdbcTemplate(ds);
             version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-            // V132 adds forms to this shared TEST schema; target/owner/marker guards stay unchanged.
-            assertThat(version).isBetween(129,132);
+            // V133 adds notices alongside V132 forms to this shared TEST schema; target/owner/marker guards stay unchanged.
+            assertThat(version).isBetween(129,133);
             startingVersion=version;
             tables=jdbc.queryForList("""
                 SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -41,7 +41,7 @@ final class T103TestDatabase implements AutoCloseable {
                 """,String.class);
             baseline=Nctdt08MigrationSqlIT.fingerprints(jdbc,tables);
             history=SharedMinutesSigningMigrationSqlIT.history(jdbc,startingVersion);
-            if(version<132){
+            if(version<133){
                 String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
                 String file=Path.of(folder,"hb-t103-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
                 for(String sql:List.of("BACKUP DATABASE [ctsv_hocbong_nctdt07_fresh_test] TO DISK=? WITH COPY_ONLY,CHECKSUM","RESTORE VERIFYONLY FROM DISK=? WITH CHECKSUM")){
@@ -50,14 +50,14 @@ final class T103TestDatabase implements AutoCloseable {
                 System.out.println("T103_TEST_BACKUP_VERIFIED="+file);
             }
         }
-        if(version<132)Flyway.configure().dataSource(verified).cleanDisabled(true).baselineOnMigrate(false).target("132").load().migrate();
+        if(version<133)Flyway.configure().dataSource(verified).cleanDisabled(true).baselineOnMigrate(false).target("133").load().migrate();
         Flyway.configure().dataSource(verified).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         // Sequential rollback fixtures reuse one physical connection; the lock test opens its own second session.
         source=new SingleConnectionDataSource(verified.getConnection(),true);
         var jdbc=new JdbcTemplate(source);assertPreserved(jdbc);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.foreign_keys WHERE is_disabled=1 OR is_not_trusted=1",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.check_constraints WHERE is_disabled=1 OR is_not_trusted=1",Integer.class)).isZero();
-        System.out.println("T103_TEST_READY_VERSION=132 PRESERVED_TABLES="+tables.size());
+        System.out.println("T103_TEST_READY_VERSION=133 PRESERVED_TABLES="+tables.size());
     }
     private void assertPreserved(JdbcTemplate jdbc)throws Exception{
         assertThat(Nctdt08MigrationSqlIT.fingerprints(jdbc,tables)).isEqualTo(baseline);

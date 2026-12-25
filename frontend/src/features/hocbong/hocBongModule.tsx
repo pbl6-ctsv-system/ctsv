@@ -13,6 +13,10 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(scope==='CA_NHAN'&&area?.navPermissions.includes('hocbong.kkht.result.read'))return <HocBongWorkspace client={transport} view="publications"/>;
  if(scope!=='QUAN_LY')return <Alert>Bạn chưa có quyền xem kết quả Học bổng đã công bố.</Alert>;
+ if(activeSubMenu?.slug==='tai-tro-thong-bao'||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.notice.manage')&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.'))){
+  if(!managementPermissions.includes('hocbong.taitro.notice.manage'))return <Alert>Bạn chưa có quyền quản lý thông báo HB Tài trợ.</Alert>;
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="notices"/></HocBongPermissions.Provider>;
+ }
  const formsAllowed=managementPermissions.some(p=>['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage'].includes(p));
  if(activeSubMenu?.slug==='bieu-mau'||!activeSubMenu&&formsAllowed&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.'))){
   if(!formsAllowed)return <Alert>Bạn chưa có quyền cấu hình biểu mẫu Học bổng.</Alert>;
@@ -39,6 +43,7 @@ export const hocBongModule:SubsystemModulePlugin={
   {id:'hocbong-publications',slug:'ket-qua-cong-bo',label:'Kết quả KKHT đã công bố',description:'Xem và tải danh sách đã ký được công bố',requiredPermissions:['hocbong.kkht.result.read']},
   {id:'hocbong-rules',slug:'quy-tac',label:'Quyết định và phiên quy tắc',description:'Đối chiếu và cấu hình quy tắc học bổng',requiredPermissions:['hocbong.kkht.round.read']},
  ].map(menu=>({...menu,navigationGroup:{id:'kkht',label:'Khuyến khích học tập'}})),
+  {id:'hocbong-taitro-notices',slug:'tai-tro-thong-bao',label:'Nhà tài trợ và thông báo',description:'Danh mục nhà tài trợ, soạn và đăng thông báo học bổng Tài trợ',requiredPermissions:['hocbong.taitro.notice.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-forms',slug:'bieu-mau',label:'Cấu hình biểu mẫu',description:'Biểu mẫu hồ sơ Tài trợ và thông báo Du học',requiredPermissions:['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage']},
  ],AreaPage:HocBongAreaPage,
 };

@@ -1,0 +1,1626 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HBTT sponsors and notices",
+    "version": "sponsored-notices-1"
+  },
+  "paths": {
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/nha-tai-tro": {
+      "get": {
+        "operationId": "listSponsor",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsors"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSponsor",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SponsorInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/nha-tai-tro/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readSponsor",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateSponsor",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact strong ETag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SponsorInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/thong-bao": {
+      "get": {
+        "operationId": "listNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "NHAP",
+                "DANG_HIEN",
+                "DA_AN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/thong-bao/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact strong ETag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/thong-bao/{id}/dang": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "publishNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact strong ETag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/thong-bao/{id}/an": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "hideNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUIDv4"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact strong ETag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/lenh/{key}": {
+      "parameters": [
+        {
+          "name": "key",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "lookupNoticeCommand",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/thong-bao": {
+      "get": {
+        "operationId": "listStudentNotices",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicNotices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/thong-bao/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readStudentNotice",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-notices-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store response; management detail/receipt carries ETag",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-notices-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicNotice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict validation failure"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Capability or identity denied"
+          },
+          "404": {
+            "description": "Not visible/not found"
+          },
+          "409": {
+            "description": "State/key/immutable basis conflict"
+          },
+          "412": {
+            "description": "Stale ETag"
+          },
+          "428": {
+            "description": "Missing If-Match"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "SponsorInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "contact": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "contact",
+          "active"
+        ]
+      },
+      "Sponsor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "contact": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbtt_[A-Za-z0-9_-]{11}\"$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contact",
+          "active",
+          "updatedAt",
+          "etag"
+        ]
+      },
+      "NoticeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1
+          },
+          "conditions": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "sponsorId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}-20[0-9]{2}$",
+            "description": "End year = start year + 1"
+          },
+          "awardAmount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$"
+          },
+          "annualThreshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,14})$"
+          },
+          "formId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "title",
+          "content",
+          "conditions",
+          "sponsorId",
+          "academicYear",
+          "awardAmount",
+          "annualThreshold",
+          "formId",
+          "opensAt",
+          "closesAt"
+        ]
+      },
+      "FormReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "kind": {
+            "const": "TAI_TRO_HO_SO"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "definitionJson": {
+            "type": "string",
+            "description": "Immutable form definition schemaVersion1"
+          },
+          "rulesJson": {
+            "type": "string",
+            "description": "Immutable form rules schemaVersion1"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "version",
+          "definitionJson",
+          "rulesJson"
+        ]
+      },
+      "NoticeItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "sponsorName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "academicYear": {
+            "type": "string",
+            "maxLength": 9
+          },
+          "awardAmount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,14})$"
+          },
+          "status": {
+            "enum": [
+              "NHAP",
+              "DANG_HIEN",
+              "DA_AN"
+            ]
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accepting": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "etag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "sponsorName",
+          "academicYear",
+          "awardAmount",
+          "status",
+          "opensAt",
+          "closesAt",
+          "accepting",
+          "locked",
+          "etag"
+        ]
+      },
+      "Notice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "sponsorName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}-20[0-9]{2}$",
+            "description": "End year = start year + 1"
+          },
+          "awardAmount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$"
+          },
+          "status": {
+            "enum": [
+              "NHAP",
+              "DANG_HIEN",
+              "DA_AN"
+            ]
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accepting": {
+            "type": "boolean"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1
+          },
+          "conditions": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "sponsorId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "annualThreshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,14})$"
+          },
+          "formId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "form": {
+            "$ref": "#/components/schemas/FormReference"
+          },
+          "usedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "sponsorName",
+          "academicYear",
+          "awardAmount",
+          "status",
+          "opensAt",
+          "closesAt",
+          "accepting",
+          "etag",
+          "content",
+          "conditions",
+          "sponsorId",
+          "annualThreshold",
+          "formId",
+          "form",
+          "usedAt",
+          "publishedAt",
+          "updatedAt"
+        ]
+      },
+      "PublicNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1
+          },
+          "conditions": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1
+          },
+          "sponsorName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}-20[0-9]{2}$",
+            "description": "End year = start year + 1"
+          },
+          "awardAmount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$"
+          },
+          "formId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accepting": {
+            "type": "boolean"
+          },
+          "form": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "conditions",
+          "sponsorName",
+          "academicYear",
+          "awardAmount",
+          "formId",
+          "opensAt",
+          "closesAt",
+          "accepting",
+          "form"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource": {
+            "enum": [
+              "sponsor",
+              "notice"
+            ]
+          },
+          "operation": {
+            "enum": [
+              "create",
+              "update",
+              "publish",
+              "hide"
+            ]
+          },
+          "targetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sponsor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sponsor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "resource",
+          "operation",
+          "targetId",
+          "sponsor",
+          "notice"
+        ]
+      },
+      "Sponsors": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sponsor"
+            },
+            "maxItems": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      },
+      "Notices": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeItem"
+            },
+            "maxItems": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      },
+      "PublicNotices": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicNotice"
+            },
+            "maxItems": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      }
+    }
+  }
+}

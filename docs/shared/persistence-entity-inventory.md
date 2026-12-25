@@ -1,5 +1,7 @@
 ## Học bổng — ký biên bản dùng ledger chung V128
 
+Xem thêm [HBTT nhà tài trợ/thông báo V133](#hbtt-nhà-tài-trợthông-báo--v133) cho hai Entity mới, độc lập ledger ký.
+
 `KyBienBanState` là projection tách rời, không phải Entity/bảng mới. `KyBienBanRepository` đọc/ghi các bảng chung `yeu_cau_ky`, `buoc_ky`, `lan_goi_dich_vu_ky`, `bien_nhan_ky`, `tep_ket_qua_ky` theo adapter `ctsv-hocbong-minutes-v1`, dùng `ManagedSigning.requireSlot` kiểm ancestry module/version/request/step. Review đã xác nhận nối qua đúng `phien_ban_van_ban` gốc, không tạo lại văn bản. Mọi ghi vẫn ở repository và transaction của caller; flush JPA trước SQL, refresh rowversion sau touch, giữ actor/key trước khóa review, lease và mạng ngoài TX.
 
 V128 chuyển và đối chiếu toàn bộ dữ liệu hai bảng `hb_ky_bien_ban`/`hb_buoc_ky_bien_ban` từ V121 rồi gỡ chúng; V121 không đổi. Không thêm bảng. Metadata kỹ thuật nullable bổ sung và các giới hạn triển khai tại [hướng dẫn](hoc-bong-minutes-signing.md). Serial chung mở 1000 ký tự; không sửa dữ liệu/bộ quy tắc của MGHP/SHCN/ĐRL. V127 do task khác quản lý, cần có trước khi triển khai DEV V128.
@@ -571,3 +573,17 @@ V132 còn đăng ký đúng hai capability quản lý form qua catalog/cap/defau
 
 
 **Tự sinh mã, follow-up25/12/2026:** Không có DDL/migration mới. Backend cấp mã `bm_<UUIDhex>` cho họ biểu mẫu và `f_<UUIDhex>` cho trường mới sau kiểm receipt của actor/key. `clientId` tạm của editor không lưu vào JSON định nghĩa hoặc detail/receipt. Sửa nhãn/sắp thứ tự/kế thừa giữ mã đã lưu; payload/receipt cũ vẫn replay theo hash cũ, không viết lại lịch sử. Hai ô mã và mã trong danh sách đã bỏ khỏi UI.
+
+## HBTT nhà tài trợ/thông báo — V133
+
+| Entity | Bảng | Sở hữu và tham chiếu |
+| --- | --- | --- |
+| `hocbong.sponsorship.notice.entity.Sponsor` | `hbtt_nha_tai_tro` | Học bổng; creator scalar FK tới `nguoi_dung`, rowversion8bytes read-only; trạng thái danh mục dùng `dang_su_dung` bit |
+| `hocbong.sponsorship.notice.entity.SponsoredNotice` | `hbtt_thong_bao` | Học bổng; scalar FK sponsor/form/creator, tên sponsor snapshot; tiền decimal(19,0), JSON điều kiện schema1, mốc datetimeoffset(7), rowversion8bytes read-only |
+
+JPA Entity → NoticeRepository → NoticeService → DTO/HTTP; không import Entity/Repository
+Foundation hoặc forms để đi tắt public port. Chưa thêm các cột khóa rút/Hội đồng/sổ cho
+task tương lai; hiện chỉ mốc bắt đầu dùng căn cứ nhằm khóa nội dung khi T11.5 nhận hồ sơ.
+Receipt dùng `hb_nhat_ky` cũ với loại `hbtt_notice_command`, unique actor/key và guard
+bất biến. Không có bảng file/hồ sơ/ledger mới ngoài đúng hai bảng trên.
+[Contract và public intake boundary](hoc-bong-sponsored-notices.md).

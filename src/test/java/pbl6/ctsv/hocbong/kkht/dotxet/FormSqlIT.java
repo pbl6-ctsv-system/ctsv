@@ -38,18 +38,18 @@ class FormSqlIT {
         if(!Boolean.getBoolean("hocbong.forms.test.enabled"))throw new IllegalStateException("Explicit forms TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(131,132);
+        assertThat(version).isBetween(131,133);
         historyVersion=version;
         tables=jdbc.queryForList("""
-            SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'kkht[_]%' OR name IN
+            SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
             ('yeu_cau_ky','buoc_ky','lan_goi_dich_vu_ky','bien_nhan_ky','tep_ket_qua_ky','van_ban','phien_ban_van_ban','tep_dinh_kem',
              'hoc_ky','khoa_hoc','don_vi','nganh_quoc_gia','chuong_trinh_dao_tao','sinh_vien','du_lieu_hoc_vu_dong_bo','hoc_phi_sinh_vien_ky','diem_ky_hoc',
              'nguoi_dung','he_thong_ngoai','hoc_phan') ORDER BY name
             """,String.class);
         baseline=Nctdt08MigrationSqlIT.fingerprints(jdbc,tables);history=history();
-        if(version==131){
+        if(version<133){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
-            String backup=Path.of(folder,"hb-forms-test-v131-"+UUID.randomUUID()+".bak").toString();
+            String backup=Path.of(folder,"hb-forms-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
                 for(String sql:List.of("BACKUP DATABASE [ctsv_hocbong_nctdt07_fresh_test] TO DISK=? WITH COPY_ONLY,CHECKSUM","RESTORE VERIFYONLY FROM DISK=? WITH CHECKSUM")){
                     try(var statement=c.prepareStatement(sql)){statement.setQueryTimeout(60);statement.setString(1,backup);statement.execute();}
@@ -57,7 +57,7 @@ class FormSqlIT {
             }
             System.out.println("FORMS_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("132").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("133").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -74,7 +74,7 @@ class FormSqlIT {
         context.register(Persistence.class,FormConfiguration.class);context.refresh();
         service=context.getBean(FormService.class);repo=context.getBean(FormRepository.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("FORMS_TEST_READY=132 PRESERVED="+tables.size());
+        System.out.println("FORMS_TEST_READY=133 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();
