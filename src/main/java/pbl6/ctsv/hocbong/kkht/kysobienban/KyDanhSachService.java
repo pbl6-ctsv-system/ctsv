@@ -99,7 +99,7 @@ public class KyDanhSachService {
     public Publication publish(HocBongAccess.Caller caller,Supplier<Publish> parse){
         signing.access.online(caller);return signing.tx.execute(s->{var a=signing.access.actor(caller);permission(a.user(),PUBLISH);var c=parse.get();signing.repo.commandFence(a.user(),c.key());var f=signing.load(c.review(),a,true);signing.access.requirePreparer(a,f.source());
             var previous=jdbc.queryForList("SELECT kiem_tra_id FROM dbo.hb_cong_bo WHERE nguoi_cong_bo_id=? AND ma_lenh=?",Long.class,a.user(),c.key());
-            if(!previous.isEmpty()){if(previous.getFirst()!=c.review())throw new HocBongFailure(409,"KEY_REUSED");return publicationForReview(c.review());}
+            if(!previous.isEmpty()){if(!java.util.Objects.equals(previous.getFirst(),c.review()))throw new HocBongFailure(409,"KEY_REUSED");return publicationForReview(c.review());}
             var existing=publicationForReview(c.review());if(existing!=null)throw new HocBongFailure(409,"ALREADY_PUBLISHED");
             HocBongEtagGuard.match(signing.tag(f),c.etag());if(!completion(f).canPublish())throw new HocBongFailure(409,"SIGNING_NOT_READY");
             var output=signing.file(f.step(KyHoSoPlan.AWARDS.size).output);var now=signing.repo.now();
@@ -117,7 +117,7 @@ public class KyDanhSachService {
         throw new HocBongFailure(403,"FORBIDDEN");
     }
     public record PublishedPage(List<Publication> items,int page,int size,long totalElements){}
-    public PublishedPage publishedList(HocBongAccess.Caller caller,Supplier<int[]> parse){signing.access.online(caller);return signing.tx.execute(s->{reader(caller);var page=parse.get();return new PublishedPage(publications(" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Math.multiplyExact(page[0],page[1]),page[1]),page[0],page[1],jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_cong_bo",Long.class));});}
+    public PublishedPage publishedList(HocBongAccess.Caller caller,Supplier<int[]> parse){signing.access.online(caller);return signing.tx.execute(s->{reader(caller);var page=parse.get();return new PublishedPage(publications(" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Math.multiplyExact(page[0],page[1]),page[1]),page[0],page[1],jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_cong_bo WHERE kiem_tra_id IS NOT NULL",Long.class));});}
     public Publication publishedOne(HocBongAccess.Caller caller,Supplier<Long> parse){signing.access.online(caller);return signing.tx.execute(s->{reader(caller);return publication(parse.get());});}
     private Publication publication(long id){return publications(" WHERE p.id=?",id).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
     public ManagedFiles.Pdf publishedPdf(HocBongAccess.Caller caller,Supplier<Long> parse){

@@ -90,7 +90,7 @@ trả409 LEDGER_AMOUNT_OVERFLOW, căn cứ sai/nhóm âm409 LEDGER_INTEGRITY_FAI
 Khi đề xuất TRUNG_TUYEN và total>=ngưỡng đã chụp từ thông báo, backend bật `waitingCouncil=true`.
 Giữ outcome/note người nhập; UI ưu tiên nhãn **Chờ Hội đồng xem xét**, không tự từ chối hoặc ghi khoản cấp.
 CHO_HOI_DONG thủ công vẫn cần lý do; KHONG_TRUNG_TUYEN không tự bật nhãn chỉ vì tổng đạt ngưỡng.
-Các nhãn đều là dự kiến, chưa ghi sổ/chuyển Hội đồng/ký/công bố (T11.13–15).
+Các nhãn thuộc sơ duyệt, không tự ghi sổ hoặc công bố. Hội đồng/ký/công bố thực hiện ở các bước sau (T11.13–16).
 
 `ledgerScope` gồm studentCode/academicYear/capturedAt/source/operatingHistory/excludedApplicationId/status.
 `ledgerBasis` gồm schemaVersion1/statusASSESSED/studentCode/academicYear/asOf/total/entries.
@@ -140,3 +140,6 @@ entry cùng LedgerEntry ở snapshot. Một trang có thể chỉ chứa delta, 
 cộng tiền trên trang thành tổng năm. Tổng xét vẫn dùng reader theo hồ sơ với fence/cutoff riêng.
 UI có tìm kiếm/năm học/phân trang/reset đỏ nhạt/empty/error/retry/quyền/mobile; không thao tác xác nhận
 chuyển tiền hoặc nhập bù sổ. Quyền record.manage có sẵn, không thêm migration cho menu/API tra cứu.
+
+
+T11.15/16 đã nối writer công bố V140: [contract](hoc-bong-sponsored-publication.md). Writer lấy Exclusive theo MSSV/năm, append khoản CAP và audit cùng publication trong một TX; reader ở đây vẫn chỉ đọc sổ/căn cứ, không ghi khoản dự kiến. Provenance qua FK công bố→thông báo/phiên HĐ và khóa nguồn application ID của khoản cấp, không thêm bảng hoặc FK ledger→publication. SV xem kết quả chính thức ở tab Kết quả đã công bố; stage sơ duyệt không thay trạng thái intake.

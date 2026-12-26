@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 
-/** Read-only until the official publication writer (T11.15). Never creates/imports grants. */
+/** Read model for the official publication ledger. The T11.15 writer owns atomic grant creation. */
 public class AwardLedgerRepository {
  private final JdbcTemplate jdbc;
  public AwardLedgerRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}

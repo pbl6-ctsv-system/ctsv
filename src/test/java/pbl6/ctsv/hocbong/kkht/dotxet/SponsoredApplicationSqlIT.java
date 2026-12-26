@@ -38,7 +38,7 @@ class SponsoredApplicationSqlIT {
         if(!Boolean.getBoolean("hocbong.applications.test.enabled"))throw new IllegalStateException("Explicit applications TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(133,139);
+        assertThat(version).isBetween(133,140);
         historyVersion=version;
         tables=jdbc.queryForList("""
             SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -48,7 +48,7 @@ class SponsoredApplicationSqlIT {
             """,String.class);
         // Metadata and preservation reads share one short-lived connection (no network/migration in it).
         snapshot(()->{for(String table:tables)oldColumns.put(table,jdbc.queryForList("SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(?) ORDER BY column_id",String.class,"dbo."+table));baseline=fingerprints();history=history();return null;});
-        if(version<139){
+        if(version<140){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
             String backup=Path.of(folder,"hb-applications-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
@@ -58,7 +58,7 @@ class SponsoredApplicationSqlIT {
             }
             System.out.println("APPLICATIONS_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("139").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("140").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -81,7 +81,7 @@ class SponsoredApplicationSqlIT {
         context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class,pbl6.ctsv.hocbong.sponsorship.application.ApplicationConfiguration.class,pbl6.ctsv.hocbong.files.TepHocBongConfiguration.class,pbl6.ctsv.foundation.repository.StudentClassRepository.class);context.refresh();
         service=context.getBean(pbl6.ctsv.hocbong.sponsorship.notice.NoticeService.class);formService=context.getBean(FormService.class);applications=context.getBean(pbl6.ctsv.hocbong.sponsorship.application.ApplicationService.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("APPLICATIONS_TEST_READY=139 PRESERVED="+tables.size());
+        System.out.println("APPLICATIONS_TEST_READY=140 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();
