@@ -6,6 +6,7 @@ import {Button,Loading,Notice,colors,dateTime,ui} from '../ui';
 import {destinations,tasks,type Destination} from './model';
 import {visibleRoute,backTarget,type Route} from './navigation';
 import {Mark} from './Mark';
+import {Personal} from '../drl/PersonalScreen';
 
 export type Services=NonNullable<typeof client>;
 export type ScreenProps={client:Services;rights:Rights;back:()=>void};
@@ -16,7 +17,7 @@ const hues:Record<Destination,[string,string]>={
 };
 const moduleLabels:Record<string,string>={DRL:'Điểm rèn luyện',SHCN:'Sinh hoạt chủ nhiệm',MGHP:'Miễn giảm học phí',HOC_BONG:'Học bổng'};
 
-function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:Route)=>void}){
+function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:Route,id:string)=>void}){
   const [attempt,retry]=useState(0);
   const [state,set]=useState<{source?:Rights;items?:Awaited<ReturnType<typeof tasks>>;failed?:boolean}>({});
   useEffect(()=>{
@@ -29,7 +30,7 @@ function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:R
   if(state.failed)return <Notice retry={()=>retry(n=>n+1)}>Chưa tải được việc cần làm.</Notice>;
   return <View style={ui.panel}>
     {!state.items?<Loading/>:!state.items.length?<Text style={ui.muted}>Hiện không có phiếu cần tự đánh giá.</Text>:
-      state.items.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.destination)}
+      state.items.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.destination,item.id)}
         style={({pressed})=>[ui.row,{minHeight:52},pressed&&ui.pressed]}>
         <View style={ui.grow}><Text style={ui.title}>{item.title}</Text>
           <Text style={ui.muted}>Hạn {dateTime(item.due)}</Text></View><Text style={s.arrow}>›</Text>
@@ -39,19 +40,20 @@ function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:R
 
 export function Shell({client,rights,username,logout}:Props){
   const [requested,open]=useState<Route>('home');
+  const [ballot,setBallot]=useState<string>();
   const [refreshing,setRefreshing]=useState(false);
   const links=destinations(rights);
   const route=visibleRoute(requested,links);
   const current=links.find(item=>item.id===route);
   const leader=links.some(item=>item.id==='class'&&!item.history);
   const degraded=rights.degradedModules.map(code=>moduleLabels[code]).filter(Boolean);
-  const back=()=>open('home');
+  const back=()=>{setBallot(undefined);open('home')};
   useEffect(()=>{if(requested!==route)open(route)},[requested,route]);
   useEffect(()=>{
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
       const target=backTarget(route);
       if(!target)return false;
-      open(target);
+      back();
       return true;
     });
     return ()=>sub.remove();
@@ -61,6 +63,7 @@ export function Shell({client,rights,username,logout}:Props){
     try{await client.access.load()}finally{setRefreshing(false)}
   }
 
+  if(route==='personal')return <Personal client={client} rights={rights} back={back} initialId={ballot}/>;
   if(current)return <View style={ui.page}>
     <Button title="‹  Trang chủ" onPress={back} secondary/>
     <Text style={ui.h1}>{current.title}</Text>
@@ -93,7 +96,7 @@ export function Shell({client,rights,username,logout}:Props){
         </View>
         {links.some(item=>item.id==='personal'&&!item.history)&&<>
           <Text style={ui.h2}>Việc cần làm</Text>
-          <Tasks client={client} rights={rights} open={open}/>
+          <Tasks client={client} rights={rights} open={(route,id)=>{setBallot(id);open(route)}}/>
         </>}
       </>:<>
         <Text style={ui.h1}>Hồ sơ cá nhân</Text>

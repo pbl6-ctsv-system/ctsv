@@ -77,7 +77,7 @@ test('generic transport supports preconditions, single submission and empty 204'
   const pending = session.write(path, 'PUT', { scores: [] }, headers);
   await assert.rejects(session.write(path, 'PUT', {}), { status: 409, code: 'WRITE_BUSY' });
   gate.resolve(new Response(null, { status: 204, headers: { ETag: '"v2"' } }));
-  assert.deepEqual(await pending, { value: null, etag: '"v2"' });
+  assert.deepEqual(await pending, { status:204, value: null, etag: '"v2"' });
   assert.equal(calls.length, 2);
   assert.equal(calls[1].method, 'PUT');
   assert.equal(calls[1].credentials, 'omit');
@@ -149,7 +149,7 @@ test('read returns ETag and only reports the current account’s HTTP metadata',
   session.onInvalidated = () => ended++;
   await session.login('sv', 'pw');
   const path = '/api/ctsv/drl/ca-nhan/phieu';
-  assert.deepEqual(await session.read(path), { value: { ok: true }, etag: '"r1"' });
+  assert.deepEqual(await session.read(path), { status:200, value: { ok: true }, etag: '"r1"' });
   const before = session.get(self);
   await session.login('sv', 'pw');
   pending.resolve(failure('FORBIDDEN', 403, 'RELOAD_CAPABILITIES'));

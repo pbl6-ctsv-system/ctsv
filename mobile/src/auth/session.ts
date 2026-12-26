@@ -1,6 +1,6 @@
 type Marker = { read(): Promise<boolean>; write(blocked: boolean): Promise<void> };
 type Token = { accountId: string; accessToken: string; refreshExpiresAt: string; expiresAt: number };
-type Result<T> = { value: T; etag: string | null };
+type Result<T> = { status:number; value: T; etag: string | null };
 type WriteMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 type ResponseEvent = { path: string; status: number; revision: string | null; action: string };
 type FieldError = {
@@ -274,7 +274,7 @@ export class Session {
         if (sent === this.token) {
           this.onResponse?.({ path, status: response.status, revision: response.revision, action: 'NONE' });
         }
-        return { value: response.value, etag: response.etag };
+        return { status:response.status, value: response.value, etag: response.etag };
       } catch (error) {
         this.check(generation);
         if (!(error instanceof SessionError)) throw error;
