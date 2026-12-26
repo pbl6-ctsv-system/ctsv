@@ -2,6 +2,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import type {PdfGeometry} from '../../../shared/ui/pdf';
 import {id,record,integer,invalid,requestSignal} from './validation.mjs';
 import {uuid} from './council-draft.mjs';
+import {listFilterParams,type ListReadFilters} from './list-filters.mjs';
 export type SigningKind='minutes'|'awards'|'tt-minutes'|'tt-awards';
 export const sponsoredSigning=(kind:SigningKind)=>kind.startsWith('tt-');
 export const awardsSigning=(kind:SigningKind)=>kind.endsWith('awards');
@@ -44,9 +45,10 @@ async function detail(r:Response,review:string,kind:SigningKind='minutes'):Promi
  if(!((awardsSigning(kind)||sponsoredSigning(kind))&&expected===null&&d.input===null)&&(!expected||['id','fileName','sha256'].some(k=>(expected as Record<string,unknown>)[k]!==record(d.input)?.[k])))throw invalid();
  return d as MinutesDetail;
 }
-export async function listMinutes(client:AuthClient,p=0,signal?:AbortSignal,kind:SigningKind='minutes'):Promise<MinutesPage>{
- if(!integer(p,0,5000))throw invalid();const r=await client.request(base(kind)+'?'+new URLSearchParams({page:String(p),size:'20'}),{headers:media(kind),signal:requestSignal(signal)}),v=record(await r.json());
- if(!v||v.page!==p||v.size!==20||!integer(v.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.items)||v.items.length!==Math.min(20,Math.max(0,(v.totalElements as number)-p*20))||!v.items.every(x=>item(x,kind))||new Set(v.items.map(x=>x.reviewId)).size!==v.items.length)throw invalid();return v as MinutesPage;
+export async function listMinutes(client:AuthClient,p=0,signal?:AbortSignal,kind:SigningKind='minutes',filters:ListReadFilters={}):Promise<MinutesPage>{
+ if(!integer(p,0,5000))throw invalid();const params=new URLSearchParams({page:String(p),size:'20'});for(const [key,value] of listFilterParams(filters))params.set(key,value);
+ const r=await client.request(base(kind)+'?'+params,{headers:media(kind),signal:requestSignal(signal)}),v=record(await r.json());
+ if(!v||v.page!==p||v.size!==20||!integer(v.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.items)||v.items.length!==Math.min(20,Math.max(0,(v.totalElements as number)-p*20))||!v.items.every(x=>item(x,kind)&&(!filters.state||x.state===filters.state))||new Set(v.items.map(x=>x.reviewId)).size!==v.items.length)throw invalid();return v as MinutesPage;
 }
 function intent(v:unknown):v is MinutesIntent {const x=record(v);return !!x&&account(x.accountId)&&uuid(x.key)&&id(x.reviewId)&&(x.kind===undefined||['awards','tt-minutes','tt-awards'].includes(String(x.kind)))&&integer(x.order,0,signingRoles((x.kind??'minutes') as SigningKind).length)&&tag(x.etag,(x.kind??'minutes') as SigningKind)&&(x.order===0?x.geometry===undefined:geometry(x.geometry));}
 export async function sendMinutes(client:AuthClient,v:MinutesIntent):Promise<MinutesDetail>{
@@ -64,7 +66,7 @@ export function clearMinutesIntent(storage:Storage,owner:string,kind:SigningKind
 
 export function signingApi(kind:SigningKind){return {
  readMinutes:(client:AuthClient,review:string,signal?:AbortSignal)=>readMinutes(client,review,signal,kind),
- listMinutes:(client:AuthClient,page=0,signal?:AbortSignal)=>listMinutes(client,page,signal,kind),
+ listMinutes:(client:AuthClient,page=0,signal?:AbortSignal,filters:ListReadFilters={})=>listMinutes(client,page,signal,kind,filters),
  sendMinutes,lookupMinutes,saveMinutesIntent,
  recoverMinutes:(client:AuthClient,v:MinutesDetail)=>recoverMinutes(client,v,kind),
  restoreMinutesIntent:(storage:Storage,owner:string)=>restoreMinutesIntent(storage,owner,kind),

@@ -1,5 +1,5 @@
 import {useEffect,useRef,type ComponentProps} from 'react';
-import {ModalDialog} from '../../../shared/ui/kit/ModalDialog';
+import {HocBongModalDialog as ModalDialog} from './HocBongModalDialog';
 import styles from './HocBongWorkspace.module.css';
 
 /** Inside the application workspace, a task replaces the panel instead of stacking dialogs. */

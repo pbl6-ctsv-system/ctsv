@@ -1659,6 +1659,19 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "entryType",
+            "in": "query",
+            "required": false,
+            "description": "grant=Khoản cấp; adjustment=Điều chỉnh (có ban_ghi_dieu_chinh_cho_id). Bỏ tham số để xem cả hai.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "grant",
+                "adjustment"
+              ]
+            }
           }
         ],
         "responses": {

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../../shared/types/api';
 import {ApiError} from '../../../../shared/auth/auth-client.mjs';
-import {Alert} from '../../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from '../../components/HocBongFeedback';
 import {HocBongButton as Button} from '../../components/HocBongButton';
 import {signingBase,signingMedia,type SigningKind,type MinutesDetail} from '../../api/minutes-signing';
 import {fileSha} from '../../api/council-documents';
@@ -31,6 +31,6 @@ export function SponsoredPdfUpload({client,detail,kind,blocked,onLock,onUpdated}
  async function begin(){if(!file||blocked||busy||intent||!ready||!canUpload||!valid())return;setBusy(true);setError('');try{if(file.size>10*1024*1024||file.size===0||!file.name.toLowerCase().endsWith('.pdf'))throw Error('Chọn PDF có dung lượng tối đa 10 MB.');const sha=await fileSha(file);if(!valid())return;const v={kind,key:crypto.randomUUID(),reviewId:detail.reviewId,etag:detail.etag,sha};sessionStorage.setItem(storageKey,JSON.stringify(v));if(sessionStorage.getItem(storageKey)!==JSON.stringify(v))throw Error('Không lưu được thông tin phục hồi. Chưa gửi tệp.');setIntent(v);setBusy(false);void send(v);}catch(e){setError(studentError(e));setBusy(false);}}
  return <section className={styles.notice} aria-label="Tải PDF Hội đồng Tài trợ"><h2>{kind==='tt-minutes'?'Biên bản cuộc họp Hội đồng':'Danh sách nhận học bổng'}</h2>{error&&<Alert>{error}</Alert>}{foreign&&<a href={'/quan-ly/hoc-bong/tai-tro-ky-'+(kind==='tt-awards'?'danh-sach':'bien-ban')+'?hoSoKiemTraId='+foreign}>Đến hồ sơ PDF cần đối chiếu</a>}{!minutes&&<p>Hoàn tất ký biên bản CV → PHT trước khi tải PDF danh sách.</p>}
   {intent&&<><p>Tệp đang chờ đối chiếu; chưa chuẩn bị ký mới.</p><div className={styles.actions}><Button variant="secondary" disabled={busy||blocked} onClick={()=>send(intent,true)}>Đối chiếu tệp đã tải</Button>{retry&&<Button disabled={busy||blocked||!file} onClick={()=>send(intent)}>Gửi lại đúng tệp</Button>}</div></>}
-  {(canUpload||!!intent)&&<><p>PDF do chuyên viên chuẩn bị, tối đa 10 MB. Khi đã chuẩn bị ký, tệp được giữ cố định.</p><label>Chọn PDF<input ref={input} data-hb-file-input type="file" accept="application/pdf,.pdf" disabled={busy||blocked||!ready} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>{!intent&&<div className={styles.actions}><Button disabled={busy||blocked||!ready||!file} onClick={begin}>{detail.original?'Thay PDF chưa ký':'Tải và gắn PDF'}</Button>{file&&<Button variant="secondary" disabled={busy||blocked} onClick={clearFile}>Bỏ chọn PDF</Button>}</div>}</>}
+  {(canUpload||!!intent)&&<><p>PDF do chuyên viên chuẩn bị, tối đa 10 MB. Khi đã chuẩn bị ký, tệp được giữ cố định.</p><label>Chọn PDF<input ref={input} data-hb-file-input type="file" accept="application/pdf,.pdf" disabled={busy||blocked||!ready} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>{!intent&&<div className={styles.actions}><Button icon="save" busy={busy} disabled={busy||blocked||!ready||!file} onClick={begin}>{detail.original?'Thay PDF chưa ký':'Tải và gắn PDF'}</Button>{file&&<Button variant="secondary" disabled={busy||blocked} onClick={clearFile}>Bỏ chọn PDF</Button>}</div>}</>}
  </section>;
 }

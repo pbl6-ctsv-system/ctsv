@@ -1,3 +1,5 @@
+import {HocBongSortHeader} from '../components/HocBongSortHeader';
+import {orderRows,nextOrder,compareDecimal,type TableOrder} from '../components/table-order.mjs';
 import {useContext,useEffect,useState} from 'react';
 import type {FeaturePageProps} from '../../../shared/types/module';
 import type {StatsCatalogue,StatsFilters,StatsReport,StatsGroup} from '../types/statistics';
@@ -8,7 +10,7 @@ import {HocBongPermissions} from '../access/HocBongPermissions';
 import {HocBongButton as Button} from '../components/HocBongButton';
 import {HocBongPagination} from '../components/HocBongPagination';
 import {StatisticsCharts} from '../components/StatisticsCharts';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from '../components/HocBongFeedback';
 import palette from '../HocBongWorkspace.module.css';
 import styles from './ThongKePage.module.css';
 
@@ -17,6 +19,7 @@ const distinct=<T,>(items:T[],key:(x:T)=>string)=>[...new Map(items.map(x=>[key(
 function message(error:unknown){return error instanceof ApiError?error.message+(error.status===400?' Hãy thu hẹp học kỳ hoặc đợt và kiểm tra bộ lọc.':''):error instanceof Error?error.message:'Chưa tải được thống kê. Vui lòng thử lại.';}
 export function ThongKePage({client}:FeaturePageProps){
  const canRead=useContext(HocBongPermissions).includes('hocbong.kkht.round.read');
+ const [order,setOrder]=useState<TableOrder>(null);
  const [year,setYear]=useState<string|undefined>(),[catalogue,setCatalogue]=useState<StatsCatalogue|null>(null),[filters,setFilters]=useState<StatsFilters>(empty('')),[report,setReport]=useState<StatsReport|null>(null);
  const [tick,setTick]=useState(0),[error,setError]=useState(''),[denied,setDenied]=useState(false),[catalogueLoading,setCatalogueLoading]=useState(false),[loading,setLoading]=useState(false),[page,setPage]=useState(0),[years,setYears]=useState<string[]>([]);
  useEffect(()=>client.onSessionEnded(()=>{setDenied(true);setReport(null);setCatalogue(null);}),[client]);
@@ -48,19 +51,20 @@ export function ThongKePage({client}:FeaturePageProps){
  function clearFilters(){setReport(null);setError('');setPage(0);setFilters(empty(filters.academicYear));}
  const select=(label:string,key:keyof StatsFilters,items:{id:string;name:string}[])=> <label className={key==='cohortId'?styles.compactField:['facultyId','groupId','programmeId'].includes(key)?styles.wideField:undefined}>{label}<select aria-label={label} value={filters[key]??''} onChange={e=>change(key,e.target.value)}><option value="">Tất cả</option>{items.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>;
  const label=(g:StatsGroup)=>`${g.cohortCode??'Khóa #'+g.cohortId} · ${g.facultyName??'Khoa #'+(g.facultyId??'—')} · ${g.name??'Nhóm #'+g.id}`;
+ const sortedGroups=orderRows(report?.groups??[],order,(g,k)=>k==='recipients'?g.counts.recipientCount:k==='awards'?g.counts.awardCount:k==='amount'?g.counts.finalAmount:g.funds[k as keyof typeof g.funds],compareDecimal);
  const selectedPage=report?Math.min(page,Math.max(0,Math.ceil(report.groups.length/20)-1)):0;
  return <div className={`${palette.workspace} ${styles.page}`}>
-  <header className={styles.header}><div><h1>Thống kê KKHT</h1><p>Theo học kỳ, đợt xét và nhóm CTĐT.</p></div><Button icon="reload" variant="secondary" disabled={loading||catalogueLoading||denied||!canRead} onClick={()=>setTick(n=>n+1)}>Tải lại thống kê</Button></header>
+  <header className={styles.header} data-hb-page-header><div><h1>Thống kê KKHT</h1><p>Theo học kỳ, đợt xét và nhóm CTĐT.</p></div><Button icon="reload" variant="secondary" disabled={loading||catalogueLoading||denied||!canRead} onClick={()=>setTick(n=>n+1)}>Tải lại thống kê</Button></header>
   {!canRead||denied?<Alert>Bạn chưa có quyền xem thống kê KKHT. Hãy tải lại quyền hoặc đăng nhập lại.</Alert>:<>
-   <section className={styles.filters} aria-label="Bộ lọc thống kê KKHT">
-    <label className={styles.yearField}>Năm học<select aria-label="Năm học" value={year??catalogue?.academicYear??''} disabled={catalogueLoading} onChange={e=>{setReport(null);setPage(0);setFilters(empty(e.target.value));setYear(e.target.value);}}><option value="" disabled>Chọn năm học</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
-    {catalogue&&<>{select('Học kỳ','semesterId',distinct(catalogue.rounds.map(r=>r.semester),s=>s.id).map(s=>({id:s.id,name:s.name??s.code}))) }
-     {select('Đợt xét','roundId',rounds.map(r=>({id:r.id,name:r.name}))) }
-     {select('Khóa','cohortId',cohorts.map(g=>({id:g.cohortId,name:g.cohortCode??'Khóa #'+g.cohortId}))) }
-     {select('Khoa','facultyId',faculties.map(g=>({id:g.facultyId!,name:g.facultyName??g.facultyId!}))) }
-     {select('Nhóm CTĐT','groupId',groups.map(g=>({id:g.id,name:label(g)}))) }
-     {select('CTĐT','programmeId',programmes.map(p=>({id:p.id,name:p.name??p.code??'CTĐT #'+p.id}))) }</>}
-    <div className={styles.filterActions}><Button icon="clear" variant="secondary" tone="danger" disabled={!catalogue||catalogueLoading||!Object.entries(filters).some(([key,value])=>key!=='academicYear'&&value!==null)} onClick={clearFilters}>Xóa bộ lọc</Button></div>
+   <section className={styles.filters} data-hb-filter-toolbar aria-label="Bộ lọc thống kê KKHT">
+    <div className={styles.primaryFilters}>
+     <label className={styles.yearField}>Năm học<select aria-label="Năm học" value={year??catalogue?.academicYear??''} disabled={catalogueLoading} onChange={e=>{setReport(null);setPage(0);setFilters(empty(e.target.value));setYear(e.target.value);}}><option value="" disabled>Chọn năm học</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
+     {catalogue&&<>{select('Học kỳ','semesterId',distinct(catalogue.rounds.map(r=>r.semester),s=>s.id).map(s=>({id:s.id,name:s.name??s.code})))}{select('Đợt xét','roundId',rounds.map(r=>({id:r.id,name:r.name})))}</>}
+    </div>
+    <div className={styles.secondaryFilters}>
+     {catalogue&&<>{select('Khóa','cohortId',cohorts.map(g=>({id:g.cohortId,name:g.cohortCode??'Khóa #'+g.cohortId})))}{select('Khoa','facultyId',faculties.map(g=>({id:g.facultyId!,name:g.facultyName??g.facultyId!})))}{select('Nhóm CTĐT','groupId',groups.map(g=>({id:g.id,name:label(g)})))}{select('CTĐT','programmeId',programmes.map(p=>({id:p.id,name:p.name??p.code??'CTĐT #'+p.id})))}</>}
+     <div className={styles.filterActions}><Button icon="filterClear" variant="secondary" disabled={!catalogue||catalogueLoading||!Object.entries(filters).some(([key,value])=>key!=='academicYear'&&value!==null)} onClick={clearFilters}>Xóa bộ lọc</Button></div>
+    </div>
    </section>
    {error&&<Alert>{error}</Alert>}
    {(loading||catalogueLoading)&&<p role="status">Đang tải thống kê từ máy chủ…</p>}
@@ -80,7 +84,7 @@ export function ThongKePage({client}:FeaturePageProps){
      <h2>Chi tiết theo nhóm và học kỳ</h2><p>Quỹ là của toàn nhóm CTĐT, kể cả khi lọc một CTĐT thành viên. Tiền cấp theo bộ lọc được trình bày riêng với tiền cấp toàn nhóm.</p>
      {report.semesters.length>1&&<p>Quỹ được tách theo từng kỳ; không cộng lặp số dư chuyển kỳ thành ngân sách cả năm.</p>}
      {!report.groups.length?<p>Không có dữ liệu nhóm đã xác nhận phù hợp.</p>:<>
-      <div className={styles.table} role="region" aria-label="Bảng thống kê nhóm CTĐT" tabIndex={0}><table><thead><tr>{['Học kỳ','Đợt','Nhóm CTĐT','SV được cấp','Lượt cấp','Tiền cấp theo bộ lọc','Số dư đầu kỳ','Thực nộp tính quỹ','Quỹ phát sinh','Ngân sách nhóm','Tiền cấp toàn nhóm','Còn lại toàn nhóm'].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{report.groups.slice(selectedPage*20,selectedPage*20+20).map(g=><tr key={g.semester.id+':'+g.group.id}><td>{g.semester.code}</td><td>{report.rounds.find(r=>r.round.id===g.roundId)?.round.number}</td><th scope="row">{label(g.group)}</th><td>{g.counts.recipientCount}</td><td>{g.counts.awardCount}</td><td>{exactDecimal(g.counts.finalAmount)}</td>{(['openingBalance','tuitionPaid','generatedFund','budget','grantedAmount','remaining'] as const).map(k=><td key={k} className={k==='remaining'&&g.funds.remaining.startsWith('-')?styles.negative:undefined}>{exactDecimal(g.funds[k])}{k==='remaining'&&g.funds.remaining.startsWith('-')&&<small>Vượt quỹ</small>}</td>)}</tr>)}</tbody></table></div>
+      <div className={styles.table} role="region" aria-label="Bảng thống kê nhóm CTĐT" tabIndex={0}><table><thead><tr>{['Học kỳ','Đợt','Nhóm CTĐT'].map(h=><th key={h} scope="col">{h}</th>)}{[['recipients','SV được cấp'],['awards','Lượt cấp'],['amount','Tiền cấp theo bộ lọc'],['openingBalance','Số dư đầu kỳ'],['tuitionPaid','Thực nộp tính quỹ'],['generatedFund','Quỹ phát sinh'],['budget','Ngân sách nhóm'],['grantedAmount','Tiền cấp toàn nhóm'],['remaining','Còn lại toàn nhóm']].map(([key,label])=><HocBongSortHeader key={key} label={label} column={key} order={order} onSort={key=>{setOrder(old=>nextOrder(old,key));setPage(0);}}/>)}</tr></thead><tbody>{sortedGroups.slice(selectedPage*20,selectedPage*20+20).map(g=><tr key={g.semester.id+':'+g.roundId+':'+g.group.id}><td>{g.semester.code}</td><td>{report.rounds.find(r=>r.round.id===g.roundId)?.round.number}</td><th scope="row">{label(g.group)}</th><td>{g.counts.recipientCount}</td><td>{g.counts.awardCount}</td><td data-hb-numeric>{exactDecimal(g.counts.finalAmount)}</td>{(['openingBalance','tuitionPaid','generatedFund','budget','grantedAmount','remaining'] as const).map(k=><td key={k} className={k==='remaining'&&g.funds.remaining.startsWith('-')?styles.negative:undefined}>{exactDecimal(g.funds[k])}{k==='remaining'&&g.funds.remaining.startsWith('-')&&<small>Vượt quỹ</small>}</td>)}</tr>)}</tbody></table></div>
       <p className={styles.hint}>Đơn vị tiền: VND. Học phí thực nộp và số dư giữ nguyên dấu theo căn cứ đã lưu.</p><HocBongPagination page={selectedPage} total={report.groups.length} size={20} label="Phân trang thống kê nhóm" onChange={setPage}/>
      </>}
     </section>

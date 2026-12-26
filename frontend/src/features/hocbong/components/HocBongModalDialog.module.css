@@ -1,0 +1,19 @@
+.scope{min-width:0}
+.scope dialog>div:first-child>div:nth-child(2){scrollbar-gutter:stable;scroll-padding-block:16px}
+.footerActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;width:100%;min-width:0}
+.footerActions>[data-hb-modal-back]{margin-inline-end:auto}
+@media(max-width:480px){.footerActions{gap:8px}.footerActions>button,.footerActions>[data-hb-hint]{flex:1 1 150px}.footerActions>[data-hb-hint]>button{width:100%}}
+@media(prefers-reduced-motion:no-preference){.scope dialog[open]{animation:hb-shared-dialog-in var(--hb-motion-overlay,160ms) var(--hb-ease,cubic-bezier(.16,1,.3,1))}.scope dialog[open]::backdrop{animation:hb-shared-backdrop-in 120ms ease-out}}
+@keyframes hb-shared-dialog-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+@keyframes hb-shared-backdrop-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.scope dialog[open],.scope dialog[open]::backdrop{animation:none}}
+.scope dialog{max-width:calc(var(--hb-dialog-vw,100vw) - 24px);max-height:calc(var(--hb-dialog-vh,100dvh) - 24px)}
+.scope dialog{font:14px/1.5 var(--ed-font-sans,"Segoe UI",system-ui,sans-serif)}
+.scope dialog :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea){box-sizing:border-box;min-width:0;max-width:100%;border:1px solid var(--color-control-border,#7a8fa3);border-radius:var(--radius-control,6px);background:var(--color-surface,#fff);color:var(--color-text,#243746);font:inherit;font-size:13px}
+.scope dialog :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select){min-height:36px;padding:6px 10px}
+.scope dialog :where(textarea){padding:9px 10px;resize:vertical}
+.scope dialog :where(input:disabled,select:disabled,textarea:disabled){background:var(--color-surface-muted,#f3f7fc);color:var(--color-text-muted,#5f7283)}
+@media(max-width:640px),(pointer:coarse){.scope dialog :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea){font-size:16px}.scope dialog :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select){min-height:44px}}
+.scope dialog>div:first-child{max-height:calc(var(--hb-dialog-vh,100dvh) - 24px)}
+.scope[data-hb-modal-size=xl] dialog{height:min(900px,calc(var(--hb-dialog-vh,100dvh) - 32px))}
+@media(max-width:700px){.scope[data-hb-modal-size=xl] dialog{width:100vw;max-width:var(--hb-dialog-vw,100vw);height:var(--hb-dialog-vh,100dvh);max-height:var(--hb-dialog-vh,100dvh)}.scope[data-hb-modal-size=xl] dialog>div:first-child{max-height:100%}}

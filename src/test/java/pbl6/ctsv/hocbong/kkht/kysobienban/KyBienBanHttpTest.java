@@ -70,4 +70,19 @@ class KyBienBanHttpTest {
     void rejectsUnknownOrInvalidQuery(String suffix)throws Exception {
         mvc.perform(get(base+suffix).header("Authorization","Bearer u11").accept(media)).andExpect(status().isBadRequest());
     }
+    @Test void additiveListFiltersUseAuthorizedServiceAndRejectFakeStates()throws Exception {
+        when(f.repo.readFiltered(any(),any())).thenReturn(new KyBienBanRepository.FilteredSources(List.of(),0));
+        mvc.perform(get(base+"?academicYear=2026-2027&state=completed&page=1&size=20").header("Authorization","Bearer u11").accept(media))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        verify(f.repo).readFiltered(any(),eq(new SigningListQuery(1,20,"2026-2027","completed")));
+        for(String query:List.of("state=published","academicYear=2026-2028","state=waiting&state=waiting","q=unexpected"))
+            mvc.perform(get(base+"?"+query).header("Authorization","Bearer u11").accept(media)).andExpect(status().isBadRequest());
+        verifyNoInteractions(f.files,f.ca);
+    }
+    @Test void deniedListStillAuthorizesBeforeParsingFilters()throws Exception {
+        clearInvocations(f.repo);
+        mvc.perform(get(base+"?state=BAD").header("Authorization","Bearer u14").accept(media)).andExpect(status().isForbidden());
+        verifyNoInteractions(f.repo);
+    }
+
 }

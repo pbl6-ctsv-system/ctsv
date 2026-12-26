@@ -14,8 +14,10 @@ public class KyBienBanRepository {
     protected final EntityManager em;
     protected final JdbcTemplate jdbc;
     final KyHoSoPlan plan;
+    private final pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters;
     public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc) { this(em,jdbc,KyHoSoPlan.MINUTES); }
-    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc,KyHoSoPlan plan) { this.em=em;this.jdbc=jdbc;this.plan=plan; }
+    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc,KyHoSoPlan plan) { this(em,jdbc,plan,null); }
+    public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc,KyHoSoPlan plan,pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters) { this.em=em;this.jdbc=jdbc;this.plan=plan;this.semesters=semesters; }
     public KyHoSoPlan plan(){return plan;}
     private void tx() { if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Signing requires caller transaction"); }
     /** Neutral dossier identity lets TT bind a real Council revision without fabricating a KKHT review. */
@@ -50,6 +52,48 @@ public class KyBienBanRepository {
     }
     public long count(KyBienBanAccess.Actor actor) {
         tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) "+visibleSql(),Long.class,actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user());
+    }
+    protected record Selection(String sql,List<Object> args) { public Selection { args=List.copyOf(args); } }
+    protected Selection visibleItems(KyBienBanAccess.Actor a) {
+        return new Selection("SELECT r.id "+visibleSql(),new ArrayList<>(List.of(a.cv()!=null,a.user(),a.pp()!=null,a.user(),a.pht()!=null,a.user())));
+    }
+    public List<Long> semestersForYear(Collection<Long> ids,String year) {
+        tx();if(ids.size()>1000)throw HocBongFailure.invalid("academicYear");
+        if(semesters==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+        return ids.stream().filter(Objects::nonNull).distinct().filter(id->Objects.equals(semesters.doc(id).academicYear(),year)).toList();
+    }
+    protected Selection filterYear(Selection roots,String year) {
+        if(year==null)return roots;
+        var ids=jdbc.queryForList("SELECT DISTINCT d.hoc_ky_foundation_id FROM ("+roots.sql()+") x JOIN dbo.hb_kiem_tra_ket_qua r ON r.id=x.id JOIN dbo.kkht_dot_xet d ON d.id=r.dot_xet_id WHERE d.hoc_ky_foundation_id IS NOT NULL",Long.class,roots.args().toArray());
+        var matching=semestersForYear(ids,year);var args=new ArrayList<>(roots.args());
+        if(matching.isEmpty())return new Selection("SELECT x.id FROM ("+roots.sql()+") x WHERE 1=0",args);
+        args.addAll(matching);
+        return new Selection("SELECT x.id FROM ("+roots.sql()+") x JOIN dbo.hb_kiem_tra_ket_qua r ON r.id=x.id JOIN dbo.kkht_dot_xet d ON d.id=r.dot_xet_id WHERE d.hoc_ky_foundation_id IN("+String.join(",",Collections.nCopies(matching.size(),"?"))+")",args);
+    }
+    protected Selection filteredItems(KyBienBanAccess.Actor actor,SigningListQuery query) {
+        tx();var roots=filterYear(visibleItems(actor),query.academicYear());if(query.state()==null)return roots;
+        var args=new ArrayList<>(roots.args());args.add(plan.adapter);args.add(plan.adapter);args.add(query.state());
+        String requests=requestSql().replace("SELECT q.*,r.id review","SELECT q.id request_id,r.id root_id");
+        String sql="""
+            SELECT x.id FROM (
+            """+roots.sql()+"""
+            ) x
+            OUTER APPLY(SELECT TOP(1) r.request_id FROM (
+            """+requests+"""
+            ) r WHERE r.root_id=x.id ORDER BY r.request_id DESC) q
+            OUTER APPLY(SELECT TOP(1) b.id,b.trang_thai FROM dbo.buoc_ky b WHERE b.yeu_cau_ky_id=q.request_id AND b.trang_thai<>'completed' ORDER BY b.thu_tu_ky) b
+            OUTER APPLY(SELECT TOP(1) a.ma_loi FROM dbo.lan_goi_dich_vu_ky a WHERE a.buoc_ky_id=b.id AND a.yeu_cau_ky_id=q.request_id AND a.phien_ban_adapter=? ORDER BY a.id DESC) a
+            WHERE CASE WHEN q.request_id IS NULL THEN 'unprepared' WHEN b.id IS NULL THEN 'completed' WHEN a.ma_loi IS NOT NULL THEN 'stopped' ELSE b.trang_thai END=?
+            """;
+        return new Selection(sql,args);
+    }
+    public record FilteredSources(List<Source> items,long total) {}
+    public FilteredSources readFiltered(KyBienBanAccess.Actor actor,SigningListQuery query) {
+        var selected=filteredItems(actor,query);
+        long count=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM ("+selected.sql()+") filtered",Long.class,selected.args().toArray());
+        var args=new ArrayList<>(selected.args());args.add(Math.multiplyExact(query.page(),query.size()));args.add(query.size());
+        var items=jdbc.queryForList("SELECT id FROM ("+selected.sql()+") filtered ORDER BY id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray()).stream().map(this::source).toList();
+        return new FilteredSources(items,count);
     }
     public void lock(long review) {
         tx();em.flush();

@@ -25,6 +25,7 @@ class KyDanhSachConfigurationTest {
             c.registerBean(com.fasterxml.jackson.databind.ObjectMapper.class,()->new com.fasterxml.jackson.databind.ObjectMapper());
             c.registerBean(NhatKyHocBongWriter.class,()->mock(NhatKyHocBongWriter.class));c.registerBean(TaiLieuService.class,()->mock(TaiLieuService.class));
             c.registerBean(TepHocBongService.class,()->mock(TepHocBongService.class));c.registerBean(PhienHoiDongAccess.class,()->mock(PhienHoiDongAccess.class));
+            c.registerBean(pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService.class,()->mock(pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService.class));
             c.register(KyBienBanConfiguration.class,KyDanhSachConfiguration.class,KyBienBanController.class,KyDanhSachController.class,KetQuaCongBoController.class);c.refresh();
             assertThat(c.getBeansOfType(KyBienBanService.class)).hasSize(1);assertThat(c.getBean(KyBienBanService.class).plan).isEqualTo(KyHoSoPlan.MINUTES);
             assertThat(c.getBean(KyDanhSachService.class).signing.plan).isEqualTo(KyHoSoPlan.AWARDS);assertThat(c.getBean(KyDanhSachService.class).signing.plan.size).isEqualTo(2);

@@ -1,5 +1,7 @@
 # KKHT: PDF danh sách, ký và công bố — owner24/12/2026
 
+Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.
+
 Trạng thái: source triển khai tại CTSV/hocbong/feature; kết quả TEST và giới hạn được bàn giao riêng, không suy CA/Cloudinary/DEV thật từ source. Excel cuối T09.1b giữ nguyên, hệ thống không sinh PDF. CV tự chuẩn bị PDF danh sách toàn hồ sơ, tải lên sau khi biên bản đúng hồ sơ đã đủ CV→PP→PHT ký/lưu thành công. Danh sách PP→PHT; CV không ký danh sách. Công bố do CV, chỉ sau đủ ký cả hai tài liệu của đúng confirmed Council.
 
 ## Tái sử dụng và bất biến

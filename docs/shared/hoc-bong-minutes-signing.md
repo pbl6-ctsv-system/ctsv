@@ -1,5 +1,7 @@
 # Ký biên bản Hội đồng KKHT
 
+Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.
+
 Luồng thử nghiệm tại CTSV: sau khi Phó phòng xác nhận kết quả, **Chuyên viên → Phó phòng → Phó Hiệu trưởng** lần lượt mở PDF, chọn vùng ký và tự xác nhận. Mục **Học bổng → Ký biên bản KKHT** dùng đúng hồ sơ kiểm tra, phiên PDF đã xác nhận; mỗi bước tiếp theo dùng output đã lưu của bước trước. Có thể mở từ liên kết **Ký biên bản đã xác nhận** tại hồ sơ kiểm tra.
 
 ## Quyền và phạm vi

@@ -4,7 +4,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {HocBongButton as Button} from './HocBongButton';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {createGroupedRound,readGroupedRound,updateGroupedRound} from '../api/grouped-rounds';
 import {lookupCreation} from '../api/rounds';
 import type {CreateCommand,GroupCatalog,GroupKey,RoundView,Semester} from '../types/grouped-round';

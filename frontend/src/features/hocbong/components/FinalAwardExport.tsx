@@ -4,7 +4,7 @@ import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {downloadFinalAwards,readFinalAwardsStatus} from '../api/final-award-export';
 import {reviewMessage} from '../hooks/useReviewCommand';
 import {HocBongButton as Button} from './HocBongButton';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 
 export function FinalAwardExport({client,roundId,runId,revisionId,groupId,blocked,refresh,onForbidden}:{client:AuthClient;roundId:string;runId:string;revisionId:string;groupId:string;blocked:boolean;refresh:number;onForbidden:()=>void}){
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');

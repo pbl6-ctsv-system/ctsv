@@ -29,6 +29,8 @@ public class SponsoredSigningRepository extends KyBienBanRepository {
  private Object[] args(KyBienBanAccess.Actor a){return new Object[]{a.cv()!=null,a.user(),plan()==KyHoSoPlan.SPONSORED_AWARDS&&a.pp()!=null,a.pht()!=null,plan().adapter,a.user()};}
  @Override public List<Source> list(KyBienBanAccess.Actor a,int[] page){var args=new ArrayList<>(Arrays.asList(args(a)));args.add(Math.multiplyExact(page[0],page[1]));args.add(page[1]);return jdbc.queryForList("SELECT c.id "+visible()+" ORDER BY c.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray()).stream().map(this::source).toList();}
  @Override public long count(KyBienBanAccess.Actor a){return jdbc.queryForObject("SELECT COUNT_BIG(*) "+visible(),Long.class,args(a));}
+ @Override protected Selection visibleItems(KyBienBanAccess.Actor a){return new Selection("SELECT c.id "+visible(),new ArrayList<>(Arrays.asList(args(a))));}
+ @Override protected Selection filterYear(Selection roots,String year){if(year==null)return roots;var args=new ArrayList<>(roots.args());args.add(year);return new Selection("SELECT x.id FROM ("+roots.sql()+") x JOIN dbo.hb_phien_ket_qua_hoi_dong c ON c.id=x.id JOIN dbo.hbtt_thong_bao n ON n.id=c.thong_bao_tt_id WHERE n.nam_hoc=?",args);}
  @Override public void lock(long id){var source=source(id);councils.fence("ctsv:hb:tt:notice:"+source.context().round());}
  @Override protected String requestSql(){return """
  SELECT q.*,r.id review FROM dbo.yeu_cau_ky q JOIN dbo.phien_ban_van_ban v ON v.id=q.phien_ban_van_ban_id

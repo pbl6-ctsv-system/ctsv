@@ -47,6 +47,12 @@ class KyDanhSachServiceTest {
         assertThatThrownBy(()->lists.publish(f.caller(11),()->new KyDanhSachService.Publish(8,UUID.randomUUID(),tag))).hasMessage("SIGNING_NOT_READY");
         verify(jdbc,never()).update(anyString(),any(Object[].class));
     }
+    @Test void aSponsoredPublicationKeyCannotReplayAsKkht(){
+        when(f.repo.minutesCompleted(8)).thenReturn(true);f.prepare();
+        when(jdbc.queryForList(anyString(),eq(Long.class),eq(11L),any())).thenReturn(Collections.singletonList(null));
+        assertThatThrownBy(()->lists.publish(f.caller(11),()->new KyDanhSachService.Publish(8,UUID.randomUUID(),f.read(11).etag()))).hasMessage("KEY_REUSED");
+        verify(jdbc,never()).update(anyString(),any(Object[].class));
+    }
     @Test void deputyCannotPublishEvenWithAConfiguredPermission(){
         f.prepare();assertThatThrownBy(()->lists.publish(f.caller(12),()->new KyDanhSachService.Publish(8,UUID.randomUUID(),f.read(12).etag()))).hasMessage("FORBIDDEN");
         verify(jdbc,never()).update(anyString(),any(Object[].class));

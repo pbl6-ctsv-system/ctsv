@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState} from 'react';
+import {HocBongSuggestions} from './HocBongSuggestions';
+import {useEffect,useId,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongButton as Button} from './HocBongButton';
 import {configuredSource,type GroupSource} from '../api/configured-groups';
 import {groupKey,loadGroupCatalog} from '../api/grouped-rounds';
@@ -13,6 +14,7 @@ export function groupSelectionReady(c:GroupCatalog|null,keys:GroupKey[]){return 
 export function GroupSummary({groups}:{groups:Group[]}){return <ul className={styles.groups}>{groups.map(g=><li key={g.groupId}><strong>{groupLabel(g)}</strong><p>Toàn bộ {g.programmes.length} CTĐT của nhóm:</p><ul>{g.programmes.map(p=><li key={p.id}>{p.code??'Chưa có mã'} · {p.name??'Chưa có tên'}{p.programType?` (${p.programType})`:''}</li>)}</ul></li>)}</ul>;}
 type Props={client:AuthClient;semesterId:string;roundId?:string;value:GroupKey[];onChange:(keys:GroupKey[])=>void;onCatalog:(c:GroupCatalog|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number};
 export function GroupScopePicker({client,semesterId,roundId,value,onChange,onCatalog,onForbidden,disabled=false,refresh=0}:Props){
+ const quickId=useId();
  const [metadata,setMetadata]=useState<GroupSource|null>(null);
  const [catalog,setCatalog]=useState<GroupCatalog|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [cohort,setCohort]=useState(''),[faculty,setFaculty]=useState(''),[selectedId,setSelectedId]=useState('');
@@ -28,9 +30,10 @@ export function GroupScopePicker({client,semesterId,roundId,value,onChange,onCat
   <div className={styles.controls}>
    <label>Khóa<select aria-label="Khóa" value={cohort} disabled={loading} onChange={e=>{setCohort(e.target.value);setFaculty('');setSelectedId('');}}><option value="">Chọn Khóa</option>{cohorts.map(g=><option key={g.id} value={g.id}>{g.code??g.year??`Khóa #${g.id}`}</option>)}</select></label>
    <label>Khoa<select aria-label="Khoa" value={faculty} disabled={loading||!cohort} onChange={e=>{setFaculty(e.target.value);setSelectedId('');}}><option value="">Chọn Khoa</option>{faculties.map(g=><option key={g.id} value={g.id}>{g.name??g.code??`Khoa #${g.id}`}</option>)}</select></label>
-   <label>Nhóm CTĐT<select aria-label="Nhóm CTĐT" value={selectedId} disabled={loading||!faculty} onChange={e=>setSelectedId(e.target.value)}><option value="">Chọn nhóm CTĐT</option>{matches.map(i=><option key={i.group.groupId} value={i.group.groupId} disabled={!i.selectable}>{i.group.groupName}{!i.selectable?' · Không khả dụng':''}</option>)}</select></label>
+   <label>Nhóm CTĐT<select id={quickId} aria-label="Nhóm CTĐT" value={selectedId} disabled={loading||!faculty} onChange={e=>setSelectedId(e.target.value)}><option value="">Chọn nhóm CTĐT</option>{matches.map(i=><option key={i.group.groupId} value={i.group.groupId} disabled={!i.selectable}>{i.group.groupName}{!i.selectable?' · Không khả dụng':''}</option>)}</select></label>
    <Button icon="create" variant="secondary" disabled={loading||!selected?.selectable||value.some(k=>k.groupId===selectedId)} onClick={()=>{if(selected){onChange([...value,key(selected.group)]);setSelectedId('');}}}>Thêm nhóm</Button>
   </div>
+  <HocBongSuggestions focusTargetId={quickId} label="Chọn nhanh nhóm phù hợp" disabled={disabled||loading||!!error||!!selectedId} choices={matches.filter(i=>i.selectable&&!value.some(k=>k.groupId===i.group.groupId)).map(i=>({id:i.group.groupId,label:i.group.groupName??'Nhóm CTĐT',detail:i.group.programmes.length+' CTĐT'}))} onChoose={id=>{if(!disabled&&!loading&&matches.some(i=>i.selectable&&i.group.groupId===id)&&!value.some(k=>k.groupId===id))setSelectedId(old=>old||id);}}/>
   {!loading&&!error&&cohort&&faculty&&matches.length===0&&<p role="status">Chưa có nhóm CTĐT thuộc Khóa và Khoa đã chọn. Hãy vào <a href="/quan-ly/hoc-bong/nhom-ctdt">Cấu hình nhóm CTĐT</a> để tạo nhóm trước.</p>}
   {selected&&<GroupSummary groups={[selected.group]}/>}
   <p role="status">Đã chọn {value.length} nhóm.</p><ul className={styles.groups}>{value.map(k=>{const i=items.find(i=>i.group.groupId===k.groupId),changed=i&&i.group.membershipRevision!==k.membershipRevision;return <li key={groupKey(k)}><strong>{i?groupLabel(i.group):'Nhóm không còn khả dụng'}</strong>{i&&<ul>{i.group.programmes.map(p=><li key={p.id}>{p.code} · {p.name}</li>)}</ul>}{changed&&<><p>Nhóm đã thay đổi thành viên. Hãy đối chiếu trước khi cập nhật phạm vi.</p><Button icon="check" variant="secondary" onClick={()=>onChange(value.map(x=>x.groupId===k.groupId?key(i.group):x))}>Áp dụng thành viên hiện tại</Button></>}<Button icon="clear" variant="secondary" onClick={()=>onChange(value.filter(x=>x.groupId!==k.groupId))}>Gỡ nhóm</Button></li>;})}</ul>

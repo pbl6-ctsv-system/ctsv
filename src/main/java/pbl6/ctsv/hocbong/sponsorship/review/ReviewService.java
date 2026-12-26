@@ -18,7 +18,8 @@ public class ReviewService {
   var progress=repo.progress(p.items().stream().map(r->r.application().id()).toList());return new Page(p.items().stream().map(r->new ManagedItem(r.application(),r.profile(),progress.get(r.application().id()))).toList(),p.page(),p.size(),p.totalElements(),repo.stageCounts(q,notice));
  }
  public View get(long id,Actor a){require(a,true);return view(roots.root(id,false));}
- public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,int page,int size,Actor a){require(a,true);return ledger.book(search,pbl6.ctsv.hocbong.sponsorship.award.AwardRules.yearFilter(year),page,size,now());}
+ public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,int page,int size,Actor a){return ledgerBook(search,year,null,page,size,a);}
+ public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,String entryType,int page,int size,Actor a){require(a,true);return ledger.book(pbl6.ctsv.hocbong.web.HocBongListFilters.search(search),pbl6.ctsv.hocbong.sponsorship.award.AwardRules.yearFilter(year),pbl6.ctsv.hocbong.web.HocBongListFilters.entryType(entryType),page,size,now());}
  public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.Current currentLedger(long id,Actor a){
   require(a,true);var row=roots.root(id,true);var submission=apps.latest(id);var source=noticeBasis(submission);
   var captured=ledger.capture(row.getStudentCode(),source.path("academicYear").asText(),id,clock);String threshold=source.path("annualThreshold").asText();

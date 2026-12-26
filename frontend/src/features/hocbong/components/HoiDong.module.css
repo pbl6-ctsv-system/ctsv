@@ -2,7 +2,7 @@
 .workspace .studentTable table{table-layout:auto}
 .workspace .studentTable td{overflow-wrap:normal}
 .workspace .studentTable td:nth-last-child(2){overflow-wrap:anywhere}
-.workspace .studentTable :is(th,td):last-child{min-width:200px}
+.workspace .studentTable :is(th,td):last-child{box-sizing:border-box;width:1%;min-width:96px;max-width:112px;padding-inline:8px;white-space:nowrap}
 .rowActions{display:flex;flex-wrap:nowrap;gap:8px;min-width:max-content}
 .rowAction{--hb-button-inline-padding:9px;display:inline-flex;align-items:center;gap:6px;text-align:left}
 .rowAction svg{flex:none}
@@ -24,5 +24,6 @@
 .totals{background:var(--color-surface);box-shadow:none}
 .pending{background:var(--hb-warning-bg);border-color:var(--color-warning)}
 @media(max-width:640px){.bulkActions,.markedActions{gap:8px}.rowActions{gap:6px}.rowAction{--hb-button-inline-padding:8px}}
+@media(max-width:640px),(pointer:coarse){.workspace .studentTable :is(th,td):last-child{min-width:112px}}
 .studentTable select[data-hb-decision=CAP]{background:var(--hb-success-bg);color:var(--hb-success-text)}
 .studentTable select[data-hb-decision=KHONG_CAP]{background:var(--color-surface-muted);color:var(--color-text-muted)}

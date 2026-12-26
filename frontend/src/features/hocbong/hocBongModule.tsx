@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import type {SubsystemAreaPageProps,SubsystemModulePlugin} from '../../shared/authz/authzTypes';
 import {apiJson,downloadBlob} from '../../shared/api/http';
 import {HocBongButton as Button} from './components/HocBongButton';
-import {Alert} from '../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './components/HocBongFeedback';
 import {createHocBongClient} from './api/authz-client.mjs';
 import {HocBongWorkspace} from './HocBongWorkspace';
 import {HocBongPermissions} from './access/HocBongPermissions';
@@ -18,6 +18,10 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
   if(!managementPermissions.includes('hocbong.taitro.signing.sign'))return <Alert>Bạn chưa có quyền ký HB Tài trợ.</Alert>;
   const view=activeSubMenu?.slug==='tai-tro-ky-danh-sach'?'sponsored-awards-signing':activeSubMenu?.slug==='tai-tro-ky-bien-ban'?'sponsored-minutes-signing':'sponsored-signing';
   return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view={view}/></HocBongPermissions.Provider>;
+ }
+ if(activeSubMenu?.slug==='tai-tro-bao-cao'){
+  if(!managementPermissions.includes('hocbong.taitro.record.manage'))return <Alert>Bạn chưa có quyền xem báo cáo HB Tài trợ.</Alert>;
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="sponsored-publication-report"/></HocBongPermissions.Provider>;
  }
  if(activeSubMenu?.slug==='tai-tro-so-da-nhan'){
   if(!managementPermissions.includes('hocbong.taitro.record.manage'))return <Alert>Bạn chưa có quyền tra cứu sổ HB Tài trợ.</Alert>;
@@ -62,6 +66,7 @@ export const hocBongModule:SubsystemModulePlugin={
   {id:'hocbong-taitro-minutes-signing',slug:'tai-tro-ky-bien-ban',label:'Ký biên bản HBTT',description:'Ký biên bản cuộc họp Hội đồng: Chuyên viên → Phó Hiệu trưởng',requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-taitro-awards-signing',slug:'tai-tro-ky-danh-sach',label:'Ký danh sách HBTT',description:'Tải PDF danh sách nhận học bổng và ký: Phó phòng → Phó Hiệu trưởng',requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-taitro-signing-legacy',slug:'tai-tro-ky',label:'Ký HBTT',description:'Liên kết ký HBTT trước khi tách hai màn hình',hideFromNavigation:true,requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-publication-report',slug:'tai-tro-bao-cao',label:'Báo cáo HB Tài trợ',description:'Tổng hợp học bổng đã công bố và giá trị đã ghi sổ theo năm học',requiredPermissions:['hocbong.taitro.record.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-taitro-ledger',slug:'tai-tro-so-da-nhan',label:'Sổ học bổng đã nhận',description:'Tra cứu khoản tài trợ đã ghi sổ theo sinh viên và năm học',requiredPermissions:['hocbong.taitro.record.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-forms',slug:'bieu-mau',label:'Cấu hình biểu mẫu',description:'Biểu mẫu hồ sơ Tài trợ và thông báo Du học',requiredPermissions:['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage']},
  ],AreaPage:HocBongAreaPage,

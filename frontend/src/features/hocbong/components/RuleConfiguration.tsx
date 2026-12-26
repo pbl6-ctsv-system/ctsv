@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState} from 'react';
+import {HocBongSuggestions} from './HocBongSuggestions';
+import {useEffect,useId,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongButton as Button} from './HocBongButton';
 import {loadRules,readRule} from '../api/rules';
 import type {ConfigurationSelection,RoundConfiguration,RoundDetail} from '../types/round';
@@ -31,6 +32,7 @@ export function RuleSummary({rule}:{rule:RuleDetail}){
 }
 type Props={client:AuthClient;value:ConfigurationSelection;onChange:(value:ConfigurationSelection)=>void;onRule:(rule:RuleV2|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number};
 export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disabled=false,refresh=0}:Props){
+ const quickId=useId();
  const [items,setItems]=useState<RuleV2[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[choice,setChoice]=useState('');
  const callbacks=useRef({onRule,onForbidden});callbacks.current={onRule,onForbidden};
  useEffect(()=>{
@@ -52,10 +54,14 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   <div className={styles.controls}>
    <label>Quyết định<select aria-label="Quyết định" disabled={loading||!items.length} value={decision} onChange={e=>{setChoice(e.target.value);onChange({...value,ruleVersionId:null});}}><option value="">Chọn quyết định</option>{[...new Set(items.map(r=>r.decisionNumber))].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
    <label>Phiên quy tắc<select aria-label="Phiên quy tắc" disabled={loading||!decision} value={value.ruleVersionId??''} onChange={e=>onChange({...value,ruleVersionId:e.target.value||null})}><option value="">Chọn phiên quy tắc</option>{items.filter(r=>r.decisionNumber===decision).map(r=><option key={r.id} value={r.id}>Phiên {r.version} · {r.status==='used'?'Đã áp dụng':'Chưa áp dụng'}</option>)}</select></label>
-   <label>Điều kiện tốt nghiệp<select aria-label="Điều kiện tốt nghiệp" disabled={!selected||loading} value={value.applyGraduationEligibility===null?'':String(value.applyGraduationEligibility)} onChange={e=>onChange({...value,applyGraduationEligibility:e.target.value===''?null:e.target.value==='true'})}><option value="">Chọn cách áp dụng</option><option value="true" disabled={!graduation}>Áp dụng</option><option value="false">Không áp dụng</option></select></label>
-   <label>Lọc loại CTĐT<select aria-label="Lọc loại CTĐT" disabled={!selected||loading} value={value.programTypeFilter??''} onChange={e=>onChange({...value,programTypeFilter:e.target.value===''?null:e.target.value as ConfigurationSelection['programTypeFilter']})}><option value="">Chọn cách lọc</option><option value="CN" disabled={!program}>Cử nhân (CN)</option><option value="KS" disabled={!program}>Kỹ sư (KS)</option><option value="KHONG_LOC">Không lọc</option></select></label>
+   <label>Điều kiện tốt nghiệp<select id={quickId+'-graduation'} aria-label="Điều kiện tốt nghiệp" disabled={!selected||loading} value={value.applyGraduationEligibility===null?'':String(value.applyGraduationEligibility)} onChange={e=>onChange({...value,applyGraduationEligibility:e.target.value===''?null:e.target.value==='true'})}><option value="">Chọn cách áp dụng</option><option value="true" disabled={!graduation}>Áp dụng</option><option value="false">Không áp dụng</option></select></label>
+   <label>Lọc loại CTĐT<select id={quickId+'-program'} aria-label="Lọc loại CTĐT" disabled={!selected||loading} value={value.programTypeFilter??''} onChange={e=>onChange({...value,programTypeFilter:e.target.value===''?null:e.target.value as ConfigurationSelection['programTypeFilter']})}><option value="">Chọn cách lọc</option><option value="CN" disabled={!program}>Cử nhân (CN)</option><option value="KS" disabled={!program}>Kỹ sư (KS)</option><option value="KHONG_LOC">Không lọc</option></select></label>
   </div>
   {!loading&&value.ruleVersionId&&!selected&&<p>Phiên đã chọn không còn trong danh mục. Hãy đối chiếu và chọn lại; hệ thống giữ các lựa chọn khác của bạn.</p>}
+  <HocBongSuggestions focusTargetId={id=>quickId+'-'+id} label="Lựa chọn phù hợp với phiên quy tắc" disabled={disabled||loading||!selected} choices={[
+   ...selected&&!graduation&&value.applyGraduationEligibility===null?[{id:'graduation',label:'Tốt nghiệp: Không áp dụng'}]:[],
+   ...selected&&!program&&value.programTypeFilter===null?[{id:'program',label:'Loại CTĐT: Không lọc'}]:[]
+  ]} onChoose={id=>{if(disabled||loading||!selected)return;if(id==='graduation'&&!graduation&&value.applyGraduationEligibility===null)onChange({...value,applyGraduationEligibility:false});if(id==='program'&&!program&&value.programTypeFilter===null)onChange({...value,programTypeFilter:'KHONG_LOC'});}}/>
   {selected&&<RuleSummary rule={selected}/>}
   {selected&&!graduation&&<p className={styles.hint}>Phiên này không có điều kiện tốt nghiệp; chỉ chọn Không áp dụng.</p>}
   {selected&&!program&&<p className={styles.hint}>Phiên này không có điều kiện loại CTĐT; chỉ chọn Không lọc.</p>}
