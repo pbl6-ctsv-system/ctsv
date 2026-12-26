@@ -6,6 +6,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -44,6 +46,43 @@ public final class DrlClassRepository {
 
     public DrlClassRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public record Milestones(Instant created, Instant submitted, Instant signed, Instant published,
+                             String minutes, String summary, String leaderMinutes, String leaderSummary) {}
+
+    public Map<Long, Milestones> milestones(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var rows = new HashMap<Long, Milestones>();
+        jdbc.query("""
+                SELECT l.ID,l.NgayLapHoSo,l.NgayGuiKhoa,l.NgayKhoaKy,a.published_at,s.minutes,s.summary,s.leader_minutes,s.leader_summary
+                FROM OPENJSON(?) WITH (id bigint '$') wanted
+                JOIN dbo.RLLopDot l ON l.ID=wanted.id
+                JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
+                JOIN dbo.RLDot d ON d.ID=k.DotID
+                OUTER APPLY (SELECT MAX(thoi_diem_tao) published_at FROM dbo.nhat_ky_thao_tac
+                    WHERE d.TrangThai=2 AND hanh_dong=N'RL_CONG_BO' AND loai_doi_tuong=N'RLDot'
+                        AND doi_tuong_id=d.ID HAVING COUNT_BIG(*)=1) a
+                OUTER APPLY (
+                    SELECT MAX(CASE WHEN v.LoaiVanBan=1 AND b.vai_tro_nguoi_ky='gvcn' THEN slot.state END) minutes,
+                           MAX(CASE WHEN v.LoaiVanBan=1 AND b.vai_tro_nguoi_ky='lop_truong' THEN slot.state END) leader_minutes,
+                           MAX(CASE WHEN v.LoaiVanBan=2 AND b.vai_tro_nguoi_ky='lop_truong' THEN slot.state END) leader_summary,
+                           MAX(CASE WHEN v.LoaiVanBan=2 AND b.vai_tro_nguoi_ky='gvcn' THEN slot.state END) summary
+                    FROM dbo.RLVanBanKy v
+                    JOIN dbo.yeu_cau_ky r ON r.phien_ban_van_ban_id=v.PhienBanVanBanID
+                    JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=r.id AND b.vai_tro_nguoi_ky IN ('gvcn','lop_truong')
+                    LEFT JOIN dbo.RLLenhKy x ON x.BuocKyID=b.id AND x.KetThuc IS NULL
+                    CROSS APPLY (VALUES (CASE WHEN b.trang_thai='signed' THEN 'SIGNED'
+                        WHEN x.TrangThai IN ('PENDING_SAVE','PENDING_RECONCILIATION','IN_PROGRESS') THEN x.TrangThai
+                        WHEN b.trang_thai='prepared' THEN 'PREPARED' END)) slot(state)
+                    WHERE v.LopDotID=l.ID AND l.NgayLapHoSo IS NOT NULL
+                ) s
+                """, rs -> {
+            rows.put(rs.getLong("ID"), new Milestones(instant(rs, "NgayLapHoSo"), instant(rs, "NgayGuiKhoa"),
+                    instant(rs, "NgayKhoaKy"), instant(rs, "published_at"), rs.getString("minutes"), rs.getString("summary"),
+                    rs.getString("leader_minutes"), rs.getString("leader_summary")));
+        }, ids.toString());
+        return rows;
     }
 
     public Optional<Classroom> find(long id) {

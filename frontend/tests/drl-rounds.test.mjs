@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../src/shared/auth/auth-client.mjs';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const time = await import('../src/features/drl/shared/roundTime.ts');
-const api = await import('../src/features/drl/api/rounds.ts');
-const errs = await import('../src/features/drl/rounds/roundErrors.ts');
-resolver.deregister();
+const time = await importTs('../src/features/drl/shared/roundTime.ts');
+const api = await importTs('../src/features/drl/api/rounds.ts');
+const errs = await importTs('../src/features/drl/rounds/roundErrors.ts');
+const { roundShortcut, checkSchedule, displaySchedule, suggestRoundTitle } = await importTs('../src/features/drl/rounds/roundPresentation.ts');
+const { semesterLabel } = await importTs('../src/features/drl/shared/semester.ts');
+const { readyForPublication } = await importTs('../src/features/drl/api/publication.ts');
+
+test('DateTimeField normalizes short entries and keeps exact ordering at the shared boundary', () => {
+  assert.equal(time.normalizeEntry(' 5/1/2027 8:00 '), '05/01/2027 08:00');
+  assert.equal(time.normalizeEntry('050120270800'), '05/01/2027 08:00');
+  assert.equal(time.normalizeEntry('5/1/2027 8:00:03'), '05/01/2027 08:00:03');
+  assert.equal(time.normalizeEntry('31/02/2027 08:00'), '31/02/2027 08:00');
+  const min = '2027-01-05T01:00:00.0000001Z';
+  assert.equal(time.timeLimitIssue(min, { min, max: min }), '');
+  assert.ok(time.timeLimitIssue(min, { min, minExclusive: true }));
+  assert.ok(time.timeLimitIssue('2027-01-05T01:00:00Z', { min }));
+  assert.ok(time.timeLimitIssue('2027-01-05T01:00:00.0000002Z', { max: min }));
+  assert.ok(time.timeLimitIssue('2000-01-01T00:00:00Z', { afterNow: true }));
+});
 
 const BASE = '/api/ctsv/drl/quan-ly/dot';
 const TAG = '"drl-round-9007199254740993-v1-0000000000000001-aaaa"';
@@ -384,44 +398,59 @@ test('title and deletion conflicts explain the corrective action without request
   assert.match(deleteError.message, /danh sách xét.*trống/i);
 });
 
-test('draft shortcuts prioritize a missing list, missing assignments, expired schedule and only then opening checks', async () => {
-  const hooks = registerTsExtensionHook();
-  const { roundShortcut } = await import('../src/features/drl/rounds/roundPresentation.ts').finally(() => hooks.deregister());
+test('draft shortcuts prioritize expired schedules, then selection, assignment and opening checks', () => {
   const draft = { ...SAMPLE_ROUND, status: 'DRAFT', scope: { studentCount: 0, missingCount: 2 } };
   const end = Date.parse(SAMPLE_SCHEDULE.commonSelfDeadline);
-  assert.equal(roundShortcut(draft, true, end).label, 'Chọn sinh viên');
+  assert.equal(roundShortcut(draft, true, end).tab, 'lich');
+  assert.equal(roundShortcut(draft, true, end - 1).label, 'Chọn sinh viên');
   draft.scope.studentCount = 2000;
-  assert.equal(roundShortcut(draft, true, end).label, 'Phân công (2)');
+  assert.equal(roundShortcut(draft, true, end - 1).label, 'Hoàn thiện phân công');
   draft.scope.missingCount = 0;
   assert.equal(roundShortcut(draft, true, end).label, 'Điều chỉnh lịch');
   assert.equal(roundShortcut(draft, true, end - 1).check, true);
   assert.equal(roundShortcut(draft, false, end - 1).tab, 'lich');
-  assert.equal(roundShortcut({ ...draft, status: 'OPEN' }, true, end).label, 'Quản lý');
+  assert.deepEqual(roundShortcut(draft, false, end, true, true), {label: 'Xem danh sách xét', tab: 'danh-sach-xet'});
+  assert.equal(roundShortcut({ ...draft, status: 'OPEN' }, true, end).label, 'Vào quản lý');
+  assert.equal(roundShortcut({ ...draft, status: 'OPEN' }, true, end, true).tab, 'cong-bo');
+  assert.equal(roundShortcut({ ...draft, status: 'OPEN' }, true, end, false).tab, 'danh-sach-xet');
   assert.equal(roundShortcut({ ...draft, status: 'PUBLISHED' }, true, end).label, 'Tra cứu');
 });
 
-test('Vietnam date entry handles pasted digits, validates impossible dates and preserves the existing 100 ns timestamp on a rename', async () => {
-  const hooks = registerTsExtensionHook();
-  const input = await import('../src/features/drl/rounds/roundPresentation.ts').finally(() => hooks.deregister());
+test('Vietnam date entry handles pasted digits, validates impossible dates and preserves the existing 100 ns timestamp on a rename', () => {
   const displayed = {
     selfStartAt: '021020260000', commonSelfDeadline: '10/10/2026 23:59',
     classStartAt: '11/10/2026 7:00', classDeadline: '20/10/2026 23:59',
   };
-  assert.deepEqual(input.checkSchedule(displayed, SAMPLE_SCHEDULE).utc, SAMPLE_SCHEDULE);
-  assert.equal(input.checkSchedule({ ...displayed, selfStartAt: '31/02/2026 17:00' }).utc, null);
-  assert.equal(input.checkSchedule({ ...displayed, classDeadline: '20/10/2026 24:59' }).utc, null);
-  assert.equal(input.checkSchedule({ ...displayed, classDeadline: '20/10/2026 07:3' }).utc, null);
-  assert.equal(input.semesterLabel({ semesterCode: '2520' }), 'Học kỳ II · 2025–2026');
-  assert.equal(input.semesterLabel({ semesterCode: '2610' }), 'Học kỳ I · 2026–2027');
+  assert.deepEqual(checkSchedule(displayed, SAMPLE_SCHEDULE).utc, SAMPLE_SCHEDULE);
+  assert.equal(checkSchedule({ ...displayed, selfStartAt: '31/02/2026 17:00' }).utc, null);
+  assert.equal(checkSchedule({ ...displayed, classDeadline: '20/10/2026 24:59' }).utc, null);
+  assert.equal(checkSchedule({ ...displayed, classDeadline: '20/10/2026 07:3' }).utc, null);
+  assert.equal(semesterLabel({ semesterCode: '2520' }), 'Học kỳ II · 2025–2026');
+  assert.equal(semesterLabel({ semesterCode: '2610' }), 'Học kỳ I · 2026–2027');
 });
-test('new rounds reject a start at the current minute, existing drafts can reschedule after it', async () => {
-  const hooks = registerTsExtensionHook();
-  const { checkSchedule, displaySchedule } = await import('../src/features/drl/rounds/roundPresentation.ts')
-    .finally(() => hooks.deregister());
+test('new rounds reject a start at the current minute, existing drafts can reschedule after it', () => {
   const fields = displaySchedule(SAMPLE_SCHEDULE);
   const atStart = Date.parse('2026-10-01T17:00:00Z');
   assert.equal(checkSchedule(fields, undefined, atStart).utc, null);
   assert.match(checkSchedule(fields, undefined, atStart).errors['schedule.selfStartAt'], /sau giờ/);
   assert.equal(checkSchedule(fields, undefined, atStart - 1).utc.selfStartAt, '2026-10-01T17:00:00.0000000Z');
   assert.deepEqual(checkSchedule(fields, SAMPLE_SCHEDULE, atStart + 8640000000).utc, SAMPLE_SCHEDULE);
+});
+test('publication dates must be valid UTC and belong to published rounds', () => {
+  for (const [status, publishedAt] of [['OPEN', '2026-01-01T00:00:00Z'], ['PUBLISHED', 'oops']]) {
+    assert.throws(() => api.parseRoundDetail({ ...SAMPLE_ROUND, status, publishedAt }, SAMPLE_ROUND.roundId, TAG));
+  }
+});
+
+test('publication readiness requires every handoff, faculty and valid result, independent of self-confirmations', () => {
+  const base = { classCount: 2, sentCount: 2, signedCount: 2, confirmedCount: 2,
+    facultyCount: 1, completedFacultyCount: 1, ballotCount: 65, validResultCount: 65 };
+  assert.equal(readyForPublication(base), true);
+  for (const key of Object.keys(base)) assert.equal(readyForPublication({ ...base, [key]: 0 }), false);
+});
+
+test('create suggests an academic year and half only for recognized main semester codes', () => {
+  assert.equal(suggestRoundTitle('2610'), 'Đánh giá rèn luyện học kỳ I năm học 2026–2027');
+  assert.equal(suggestRoundTitle('2520'), 'Đánh giá rèn luyện học kỳ II năm học 2025–2026');
+  for (const code of [undefined, '', '2630', 'other']) assert.equal(suggestRoundTitle(code), '');
 });

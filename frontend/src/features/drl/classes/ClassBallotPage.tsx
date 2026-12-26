@@ -1,21 +1,27 @@
+import { LeaveBallot, ScoreConflict } from '../scoring/BallotDialogs';
+import { BackArrow } from '../shared/BackArrow';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ModalDialog, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import { StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
 import { getClassBallot, saveClassBallot } from '../api/classes';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
-import { type ScoreIssue } from '../personal/personalModel';
-import { useBallotDraft } from '../personal/useBallotDraft';
-import { classDate, classFailure, classSourceLabel, classWritable, initialClassScores, prepareClassScores, scoreText } from './classModel';
-import { ClassCriteriaTable } from './ClassCriteriaTable';
+import { type ScoreIssue } from '../scoring/scoreModel';
+import { useBallotDraft } from '../scoring/useBallotDraft';
+import { classSourceLabel, scoreText } from '../shared/display';
+import { classDate, classFailure, classWritable, initialClassScores, prepareClassScores } from './classModel';
+import { CriteriaTable } from '../scoring/CriteriaTable';
 import drl from '../shared/DrlChrome.module.css';
-import styles from '../personal/Personal.module.css';
+import styles from '../scoring/Ballot.module.css';
 import local from './Classes.module.css';
 
-export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }: {
+export function ClassBallotPage({ client, classId, ballotId, back, onNavigate, advisorNav, sequence }: {
+  sequence?:{index:number;total:number;prev?:string;next?:string};
+  advisorNav?:React.ReactNode;
   client: AuthClient; classId: string; ballotId: string; back: string; onNavigate: (url: string) => void;
 }) {
+  const advisor = advisorNav !== undefined;
   const load = useCallback((signal: AbortSignal) => getClassBallot(client, classId, ballotId, signal), [client, classId, ballotId]);
   const {
     detail, now, read, loading, readError, needsRead, setNeedsRead, active, writing,
@@ -25,6 +31,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
   const [writeError, setWriteError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [issues, setIssues] = useState<ScoreIssue[]>([]);
+  const target=useRef(back);
   const [leave, setLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const feedback = useRef<HTMLDivElement>(null);
@@ -34,7 +41,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
     if (notice || writeError || readError) feedback.current?.scrollIntoView({ block: 'nearest' });
   }, [notice, writeError, readError]);
   useEffect(() => {
-    if (leaving) onNavigate(back);
+    if (leaving) onNavigate(target.current);
   }, [leaving, onNavigate, back]);
   async function save() {
     if (!detail || writing.current || needsRead || loading || !classWritable(detail, now)) return;
@@ -74,30 +81,38 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
       if (active.current) setBusy(false);
     }
   }
+  function go(url:string) {
+    if (busy) return;
+    target.current=url;
+    if (dirty || needsRead) setLeave(true); else onNavigate(url);
+  }
+  const next=sequence?.next;
+  const nav=sequence && <div className={local.steps}>
+    <button type="button" className={kit.btn} disabled={busy || !sequence.prev} onClick={()=>go(sequence.prev!)}>← Trước</button>
+    <span>{sequence.index+1}/{sequence.total}</span>
+    <button type="button" className={kit.btn} disabled={busy || !next} onClick={()=>go(next!)}>Sau →</button>
+  </div>;
   const backLink = <a
     href={back}
     onClick={event => {
       if (!isPlainClick(event)) return;
       event.preventDefault();
-      if (busy) return;
-      if (dirty || needsRead) setLeave(true); else onNavigate(back);
-    }}>Về tổng quan lớp</a>;
+      go(back);
+    }}><BackArrow/>Danh sách sinh viên</a>;
   if (!detail) return <section className={styles.page}>
     <header className={styles.header}>
-      <h1 className={styles.title}>Phiếu chấm điểm lớp</h1>
-      {backLink}
+      {backLink}{advisorNav}{nav}
     </header>
     {loading ? <StatePanel loading /> : <div role="alert" className={styles.message}>
       {readError}
       <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={() => void read(true)}>Thử đọc lại</button>
     </div>}
   </section>;
-  const editable = classWritable(detail, now) && !needsRead && !loading;
-  const hint = !detail.classScored && detail.allowedActions.includes('update') && detail.selfConfirmed;
+  const editable = !advisor && classWritable(detail, now) && !needsRead && !loading;
+  const hint = !advisor && !detail.classScored && detail.allowedActions.includes('update') && detail.selfConfirmed;
   return <section className={styles.page}>
     <header className={styles.header}>
-      <h1 className={styles.title}>Phiếu chấm điểm lớp</h1>
-      {backLink}
+      {backLink}{advisorNav}{nav}
     </header>
     <section aria-label="Sinh viên được chấm">
       <dl className={local.identity}>
@@ -110,21 +125,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
         <div><dt>Lớp</dt><dd translate="no">{detail.classContext.className ?? detail.classContext.classCode ?? '—'}</dd></div>
       </dl>
     </section>
-    <dl className={drl.factStrip}>
-      <div>
-        <dt>Đợt đánh giá</dt>
-        <dd>{detail.classContext.roundName}</dd>
-      </div>
-      <div>
-        <dt>Bắt đầu chấm lớp</dt>
-        <dd>{classDate(detail.classContext.classStartAt)}</dd>
-      </div>
-      <div>
-        <dt>Hạn chấm lớp</dt>
-        <dd>{classDate(detail.classContext.classDeadline)}</dd>
-      </div>
-    </dl>
-    {detail.classContext.classLockedAt ? <p className={styles.message}>Lớp đã chốt điểm và chỉ được xem.</p> : !detail.selfConfirmed ? <p className={styles.message}>Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.</p>
+    {advisor ? <strong>Điểm cá nhân · {scoreText(detail.selfTotal)}</strong> : detail.classContext.classLockedAt ? <p className={styles.message}>Lớp đã chốt điểm và chỉ được xem.</p> : !detail.selfConfirmed ? <p className={styles.message}>Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.</p>
       : hint ? <p className={styles.message}>Chưa có điểm lớp được lưu. Các ô đang gợi ý từ điểm SV đã xác nhận.</p> : !detail.classScored ? <p className={styles.context}>Chưa có điểm lớp được lưu.</p> : <p className={styles.context}>Điểm lớp đã lưu{detail.classScoredAt ? ` lúc ${classDate(detail.classScoredAt)}` : ''}.</p>}
     {(detail.classTotal !== null || detail.finalScore !== null) && <section aria-label="Kết quả đánh giá">
       <dl className={drl.factStrip}>
@@ -143,7 +144,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
     </section>}
     <h2 className={styles.formTitle}>{detail.form.title} · Phiên bản {detail.form.formVersion}</h2>
     {detail.form.generalInstructions && <p className={styles.guidance}>{detail.form.generalInstructions}</p>}
-    <ClassCriteriaTable
+    <CriteriaTable
       detail={detail}
       scores={scores}
       editable={editable}
@@ -157,20 +158,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
       }} />
     <div ref={feedback} aria-live="polite">
       {dirty && <p className={styles.context}>Thay đổi chưa lưu{!classWritable(detail, now) ? ' · Các thay đổi chưa lưu chưa được ghi nhận.' : ''}</p>}
-      {changedElsewhere && dirty && <details className={styles.message}>
-        <summary>Bản lưu đã thay đổi ở phiên khác. Đối chiếu với phần đang nhập</summary>
-        <dl>
-          {detail.form.groups.flatMap(group => group.criteria.filter(row => row.kind === 'SCORING' && scores[row.criterionId] !== baseline[row.criterionId])
-            .map(row => <div key={row.criterionId}>
-              <dt>{row.content}</dt>
-              <dd>Đang nhập {scores[row.criterionId] || '—'} · Đã lưu {baseline[row.criterionId] || '—'}</dd>
-            </div>))}
-        </dl>
-        <button
-          type="button"
-          className={`${kit.btn} ${kit.btnSecondary}`}
-          onClick={restore}>Dùng bản đã lưu</button>
-      </details>}
+      {changedElsewhere && dirty && <ScoreConflict form={detail.form} scores={scores} baseline={baseline} restore={restore}/>}
       {notice && <p className={styles.message}>{notice}</p>}
       {writeError && <p role="alert" className={`${styles.message} ${styles.error}`}>{writeError}</p>}
       {readError && <p role="alert" className={`${styles.message} ${styles.error}`}>
@@ -184,7 +172,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
         onClick={() => void read(!!notice)}>Thử đọc lại</button>}
     </div>
     <div className={styles.actions}>
-      {detail.allowedActions.includes('update') && <button
+      {!advisor && detail.allowedActions.includes('update') && <button
         type="button"
         className={`${kit.btn} ${kit.btnPrimary}`}
         disabled={!editable || busy}
@@ -192,18 +180,9 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
           if (document.activeElement instanceof HTMLInputElement) event.preventDefault();
         }}
         onClick={() => void save()}>Lưu điểm lớp</button>}
+      {sequence && (next ? <button type="button" className={kit.btn} disabled={busy || needsRead} onClick={()=>go(next)}>Sinh viên tiếp →</button>
+        : <><span>Đã hết sinh viên trong phạm vi đang xem.</span><button type="button" className={kit.btn} disabled={busy} onClick={()=>go(back)}>Về danh sách sinh viên</button></>)}
     </div>
-    {leave && <ModalDialog
-      title="Rời phiếu?"
-      onClose={() => setLeave(false)}
-      footer={<>
-        <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={() => setLeave(false)}>Tiếp tục chỉnh sửa</button>
-        <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => {
-          setLeave(false);
-          setLeaving(true);
-        }}>Bỏ thay đổi và rời</button>
-      </>}>
-      <p>Các thay đổi chưa lưu sẽ bị bỏ.</p>
-    </ModalDialog>}
+    {leave && <LeaveBallot onClose={() => setLeave(false)} onLeave={() => setLeaving(true)}/>}
   </section>;
 }

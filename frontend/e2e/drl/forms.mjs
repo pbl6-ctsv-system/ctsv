@@ -31,7 +31,7 @@ const originalId = '9007199254740993';
 const nextId = '9007199254740995';
 const secondId = '9007199254740997';
 const formPage = page => page.getByRole('region', { name: 'Chi tiết biểu mẫu' });
-const back = page => button(formPage(page), 'Quay lại');
+const back = page => button(formPage(page), 'Biểu mẫu tiêu chí');
 const view = (page, code = 'RL2120', version = 1) =>
   page.getByRole('link', { name: new RegExp(`^Xem ${code} phiên bản ${version}(?: · |$)`) });
 const field = (page, name) => page.locator(`[name="${name}"]`);
@@ -75,7 +75,9 @@ function formsApi(options) {
     if (request.method() === 'GET' && url.pathname === api) {
       if (options.listDelay?.pending) await options.listDelay.pending;
       const code = url.searchParams.get('formCode');
-      const filtered = forms.filter(form => !code || form.formCode === code)
+      const fold = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/gi,'d').toLowerCase();
+      const keyword = fold(url.searchParams.get('keyword') || '');
+      const filtered = forms.filter(form => [form.formCode, form.title].some(value => fold(value).includes(keyword))).filter(form => !code || form.formCode === code)
         .map(({ groups, generalInstructions, ratingThresholds, ...item }) => item);
       return route.fulfill({ json: collection(url, filtered, options.readOnly ? [] : ['create']) });
     }
@@ -173,32 +175,39 @@ test('DRL-102 · chuyên viên có quyền mở danh sách từ thanh điều h�
   await view(page).waitFor();
 });
 
-test('DRL-102 · lọc mã giữ focus khi nhập chậm và bỏ lọc hiển thị lại các phiên bản', async t => {
+test('DRL-102 · lọc mã hoặc tên không dấu giữ focus khi nhập chậm và bỏ lọc hiển thị lại các phiên bản', async t => {
   const { page } = await session(t, { second: true });
   await page.goto(origin + path);
   await view(page, 'RL2999').waitFor();
   const initialHistory = await page.evaluate(() => history.length);
-  const search = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
-  await search.fill('RL21');
-  await page.getByRole('heading', { name: 'Không tìm thấy mã biểu mẫu' }).waitFor();
+  const search = page.getByRole('searchbox', { name: 'Mã hoặc tên biểu mẫu' });
+  await search.fill('XX');
+  await page.getByRole('heading', { name: 'Không tìm thấy biểu mẫu' }).waitFor();
   assert.equal(await button(page, 'Xóa bộ lọc').count(), 1);
   assert.equal(await search.evaluate(input => input === document.activeElement), true);
   assert.equal(await page.evaluate(() => history.length), initialHistory);
+  await search.fill('RL21');
+  await view(page).waitFor();
   await page.keyboard.type('20');
   await view(page).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('formCode'), 'RL2120');
+  await page.waitForURL(url => url.searchParams.get('keyword') === 'RL2120');
+  assert.equal(new URL(page.url()).searchParams.get('keyword'), 'RL2120');
   assert.equal(await view(page, 'RL2999').count(), 0);
   assert.equal(await page.evaluate(() => history.length), initialHistory);
-  await button(page, 'Xóa mã biểu mẫu').click();
+  await button(page, 'Xóa mã hoặc tên biểu mẫu').click();
   await view(page, 'RL2999').waitFor();
-  assert.equal(new URL(page.url()).searchParams.has('formCode'), false);
+  assert.equal(new URL(page.url()).searchParams.has('keyword'), false);
   assert.equal(await page.evaluate(() => history.length), initialHistory);
   // Empty-state "Xóa bộ lọc" button also clears the filter cleanly with replace: true.
+  await search.fill('bo sung');
+  await search.press('Enter');
+  await view(page).waitFor({state:'detached'});
+  await view(page, 'RL2999').waitFor();
   await search.fill('NOPE');
-  await page.getByRole('heading', { name: 'Không tìm thấy mã biểu mẫu' }).waitFor();
+  await page.getByRole('heading', { name: 'Không tìm thấy biểu mẫu' }).waitFor();
   await button(page, 'Xóa bộ lọc').click();
   await view(page, 'RL2999').waitFor();
-  assert.equal(new URL(page.url()).searchParams.has('formCode'), false);
+  assert.equal(new URL(page.url()).searchParams.has('keyword'), false);
   assert.equal(await page.evaluate(() => history.length), initialHistory);
 });
 
@@ -232,7 +241,7 @@ test('DRL-102 · phân trang phía máy chủ và giữ trang khi quay lại chi
   await view(page, 'RL3020').click();
   const pending = Promise.withResolvers();
   listDelay.pending = pending.promise;
-  const filter = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
+  const filter = page.getByRole('searchbox', { name: 'Mã hoặc tên biểu mẫu' });
   try {
     await back(page).click();
     await filter.focus();
@@ -271,7 +280,7 @@ for (const viewport of VIEWPORTS) {
     if (viewport.width === 960) {
       await button(page, 'Tạo biểu mẫu').click();
       await capture(page, 'create');
-      await button(page, 'Quay lại').click();
+      await button(page, 'Hủy').click();
     }
     await view(page).focus();
     await page.keyboard.press('Enter');
@@ -299,6 +308,10 @@ for (const viewport of VIEWPORTS) {
     assert.equal(await table.getByText(first.criterionCode, { exact: false }).count(), 0);
     const firstRow = groups.first().getByRole('row').nth(1);
     const firstNote = firstRow.getByText(note.content, { exact: true });
+    assert.ok(await firstNote.isHidden());
+    await button(page, 'Thu gọn tất cả').click();
+    await button(page, 'Mở tất cả').click();
+    await page.getByRole('checkbox', {name:'Hiện hướng dẫn'}).check();
     assert.ok(await firstNote.isVisible());
     await firstRow.locator('summary').click();
     assert.ok(await firstNote.isHidden());
@@ -329,19 +342,20 @@ for (const viewport of VIEWPORTS) {
     assert.deepEqual(headings, ['Thông tin chung', 'Ngưỡng xếp loại', 'Nhóm tiêu chí']);
     await capture(page, 'editor');
     assert.equal(await page.locator('form [name$=".criterionCode"], form select').count(), 0);
+    await openGroups(page);
     const firstCriterion = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
     assert.equal(await firstCriterion.locator('textarea').count(), 3);
     assert.equal(await firstCriterion.getByLabel('Hướng dẫn 1', { exact: true }).inputValue(), note.content);
     assert.equal(await firstCriterion.locator('[name$=".maxScore"]').count(), 1);
     const firstGroup = page.locator('form details').first();
-    await firstGroup.locator('summary').evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await firstGroup.locator(':scope > summary').evaluate(el => el.scrollIntoView({ block: 'center' }));
     await capture(page, 'group');
-    await firstGroup.locator('summary').click();
+    await firstGroup.locator(':scope > summary').click();
     assert.ok(await field(page, 'groups[0].name').isHidden());
-    await firstGroup.locator('summary').click();
+    await firstGroup.locator(':scope > summary').click();
     assert.equal(await field(page, 'groups[0].name').inputValue(), reference.groups[0].name);
     await button(page, 'Thêm tiêu chí').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
-    for (const name of ['Quay lại', 'Kiểm tra và tạo']) {
+    for (const name of ['Quay lại', 'Kiểm tra và xem trước']) {
       const target = await button(page, name).evaluate(el => {
         const b = el.getBoundingClientRect();
         const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
@@ -349,12 +363,14 @@ for (const viewport of VIEWPORTS) {
       });
       assert.ok(target.clickable, name + ' ' + JSON.stringify(target));
     }
-    const submitBounds = await button(page, 'Kiểm tra và tạo').boundingBox();
+    const submitBounds = await button(page, 'Kiểm tra và xem trước').boundingBox();
     assert.ok(submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= viewport.height,
       `Keep the submit button visible after scrolling: ${JSON.stringify(submitBounds)}`);
     if (checkA11y) await assertNoA11yViolations(page, `forms-editor-${size}`);
-    await button(page, 'Kiểm tra và tạo').click();
-    await button(page.getByRole('dialog'), 'Xác nhận tạo').waitFor();
+    await button(page, 'Kiểm tra và xem trước').click();
+    await capture(page, 'preview');
+    await button(page, 'Xác nhận tạo').click();
+    await page.getByRole('dialog').getByRole('button', {name:/^Tạo (phiên bản|biểu mẫu)$/}).waitFor();
     await capture(page, 'confirm');
     if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-confirm-${size}`);
   });
@@ -380,13 +396,25 @@ test('DRL-102 · phản hồi chậm của mẫu cũ không thay nội dung mẫ
   assert.equal(await field(page, 'title').inputValue(), 'Phiếu đánh giá bổ sung');
 });
 
+const tab = (page, name) => page.getByRole('tab', { name, exact: true });
+async function openGroups(page) {
+  await tab(page, 'Nhóm tiêu chí').click();
+  const group = page.locator('form details').first();
+  await group.locator(':scope > summary').click();
+  await group.locator('details').first().locator('summary').click();
+}
+
 async function submit(page) {
-  await button(page, 'Kiểm tra và tạo').click();
-  await button(page.getByRole('dialog'), 'Xác nhận tạo').click();
+  await tab(page, 'Xem trước').click();
+  await button(page, 'Xác nhận tạo').click();
+  await page.getByRole('dialog').getByRole('button', {name:/^Tạo (phiên bản|biểu mẫu)$/}).click();
 }
 
 async function fillFields(page, values) {
-  for (const [name, value] of Object.entries(values)) await field(page, name).fill(value);
+  for (const [name, value] of Object.entries(values)) {
+    await tab(page, name.startsWith('groups') ? 'Nhóm tiêu chí' : 'Thông tin chung').click();
+    await field(page, name).fill(value);
+  }
 }
 
 function assertPost(post, expectedPath) {
@@ -426,7 +454,8 @@ test('DRL-102 · báo lỗi ngay khi rời ô điểm, giữ nguyên chuỗi sai
   assert.equal(posts.length, 0);
   await zero.fill('0');
   await threshold.press('Enter');
-  await button(page.getByRole('dialog'), 'Xác nhận tạo').click();
+  await button(page, 'Xác nhận tạo').click();
+  await page.getByRole('dialog').getByRole('button', {name:/^Tạo (phiên bản|biểu mẫu)$/}).click();
   await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
   assert.equal(posts.length, 1);
   assert.equal(posts[0].body.ratingThresholds[1].minScore, '2.3');
@@ -442,7 +471,7 @@ test('DRL-102 · giữ trần cũ khi kế thừa, chỉ định dạng điểm 
   await formPage(page).getByText('7,25 điểm', { exact: true }).waitFor();
   await button(formPage(page), 'Tạo phiên bản mới').click();
   const cap = field(page, 'groups[0].criteria[0].maxScore');
-  await button(page, 'Kiểm tra và tạo').click();
+  await tab(page, 'Xem trước').click();
   assert.equal(await cap.inputValue(), '7,25');
   assert.equal(await cap.getAttribute('aria-invalid'), 'true');
   assert.equal(await cap.evaluate(input => input === document.activeElement), true);
@@ -487,6 +516,7 @@ test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ liên kết và c�
     'groups[0].criteria[0].content': 'Tham gia học tập.',
     'ratingThresholds[0].label': 'Cần cải thiện',
   });
+  await tab(page, 'Nhóm tiêu chí').click();
   await button(page, 'Hướng dẫn').click();
   await fillFields(page, {
     'groups[0].criteria[1].content': 'Tham gia đầy đủ các buổi thực hành.',
@@ -504,12 +534,13 @@ test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ liên kết và c�
   await button(page, 'Thêm nhóm').click();
   await field(page, 'groups[2].name').fill('Nhóm thêm nhầm');
   await removeLast(page, 'Bỏ nhóm');
+  await tab(page, 'Thông tin chung').click();
   await button(page, 'Thêm ngưỡng').click();
   await fillFields(page, { 'ratingThresholds[1].label': 'Đạt', 'ratingThresholds[1].minScore': '0.0' });
   await button(page, 'Thêm ngưỡng').click();
   await field(page, 'ratingThresholds[2].label').fill('Ngưỡng thêm nhầm');
   await removeLast(page, 'Bỏ ngưỡng');
-  await button(page, 'Kiểm tra và tạo').click();
+  await tab(page, 'Xem trước').click();
   const duplicate = field(page, 'ratingThresholds[1].minScore');
   await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'ratingThresholds[1].minScore');
   assert.equal(await duplicate.getAttribute('aria-invalid'), 'true');
@@ -537,7 +568,7 @@ test('DRL-102 · giữ các ô lỗi còn lại, không cướp focus khi gõ v�
   const { page, posts } = await session(t);
   await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();
-  await button(page, 'Kiểm tra và tạo').click();
+  await tab(page, 'Xem trước').click();
   const title = field(page, 'title');
   await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'title');
   assert.equal(await title.getAttribute('aria-invalid'), 'true');
@@ -548,10 +579,11 @@ test('DRL-102 · giữ các ô lỗi còn lại, không cướp focus khi gõ v�
   assert.equal(await title.getAttribute('aria-invalid'), null);
   // Cross-field client validation clears immediately when fixing a sibling field.
   await field(page, 'maxScore').fill('10');
+  await tab(page, 'Nhóm tiêu chí').click();
   await field(page, 'groups[0].maxScore').fill('10');
   assert.equal(await field(page, 'maxScore').getAttribute('aria-invalid'), null);
   page.once('dialog', dialog => dialog.dismiss());
-  await button(page, 'Quay lại').click();
+  await button(page, 'Hủy').click();
   assert.equal(await title.inputValue(), 'PBL6');
   assert.equal(posts.length, 0);
 });
@@ -565,7 +597,7 @@ test('DRL-102 · khóa gửi khi quyền ghi bị thu hồi trong lúc nhập', 
   await page.getByRole('alert').filter({ hasText: /không có quyền/i }).waitFor();
   assert.equal(await field(page, 'title').isDisabled(), true);
   assert.equal(await button(page, 'Xác nhận lại').count(), 0);
-  assert.equal(await button(page, 'Kiểm tra và tạo').count(), 0);
+  assert.equal(await button(page, 'Xác nhận tạo').count(), 0);
   assert.equal(posts.length, 1);
 });
 
@@ -593,7 +625,7 @@ test('DRL-102 · bản cũ thiếu nhóm hiển thị đúng lỗi và đưa foc
   await page.goto(origin + path);
   await view(page).click();
   await button(formPage(page), 'Tạo phiên bản mới').click();
-  await button(page, 'Kiểm tra và tạo').click();
+  await tab(page, 'Xem trước').click();
   const error = page.getByText('Thêm ít nhất một nhóm tiêu chí.', { exact: true });
   assert.equal(await error.count(), 1);
   assert.equal(await error.getAttribute('role'), 'alert');
@@ -610,12 +642,14 @@ test('DRL-102 · chờ lọc không thay trang khi đã chọn một phiên bả
   const { page } = await session(t);
   await page.goto(origin + path);
   await view(page).waitFor();
-  const search = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
+  const search = page.getByRole('searchbox', { name: 'Mã hoặc tên biểu mẫu' });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
   await search.fill('RL2');
   await view(page).click();
   await formPage(page).getByText(reference.title, { exact: true }).waitFor();
-  // The outstanding 300 ms filter must never close a newer selection.
-  await page.waitForTimeout(450);
+  // The outstanding debounced filter must never close a newer selection.
+  await page.clock.fastForward(1000);
   assert.equal(new URL(page.url()).searchParams.get('formVersionId'), originalId);
   await page.keyboard.press('Escape');
   assert.equal(await view(page).getAttribute('aria-label'), 'Xem RL2120 phiên bản 1 · ' + reference.title);
@@ -627,6 +661,7 @@ test('DRL-102 · thêm hướng dẫn đúng tiêu chí và chỉ bỏ các hư�
   await page.goto(origin + path);
   await view(page).click();
   await button(formPage(page), 'Tạo phiên bản mới').click();
+  await openGroups(page);
   const first = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
   const second = page.getByRole('group', { name: 'Tiêu chí 2', exact: true }).first();
   const note = 'Hướng dẫn thêm cho tiêu chí thứ hai';
@@ -646,6 +681,7 @@ test('DRL-102 · thêm hướng dẫn đúng tiêu chí và chỉ bỏ các hư�
   assert.equal(await first.locator('textarea').last().inputValue(), note);
   assert.equal(posts.length, 0);
   await submit(page);
+  await formPage(page).getByRole('checkbox', { name: 'Hiện hướng dẫn' }).check();
   await formPage(page).getByText(note, { exact: true }).waitFor();
   const original = reference.groups[0].criteria;
   const rows = posts[0].body.groups[0].criteria;
@@ -659,6 +695,7 @@ test('DRL-102 · đánh số liên tục khi xóa rồi thêm tiêu chí, giữ 
   await page.goto(origin + path);
   await view(page).click();
   await button(formPage(page), 'Tạo phiên bản mới').click();
+  await openGroups(page);
   const group = page.locator('form details').first();
   const count = reference.groups.flatMap(g => g.criteria).filter(row => row.kind === 'SCORING').length;
   const expected = Array.from({ length: count }, (_, i) => String(i + 1));
@@ -690,6 +727,7 @@ test('DRL-102 · bỏ hướng dẫn trống không hỏi, hướng dẫn có n�
   await page.goto(origin + path);
   await view(page).click();
   await button(formPage(page), 'Tạo phiên bản mới').click();
+  await openGroups(page);
   const criterion = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
   let dialogs = 0;
   let accept = false;
@@ -766,6 +804,14 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
   await assertNoA11yViolations(page, 'forms-field-error');
   const correction = 'Tham gia bảo hiểm y tế theo quy định của nhà trường.';
   await target.fill(correction);
+  await tab(page, 'Xem trước').click();
+  const changes = page.locator('details').filter({ hasText: 'Thay đổi so với phiên bản 1 (2)' });
+  await changes.locator('summary').click();
+  await changes.getByText(correction, { exact: false }).waitFor();
+  await capture(page, 'changes');
+  await button(page, 'Tiếp tục chỉnh sửa').click();
+  assert.equal(await target.inputValue(), correction);
+  assert.equal(posts.length, 1);
   await submit(page);
   const retry = button(page, 'Thử lại');
   await retry.waitFor();

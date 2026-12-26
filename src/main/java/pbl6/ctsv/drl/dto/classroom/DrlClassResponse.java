@@ -12,6 +12,10 @@ public final class DrlClassResponse {
     public record Meta(String moduleCode, String scope) {}
     public record Collection<T>(List<T> items, DrlPaging page, List<String> allowedActions, Meta meta) {}
     @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Handover(String dossierCreatedAt, String submittedAt, String facultySignedAt,
+                           String advisorMinutes, String advisorSummary,
+                           String leaderMinutes, String leaderSummary) {}
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record ClassItem(String classRoundId, String roundId, String semesterId, String classId, String facultyId,
                             String classCode, String className, String facultyName, String semesterName,
                             String roundCode, String roundName, RoundStatus roundStatus, String classLeaderName,
@@ -20,6 +24,7 @@ public final class DrlClassResponse {
                             String advisorConfirmedAt, long studentCount, long selfConfirmedCount,
                             Long classScoredCount, Long expiredUnconfirmedCount, Long completedCount, Long blockerCount,
                             boolean scoreVisible, boolean lockOverviewAvailable, String serverTime,
+                            List<String> readRoles, String semesterCode, String publishedAt, Handover handover,
                             List<String> allowedActions) {}
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record BallotItem(String ballotId, String classRoundId, String studentId, String studentName,

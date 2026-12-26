@@ -103,8 +103,6 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
                 if (specialDenial(adjust)) {
                     decisions.add(adjust);
                 }
-            }
-            if (state.ctsvConfirmedAt() != null) {
                 var approve = authz.checkManagement(identity.userId(), DRL, "drl.round.approve");
                 if (allowed(approve)) {
                     return true;

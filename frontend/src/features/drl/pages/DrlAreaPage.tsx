@@ -95,7 +95,9 @@ export function DrlAreaPage({
   if (!missing && !degraded && client && scope === 'QUAN_LY'
       && activeSubMenu?.id === 'drl-results' && managementPermissions.includes('drl.round.read')) {
     return <DrlChunkErrorBoundary resetKey={currentUrl}><Suspense fallback={lazyFallback}>
-      <ResultsPage key={client.sessionGeneration()} client={client} />
+      <div className={styles.management}>
+        <ResultsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
+      </div>
     </Suspense></DrlChunkErrorBoundary>;
   }
 

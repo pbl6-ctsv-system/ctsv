@@ -1,2 +1,2 @@
 export {PdfViewer} from './PdfViewer';
-export type {PdfGeometry,PdfViewerProps} from './types';
+export type {PdfGeometry,PdfViewerProps,PdfReadingView} from './types';

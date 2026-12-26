@@ -57,10 +57,22 @@ public final class DrlRecordReviewService {
         }
     }
 
+    public static boolean requireListReader(FoundationAuthzPort port, long actor) {
+        var review = port.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.review");
+        if (review != null && review.allowed()) return true;
+        var approve = port.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.round.approve");
+        if (approve != null && approve.allowed()) return false;
+        throw pbl6.ctsv.drl.authz.DrlAccess.denied(review, approve);
+    }
+
     public DrlReviewResponse.Collection list(long roundId, int page, int size, long actor) {
         return tx.execute(status -> {
-            requireReview(authz, actor);
+            boolean review = requireListReader(authz, actor);
             long count = reviews.count(roundId);
+            if (!review && count == 0) {
+                var read = authz.checkManagement(actor, FoundationAuthzPort.SubsystemCode.DRL, "drl.round.read");
+                if (read == null || !read.allowed()) throw DrlProblem.notFound();
+            }
             var rows = reviews.page(roundId, page, size);
             var ids = rows.stream().map(Row::classId).collect(Collectors.toSet());
             var names = students.classIdentities(ids);
@@ -170,9 +182,6 @@ public final class DrlRecordReviewService {
         lock(roundId, classRoundId, false);
         var grant = reader(authz, actor);
         var row = reviews.require(roundId, classRoundId);
-        if (grant == Reader.APPROVE && row.confirmedAt() == null) {
-            throw DrlProblem.notFound();
-        }
         return new ReadAccess(row, grant);
     }
 

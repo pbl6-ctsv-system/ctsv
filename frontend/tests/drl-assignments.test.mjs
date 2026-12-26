@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../src/shared/auth/auth-client.mjs';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const assignmentsApi = await import('../src/features/drl/api/assignments.ts');
-const view = await import('../src/features/drl/assignments/assignmentView.ts');
-const errors = await import('../src/features/drl/shared/assignmentErrors.ts');
-const formErrors = await import('../src/features/drl/shared/formErrors.ts');
-resolver.deregister();
+const assignmentsApi = await importTs('../src/features/drl/api/assignments.ts');
+const { assignmentList } = await importTs('../src/features/drl/assignments/assignmentList.ts');
+const view = await importTs('../src/features/drl/assignments/assignmentView.ts');
+const errors = await importTs('../src/features/drl/shared/assignmentErrors.ts');
+const formErrors = await importTs('../src/features/drl/shared/formErrors.ts');
 
 const ROUND_ID = '9007199254740994';
 const BASE = `/api/ctsv/drl/quan-ly/dot/${ROUND_ID}`;
@@ -145,13 +144,13 @@ test('exceptions count individual positions, preserve faculty-only issues and re
     ],
   });
   assert.equal(view.countAssignmentIssues(overview), 3);
-  const grouped = view.groupAssignments(overview, true, '', '');
+  const grouped = assignmentList(overview, 'issues', '', [], '').groups;
   assert.deepEqual(grouped.map(row => row.faculty.facultyRoundId), ['601', '602']);
   assert.deepEqual(grouped[0].classes, []);
   assert.deepEqual(grouped[1].classes.map(cls => cls.classRoundId), ['702']);
-  assert.equal(view.groupAssignments(overview, true, '602', '703').length, 0);
-  assert.equal(view.groupAssignments(overview, false, '602', '')[0].classes.length, 2);
-  assert.equal(view.groupAssignments(overview, false, '', '701')[0].faculty.facultyRoundId, '601');
+  assert.equal(assignmentList(overview, 'issues', '', ['602'], '', new Set(['703'])).groups.length, 0);
+  assert.equal(assignmentList(overview, 'all', '', ['602'], '').groups[0].classes.length, 2);
+  assert.equal(assignmentList(overview, 'all', '', [], '', new Set(['701'])).groups[0].faculty.facultyRoundId, '601');
 });
 
 test('editing a role respects signature restrictions, source conflicts and publication independently of issued actions', () => {

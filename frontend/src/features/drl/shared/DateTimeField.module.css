@@ -1,0 +1,105 @@
+.date { position: relative; min-width: 0; }
+.date > input {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.date > input:not([readonly]) { padding-right: 40px; }
+.date > input[aria-invalid="true"] { border-color: var(--ed-danger); }
+.date > button {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  padding: 0;
+  height: auto;
+  width: 34px;
+  min-height: 0;
+  color: var(--ed-accent);
+}
+
+.calendar {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(316px, calc(100vw - 8px));
+  max-height: calc(100dvh - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--ed-sp-2);
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-lg);
+  box-shadow: var(--ed-shadow-dialog);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.row, .clock, .clock label, .actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.days, .presets {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  margin-block: var(--ed-sp-1) var(--ed-sp-2);
+  gap: 2px;
+}
+
+.days span {
+  padding: var(--ed-sp-1) 0;
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-text-3);
+}
+
+.days button, .presets button {
+  padding: 0;
+  min-height: var(--ed-ctrl-h-sm);
+  height: var(--ed-ctrl-h-sm);
+  min-width: 0;
+  font-size: var(--ed-text-compact);
+}
+
+.date > button:hover, .days button:enabled:hover, .days button[aria-current="date"],
+.presets button[aria-pressed="true"] {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+}
+
+.days button:enabled[aria-pressed="true"] {
+  color: var(--ed-accent-on);
+  background: var(--ed-accent);
+}
+
+.clock {
+  justify-content: space-evenly;
+  color: var(--ed-text-2);
+  padding-block: var(--ed-sp-2) var(--ed-sp-1);
+  border-top: 1px solid var(--ed-border);
+}
+
+.clock label input {
+  width: 54px;
+  text-align: center;
+  padding-inline: var(--ed-sp-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.presets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ed-sp-1);
+}
+.presets button { border-color: var(--ed-border); }
+.issue { color: var(--ed-danger); font-size: var(--ed-text-sm); margin-bottom: var(--ed-sp-2); }
+.actions { justify-content: flex-end; }
+
+@media (max-width: 640px) {
+  .calendar { width: min(358px, calc(100vw - 8px)); padding-inline: var(--ed-sp-1); }
+  .days { gap: 0; }
+  .days button, .presets button, .clock label input { min-height: 44px; }
+  .date > button { width: 44px; }
+  .date > input:not([readonly]) { padding-right: 46px; }
+}

@@ -41,7 +41,7 @@ public final class DrlFormRepository {
         this.jdbc = Objects.requireNonNull(jdbc);
     }
 
-    public Page list(int page, int size, String formCode) {
+    public Page list(int page, int size, String formCode, String keyword) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Invalid form page");
         }
@@ -54,6 +54,9 @@ public final class DrlFormRepository {
                     FROM dbo.RLBieuMau m
                     LEFT JOIN dbo.RLBieuMau base ON base.ID = m.PhienBanGocID
                     WHERE m.DaNiemPhong = 1 AND (CAST(? AS nvarchar(64)) IS NULL OR m.MaBieuMau = ?)
+                      AND (CAST(? AS nvarchar(200)) IS NULL
+                        OR CHARINDEX(? COLLATE Latin1_General_100_CI_AI, m.MaBieuMau) > 0
+                        OR CHARINDEX(? COLLATE Latin1_General_100_CI_AI, m.TenBieuMau) > 0)
                 )
                 SELECT totals.TotalElements, items.*
                 FROM (SELECT COUNT_BIG(*) AS TotalElements FROM matching) AS totals
@@ -72,7 +75,7 @@ public final class DrlFormRepository {
                 }
             }
             return new Page(items, total);
-        }, formCode, formCode, offset, size);
+        }, formCode, formCode, keyword, keyword, keyword, offset, size);
     }
 
     public Detail load(long id) {

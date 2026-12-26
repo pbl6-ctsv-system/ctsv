@@ -52,6 +52,48 @@ class DrlResultServiceTest {
     }
 
     @Test
+    void statisticsCombinePublishedRoundsBySourceIdsAndKeepEachDenominator() {
+        when(store.publishedRounds(5L)).thenReturn(List.of(7L, 9L));
+        when(store.groups(List.of(7L, 9L))).thenReturn(List.of(
+                new DrlResultRepository.GroupCount(1, 21, "Tốt", 3),
+                new DrlResultRepository.GroupCount(1, 21, "Khá", 1),
+                new DrlResultRepository.GroupCount(1, 22, "Tốt", 6),
+                new DrlResultRepository.GroupCount(2, 23, "Kém", 10)));
+        var report = results.statistics(1, 5);
+        assertThat(report.semesterTotal()).isEqualTo(20);
+        assertThat(report.faculties()).hasSize(2);
+        assertThat(report.classes()).hasSize(3);
+        assertThat(report.faculties().getFirst().distribution()).anyMatch(b ->
+                b.label().equals("Tốt") && b.count() == 9 && b.percentage().equals("90.0"));
+        assertThat(report.classes().getFirst().distribution()).anyMatch(b ->
+                b.label().equals("Tốt") && b.count() == 3 && b.percentage().equals("75.0"));
+    }
+
+    @Test
+    void roundStatisticsUseOnlyPublishedRoundsOfTheSelectedSemester() {
+        when(store.publishedRounds(5L)).thenReturn(List.of(7L, 9L));
+        when(store.groups(List.of(9L))).thenReturn(List.of(new DrlResultRepository.GroupCount(2, 23, "Kém", 2)));
+        when(store.distribution(List.of(7L, 9L))).thenReturn(List.of(new Count("Khá", 5), new Count("Kém", 2)));
+        var report = results.statistics(1, 5, 9L);
+        assertThat(report.semesterTotal()).isEqualTo(7);
+        assertThat(report.scopeTotal()).isEqualTo(2);
+        assertThat(report.roundId()).isEqualTo("9");
+        assertThat(report.distribution()).anyMatch(b -> b.label().equals("Kém") && b.percentage().equals("100.0"));
+        assertThatThrownBy(() -> results.statistics(1, 5, 10L)).isInstanceOfSatisfying(DrlProblem.class,
+                problem -> assertThat(problem.status().value()).isEqualTo(404));
+    }
+
+    @Test
+    void statisticsAndLookupRejectMissingReadCapability() {
+        when(authz.checkManagement(anyLong(), any(), anyString())).thenReturn(null);
+        assertThatThrownBy(() -> results.statistics(1, 5)).isInstanceOfSatisfying(DrlProblem.class,
+                problem -> assertThat(problem.status().value()).isEqualTo(403));
+        assertThatThrownBy(() -> results.semester(1, 5, 0, 20)).isInstanceOfSatisfying(DrlProblem.class,
+                problem -> assertThat(problem.status().value()).isEqualTo(403));
+        org.mockito.Mockito.verifyNoInteractions(store);
+    }
+
+    @Test
     void publishedSemesterNamesAreReadWithinTheCallerTransaction() {
         when(store.semesters()).thenReturn(List.of(5L));
         when(students.semesterIdentities(Set.of(5L))).thenReturn(Map.of(5L,
@@ -96,6 +138,21 @@ class DrlResultServiceTest {
                         assertThat(problem.errorCode()).isEqualTo("DRL_ROUND_RATING_SCALE_INVALID");
                     });
         }
+    }
+
+    @Test
+    void progressCountsLockedClassesAcrossTheFilterEvenBeyondTheRequestedPage() {
+        when(store.roundVisible(7L)).thenReturn(true);
+        var filter = new DrlResultRepository.Filter(7L, null, 3L, null);
+        when(store.progress(filter)).thenReturn(List.of(
+                new DrlResultRepository.Progress(7, "HK1", 3, 4, 5, 6, 10, 8, 8, true, null,
+                        null, null, null, null, false, null, false, null, null),
+                new DrlResultRepository.Progress(7, "HK1", 3, 4, 9, 10, 20, 18, 18, false, null,
+                        null, null, null, null, false, null, false, null, null)));
+
+        var page = progress.progress(new UserIdentity(11, null, 42L), 7L, 3L, null, 2, 1);
+        assertThat(page.items()).isEmpty();
+        assertThat(page.meta()).containsEntry("lockedClassCount", 1L).containsEntry("classScoredCount", 26L);
     }
 
     @Test

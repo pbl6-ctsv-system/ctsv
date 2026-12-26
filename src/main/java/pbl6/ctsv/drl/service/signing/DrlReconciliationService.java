@@ -3,7 +3,6 @@ package pbl6.ctsv.drl.service.signing;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
-import pbl6.ctsv.drl.repository.signing.DrlSigningCompanion;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Base64;
@@ -11,6 +10,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,14 +23,18 @@ import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.DrlSqlSupport;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
 import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
-import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger;
 import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger.*;
-import pbl6.ctsv.drl.repository.signing.DrlReconciliationQueue;
+import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger;
+import pbl6.ctsv.drl.repository.signing.DrlReconciliationQueue.Directory;
 import pbl6.ctsv.drl.repository.signing.DrlReconciliationQueue.Row;
-import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
+import pbl6.ctsv.drl.repository.signing.DrlReconciliationQueue.Scope;
+import pbl6.ctsv.drl.repository.signing.DrlReconciliationQueue;
+import pbl6.ctsv.drl.repository.signing.DrlSigningCompanion;
 import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository.Step;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.shared.ca.CaFailure;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
 import pbl6.ctsv.shared.files.FileProblem;
@@ -51,10 +55,12 @@ public final class DrlReconciliationService {
     private final DrlReconciliationLedger ledger;
     private final DrlSigningFlowRepository flow;
     private final Clock clock;
+    private final StudentReferenceSource source;
 
     public DrlReconciliationService(JdbcTemplate jdbc, PlatformTransactionManager manager, DrlClassRepository classes,
             DrlDossierRepository dossiers, FoundationAuthzPort authz, ManagedFiles files, DrlSigningPort provider,
-            ObjectMapper mapper, Clock clock) {
+            ObjectMapper mapper, Clock clock, StudentReferenceSource source) {
+        this.source = source;
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(manager);
         this.classes = classes;
@@ -94,15 +100,24 @@ public final class DrlReconciliationService {
         if (!permission.allowed()) throw DrlProblem.forbidden(permission);
     }
 
-    public Queue list(UserIdentity actor, int page, int size, String phase) {
+    public Queue list(UserIdentity actor, int page, int size, Filter filter) {
         authorize(actor);
-        return queue.list(page, size, phase);
+        return tx.execute(status -> {
+            var scopes = queue.scopes();
+            return queue.list(page, size, filter, scopes, directory(scopes));
+        });
+    }
+
+    private Directory directory(List<Scope> scopes) {
+        return new Directory(source.classIdentities(scopes.stream().map(Scope::classId).collect(Collectors.toSet())),
+                source.unitIdentities(scopes.stream().map(Scope::unitId).collect(Collectors.toSet())));
     }
 
     public View get(UserIdentity actor, long attemptId) {
         authorize(actor);
         var row = queue.find(attemptId).filter(Row::available).orElseThrow(DrlProblem::notFound);
-        return view(actor, row, inspect(attemptId, row));
+        var observed = inspect(attemptId, row);
+        return tx.execute(status -> view(actor, row, observed));
     }
 
     private record Observation(String reference, String history, boolean notExecuted) {}
@@ -136,7 +151,8 @@ public final class DrlReconciliationService {
             }
         }
         var detail = new AttemptDetail(r.attemptId(), r.phase(), r.state(), r.startedAt(), r.updatedAt(), r.anomaly(),
-                actions, Base64.getUrlEncoder().withoutPadding().encodeToString(row.fence()), reference, history);
+                actions, Base64.getUrlEncoder().withoutPadding().encodeToString(row.fence()), reference, history,
+                directory(List.of(row.scope())).context(row.scope(), row.documentType(), row.role()));
         return new View(detail, "\"" + hash(List.of(actor.userId(), detail, row.callId())) + "\"");
     }
 

@@ -35,6 +35,11 @@ class DrlResultWebTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.meta.scope").value("DON_VI"));
         mvc.perform(get(BASE + "don-vi/tien-do?staffId=9").requestAttr(ACTOR, user)).andExpect(status().isBadRequest());
         verify(progress).progress(user, null, 42L, null, 0, 20);
+        mvc.perform(get(BASE + "don-vi/tien-do?roundId=7").requestAttr(ACTOR, user)).andExpect(status().isOk());
+        verify(progress).unitProgress(user, 7L, null, null, 0, 20);
+        mvc.perform(get(BASE + "don-vi/dot").requestAttr(ACTOR, user)).andExpect(status().isOk());
+        verify(progress).rounds(user);
+        mvc.perform(get(BASE + "don-vi/dot?staffId=9").requestAttr(ACTOR, user)).andExpect(status().isBadRequest());
         verifyNoMoreInteractions(progress);
     }
 
@@ -44,6 +49,11 @@ class DrlResultWebTest {
                 .setControllerAdvice(new DrlProblemAdvice()).build();
         mvc.perform(get(BASE + "quan-ly/ket-qua/hoc-ky/7")).andExpect(status().isForbidden());
         mvc.perform(get(BASE + "quan-ly/ket-qua/hoc-ky/9223372036854775808").requestAttr(ACTOR, user))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(BASE + "quan-ly/ket-qua/hoc-ky/7/thong-ke")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "quan-ly/ket-qua/hoc-ky/7?classId=0").requestAttr(ACTOR, user))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(BASE + "quan-ly/ket-qua/hoc-ky/7/thong-ke?actor=1").requestAttr(ACTOR, user))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(results);
     }

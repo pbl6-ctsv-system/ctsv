@@ -41,9 +41,9 @@ public class DrlSigningConfiguration {
     DrlReconciliationService drlReconciliationService(
             JdbcTemplate jdbc, PlatformTransactionManager manager, DrlClassRepository classes,
             DrlDossierRepository dossiers, FoundationAuthzPort authz, ManagedFiles files, DrlSigningPort provider,
-            ObjectMapper mapper) {
+            ObjectMapper mapper, pbl6.ctsv.foundation.api.StudentReferenceSource source) {
         return new DrlReconciliationService(
-                jdbc, manager, classes, dossiers, authz, files, provider, mapper, Clock.systemUTC());
+                jdbc, manager, classes, dossiers, authz, files, provider, mapper, Clock.systemUTC(), source);
     }
 
     @Bean

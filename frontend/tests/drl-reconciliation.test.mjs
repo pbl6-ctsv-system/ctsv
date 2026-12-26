@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/reconciliation.ts');
-resolver.deregister();
+const api = await importTs('../src/features/drl/api/reconciliation.ts');
 
-const row = { attemptId: '501', phase: 'SAVE', state: 'PENDING_SAVE', startedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:01:00Z', anomaly: false, allowedActions: [] };
-const queue = { items: [row], page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }, allowedActions: [], meta: {} };
+const context = { roundId: '3', roundCode:'RL3', roundName:'HK I', classCode:'102', className:'21T', facultyCode:'IT', facultyName:'CNTT', documentType:'BIEN_BAN', signingRole:'gvcn' };
+const row = { context, attemptId: '501', phase: 'SAVE', state: 'PENDING_SAVE', startedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:01:00Z', anomaly: false, allowedActions: [] };
+const queue = { items: [row], page: { number: 0, size: 20, totalElements: 1, totalPages: 1 }, allowedActions: [], meta: { rounds:[{id:'3',name:'HK I'}], faculties:[{code:'IT',name:'CNTT'}] } };
 const detail = { ...row, fence: 'AAAAAAAAAAc', evidenceRef: null, recoveryStatus: null, allowedActions: ['retrySave'] };
 const key = '9bd51007-3997-4e6a-8d68-775aa373436e';
 const signed = { attemptId: '501', action: 'retrySave', state: 'SIGNED', decidedAt: '2026-01-01T00:02:00Z' };
@@ -26,12 +25,14 @@ test('reconciliation queue accepts contract metadata without an ETag', async () 
   const result = await api.listReconciliation(client(queue, capture));
   assert.equal(capture.path, '/api/ctsv/drl/quan-ly/doi-soat?page=0&size=20');
   assert.equal(result.data.items[0].attemptId, '501');
+  await api.listReconciliation(client(queue,capture),0,20,'SAVE',undefined,{roundId:'3',facultyCode:'IT',keyword:'21T'});
+  assert.ok(capture.path.endsWith('&phase=SAVE&roundId=3&facultyCode=IT&keyword=21T'));
 });
 
 test('queue rejects open or mismatched states, leaked details, actions and non-UTC dates', async () => {
   for (const invalid of [
     { state: 'IN_PROGRESS' }, { phase: 'UPLOAD' }, { allowedActions: ['retrySave'] },
-    { updatedAt: '2026-01-01' }, { startedAt: '2026-02-30T00:00:00Z' }, { fence: detail.fence },
+    { updatedAt: '2026-01-01' }, { startedAt: '2026-02-30T00:00:00Z' }, { fence: detail.fence }, { context: {...context, email:'leak'} }, { context: {...context, signingRole:'admin'} },
   ]) {
     await assert.rejects(api.listReconciliation(client({ ...queue, items: [{ ...row, ...invalid }] })), /hàng đợi/);
   }

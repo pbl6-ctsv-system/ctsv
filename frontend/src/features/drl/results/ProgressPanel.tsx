@@ -4,30 +4,22 @@ import { NoticeBanner, PaginationBar, StatePanel, kitStyles as kit } from '../..
 import { progress } from '../api/results';
 import { useDrlRead } from '../shared/useDrlRead';
 import drl from '../shared/DrlChrome.module.css';
-import { FacultyScores } from './ResultsPage';
+import { progressClassLabel } from '../shared/display';
 import styles from './Results.module.css';
 
-export function ProgressPanel({ client, round, onScopeLost }: {
-  client: AuthClient; round?: string; onScopeLost?: () => void;
+export function ProgressPanel({ client, round, active = true }: {
+  client: AuthClient; round: string; active?: boolean;
 }) {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState({ faculty: '', root: '' });
-  const [selected, select] = useState<string>();
   const load = useCallback((signal: AbortSignal) => progress(client, round, page, signal, filter.faculty, filter.root),
     [client, round, page, filter]);
-  const { data, error, loading, retry } = useDrlRead(load);
+  const { data, error, loading, retry } = useDrlRead(load, active);
+  if (!active) return null;
   function narrow(faculty = '', root = '') {
     setPage(0);
     setFilter({ faculty, root });
   }
-  if (selected && !round) return <FacultyScores client={client} root={selected} back={() => {
-    select(undefined);
-    retry();
-  }} onLost={() => {
-    select(undefined);
-    retry();
-    onScopeLost?.();
-  }} />;
   return <section className={styles.stack}>
     <div className={styles.actions}>
       <h2>Tiến độ từng lớp</h2>
@@ -45,14 +37,13 @@ export function ProgressPanel({ client, round, onScopeLost }: {
             <tbody>{data.items.map(row => <tr key={row.classRoundId}>
               <td><button className={kit.btn} onClick={() => narrow(row.facultyRoundId)}>{row.facultyName}</button></td>
               <th scope="row"><button className={kit.btn} onClick={() => narrow(row.facultyRoundId, row.classRoundId)}>
-                {row.classCode}</button><small>{row.roundCode}</small></th>
+                {progressClassLabel(row)}</button><small>{row.roundCode}</small></th>
               <td>{row.selfConfirmedCount} / {row.studentCount}</td><td>{row.classScoredCount}
                 {row.locked && <small>Đã chốt</small>}</td><td>{row.signedCount} / 5
                   <small>{row.advisorConfirmed ? 'GVCN đã ký đủ' : 'GVCN chưa ký đủ'}</small></td>
               <td>{row.confirmedAt ? 'CTSV đã xác nhận' : row.facultySignedAt ? 'Khoa đã ký'
                 : row.submittedAt ? 'Đã gửi Khoa' : 'Chưa gửi Khoa'}
-                {!round && row.submittedAt && <button className={kit.btn}
-                  onClick={() => select(row.classRoundId)}>Xem điểm</button>}</td>
+                </td>
             </tr>)}</tbody>
           </table>
         </div>

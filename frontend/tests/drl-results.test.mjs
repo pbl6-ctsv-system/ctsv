@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-const hook = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/results.ts');
-hook.deregister();
+import { importTs } from './drl-import.mjs';
+const api = await importTs('../src/features/drl/api/results.ts');
 
 const signal = new AbortController().signal;
 const client = data => ({ request: async () => Response.json(data) });
@@ -50,4 +48,21 @@ test('DRL-117 historical results preserve classTotal independently of a missing 
     { lockedClassTotal: '71.5' }, { lockedClassScoreSource: 'UNKNOWN' }, { finalScore: '0.0' }]) {
     await assert.rejects(read(change));
   }
+});
+
+test('KQ keeps semester denominator independent from filtered count', async () => {
+  const dist = distribution.map((b,i)=>({...b,count:i?0:2,denominator:2,percentage:i?'0.0':'100.0'}));
+  const input = {...empty,meta:{...meta,semesterTotal:2,classes:[],distribution:dist}};
+  assert.deepEqual(await api.published(client(input),'7',0,signal,{keyword:'AB'}),input);
+  await assert.rejects(api.published(client({...input,meta:{...input.meta,semesterTotal:3}}),'7',0,signal));
+  await assert.rejects(api.statistics(client({semesterId:'7',semesterTotal:2,scopeTotal:2,catalog:[],distribution:dist,allowedActions:[],
+    faculties:[],classes:[]}),'7',signal));
+});
+
+test('Statistics validate the selected round independently of the semester total', async () => {
+  const data={semesterId:'7',roundId:'3',semesterTotal:240,scopeTotal:0,catalog:[],distribution,allowedActions:[],faculties:[],classes:[]};
+  assert.deepEqual(await api.statistics(client(data),'7',signal,'3'),data);
+  await assert.rejects(api.statistics(client(data),'7',signal,'4'));
+  await assert.rejects(api.statistics(client(data),'7',signal));
+  await assert.rejects(api.statistics(client({...data,scopeTotal:1}),'7',signal,'3'));
 });

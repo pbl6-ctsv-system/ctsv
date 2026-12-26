@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/signing.ts');
-resolver.deregister();
+const api = await importTs('../src/features/drl/api/signing.ts');
 
 const document = {
   classRoundId: '81', documentId: '42', documentVersionId: '91', documentType: 'BIEN_BAN',

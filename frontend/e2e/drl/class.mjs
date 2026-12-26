@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
-import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport, assertNoA11yViolations } from './drl-browser.mjs';
+import { test } from 'node:test';
+import { openDrlSession, drlSuite, checkViewports, assertBallotScroll, releasePreviousRead, capture, button, VIEWPORTS, assertCleanViewport, assertNoA11yViolations } from './drl-browser.mjs';
 import { loginToOverview } from '../admin-browser.mjs';
 import { classEndpoint, classFixture } from './class-fixtures.mjs';
 import { personalFixture } from './personal-fixtures.mjs';
-const output = '../target/drl-ui-compact/class';
-let harness;
-before(async () => { harness = await startDrlBrowser(output); });
-after(async () => { await harness?.close(); });
+const output = '../target/drl-ui-leader/class';
+const harness = drlSuite(output);
 async function session(t, options = {}) {
   const fixture = classFixture(options);
   const profile = { username: 'lt.demo', accountId: '301', displayName: 'Nguyễn Minh An', functions: [] };
@@ -18,37 +16,57 @@ async function session(t, options = {}) {
   } }));
   await loginToOverview(page, harness.origin, profile);
   await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE');
-  await page.getByRole('heading', { name: 'Danh sách lớp được giao', exact: true }).waitFor();
-  return { page, fixture };
+  await page.getByRole('tab',{name:'Sinh viên'}).or(page.getByRole('heading',{name:'Danh sách lớp được giao'})).waitFor();
+  return {page,fixture};
 }
 async function openOverview(page) {
-  await page.getByRole('link', { name: 'Mở lớp', exact: true }).click();
-  await page.getByRole('heading', { name: 'Tổng quan lớp–đợt', exact: true }).waitFor();
-  await page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true }).waitFor();
+  const tab=page.getByRole('tab',{name:'Sinh viên'});
+  if (!await tab.count()) await page.getByRole('link',{name:/Mở lớp/}).first().click();
+  await tab.waitFor();
+  if (await tab.getAttribute('aria-selected')!=='true') await tab.click();
+  await page.getByRole('table').first().waitFor();
 }
+test('RF active class stays available when history fails', async t => {
+  const { page, fixture } = await session(t, { historyFailure: true });
+  await openOverview(page);
+  assert.equal(fixture.writes.length, 0);
+  await page.getByText('Không tải được lịch sử lớp.', {exact: true}).waitFor();
+});
+
+test('RF returning to a class refreshes the roster once', async t => {
+  const { page, fixture } = await session(t);
+  await openOverview(page);
+  const count = () => fixture.calls.filter(c => c.path.endsWith('/801/phieu')).length;
+  const before = count();
+  const refreshed = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/801/phieu') && r.ok());
+  await page.evaluate(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await refreshed;
+  await openOverview(page);
+  assert.equal(count()-before,1);
+  assert.equal(fixture.writes.length,0);
+});
+
 async function openBallot(page) {
   await openOverview(page);
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+  await page.getByRole('link',{name:/^(Xem phiếu|Chấm điểm|Xem\/Sửa)$/}).first().click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
 }
 
 test('compact class context keeps identity inline, statuses beside tabs and the roster visible', async t => {
   const { page, fixture } = await session(t, { context: { classCode: '1012114', className: '23RenLuyen_C1', scoreVisible: false } });
   await openOverview(page);
-  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
-  const classFact = context.getByText('Lớp', { exact: true }).locator('..');
-  assert.match(await classFact.innerText(), /23RenLuyen_C1.*1012114/);
-  const labelBox = await classFact.getByRole('term').boundingBox();
-  const valueBox = await classFact.getByRole('definition').boundingBox();
-  assert.ok(Math.abs(labelBox.y - valueBox.y) < 6, 'Identity labels and values should share a line');
-  const tabBox = await page.getByRole('tab', { name: 'Chấm điểm', exact: true }).boundingBox();
-  const statusBox = await context.getByText('Chưa chốt', { exact: true }).boundingBox();
-  assert.ok(Math.abs(tabBox.y - statusBox.y) < 20, 'Milestones should share the tab row');
+  await page.getByRole('heading',{name:'23RenLuyen_C1',exact:true}).waitFor();
+  assert.equal(await page.getByText('1012114',{exact:true}).count(),0);
+  await page.getByText('Chờ đánh giá cấp lớp',{exact:true}).waitFor();
+  assert.deepEqual(await page.getByRole('columnheader').allTextContents(),['MSSV','Họ tên','Tự đánh giá']);
   const roster = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
   assert.ok((await roster.boundingBox()).y < 450, 'Roster should start in the upper half of a desktop viewport');
-  const filters = page.getByRole('search', { name: 'Lọc sinh viên trong lớp', exact: true });
-  assert.equal(await filters.getByText('Sĩ số', { exact: true }).count(), 1);
-  assert.equal(await filters.getByText('SV đã xác nhận', { exact: true }).count(), 1);
+  await page.getByText('Đã xác nhận 1/2',{exact:true}).waitFor();
+  await page.getByText('2 sinh viên',{exact:true}).waitFor();
   assert.equal(await button(page, 'Tìm kiếm').count(), 0);
   await assertCleanViewport(page, 'compact overview', output + '/compact-1920.png');
   assert.equal(fixture.writes.length, 0);
@@ -64,26 +82,27 @@ test('class search filters while typing, preserves status and keeps full-class t
   await page.waitForURL(url => url.searchParams.get('keyword') === 'không tìm thấy');
   await page.getByText('Không có sinh viên khớp bộ lọc', { exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('status'), 'WAITING_SELF');
-  const filters = page.getByRole('search', { name: 'Lọc sinh viên trong lớp', exact: true });
-  assert.equal(await filters.getByText('Sĩ số', { exact: true }).locator('..').getByRole('definition').innerText(), '2');
-  assert.equal(await filters.getByText('SV đã xác nhận', { exact: true }).locator('..').getByRole('definition').innerText(), '1 / 2');
+  await page.getByText('2 sinh viên',{exact:true}).waitFor();
+  await page.getByText(/Đã xác nhận 1\/2/).waitFor();
   await button(page, 'Xóa bộ lọc').click();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().waitFor();
   assert.equal(await search.inputValue(), '');
   assert.equal(await status.inputValue(), 'ALL');
   await search.fill('00010001');
   await page.waitForURL(url => url.searchParams.get('keyword') === '00010001');
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).waitFor();
   assert.equal(fixture.writes.length, 0);
 });
 
 test('a pending class search is canceled when leaving the overview', async t => {
-  const { page, fixture } = await session(t);
+  const { page, fixture } = await session(t,{pagedClasses:true});
   await openOverview(page);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
   await page.getByLabel('Tìm MSSV hoặc họ tên', { exact: true }).fill('không được tự mở lại lớp');
   await page.getByRole('link', { name: 'Về danh sách lớp', exact: true }).click();
   await page.getByRole('heading', { name: 'Danh sách lớp được giao', exact: true }).waitFor();
-  await page.waitForTimeout(400);
+  await page.clock.fastForward(1000);
   assert.equal(new URL(page.url()).searchParams.get('classRoundId'), null);
   assert.equal(new URL(page.url()).searchParams.get('keyword'), null);
   assert.equal(fixture.writes.length, 0);
@@ -92,32 +111,27 @@ test('a pending class search is canceled when leaving the overview', async t => 
 test('class context separates lifecycle milestones and keeps assessment progress in its tab', async t => {
   const { page, fixture } = await session(t);
   await openOverview(page);
-  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
-  await context.waitFor();
-  assert.match(await context.innerText(), /25T1[\s\S]*Đợt đánh giá học kỳ I[\s\S]*Học kỳ I năm học 2025–2026/);
-  for (const [label, value] of [['Đợt đánh giá', 'Đang mở'], ['Điểm lớp', 'Chưa chốt'], ['Hồ sơ', 'Chưa kiểm tra']]) {
-    assert.equal(await context.getByText(label, { exact: true }).locator('..').getByRole('definition').innerText(), value);
-  }
-  assert.equal(await context.getByText('SV đã xác nhận', { exact: true }).count(), 0);
-  const panel = page.getByRole('tabpanel', { name: 'Chấm điểm', exact: true });
-  assert.equal(await panel.getByText('SV đã xác nhận', { exact: true }).count(), 1);
-  assert.equal(await panel.getByText('LT thực sự đã chấm', { exact: true }).count(), 1);
-  assert.deepEqual(await page.getByRole('tablist', { name: 'Công việc của lớp', exact: true }).getByRole('tab').allTextContents(), ['Chấm điểm', 'Họp lớp', 'Hồ sơ']);
+  await page.getByRole('heading',{name:'25T1',exact:true}).waitFor();
+  await page.getByText('Đang chấm điểm',{exact:true}).waitFor();
+  await page.getByRole('tabpanel').getByText(/Đã xác nhận 1\/2.*Đã chấm 0\/2/).waitFor();
+  assert.deepEqual(await page.getByRole('tablist', { name: 'Công việc của lớp', exact: true }).getByRole('tab').allTextContents(), ['Sinh viên', 'Họp lớp', 'Hồ sơ lớp']);
   assert.equal(fixture.writes.length, 0);
 });
 
-test('the five-column class roster places confirmation and scoring states beside their scores', async t => {
+test('the six-column class roster places confirmation and scoring states beside their scores', async t => {
   const { page, fixture } = await session(t, { ready: true });
   await openOverview(page);
   const table = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
-  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['MSSV', 'Họ tên', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác']);
+  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['MSSV', 'Họ tên', 'Điểm SV', 'Điểm lớp', 'Trạng thái', 'Thao tác']);
   const confirmed = table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell');
-  assert.equal(await confirmed.count(), 5);
-  assert.match(await confirmed.nth(2).innerText(), /^4,0[\s\S]*Đã xác nhận$/);
-  assert.match(await confirmed.nth(3).innerText(), /^0,0[\s\S]*Đã chấm[\s\S]*Chưa chính thức$/);
+  assert.equal(await confirmed.count(),6);
+  assert.equal(await confirmed.nth(2).innerText(),'4,0');
+  assert.equal(await confirmed.nth(3).innerText(),'0,0');
+  assert.equal(await confirmed.nth(4).innerText(),'Đã chấm');
   const unconfirmed = table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell');
-  assert.match(await unconfirmed.nth(2).innerText(), /^0,0[\s\S]*Chưa xác nhận[\s\S]*Đã hết hạn$/);
-  assert.match(await unconfirmed.nth(3).innerText(), /^—[\s\S]*Chưa chấm$/);
+  assert.equal(await unconfirmed.nth(2).innerText(),'—');
+  assert.equal(await unconfirmed.nth(3).innerText(),'—');
+  assert.equal(await unconfirmed.nth(4).innerText(),'Hết hạn tự đánh giá');
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -128,37 +142,36 @@ test('class roster empty states distinguish a filtered result from an out-of-ran
   await page.waitForURL(url => url.searchParams.get('keyword') === 'Không tìm thấy');
   await page.getByText('Không có sinh viên khớp bộ lọc', { exact: true }).waitFor();
   await button(page, 'Xóa bộ lọc').click();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('keyword'), null);
   await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&classRoundId=801&page=1');
   await page.getByText('Trang sinh viên ngoài phạm vi', { exact: true }).waitFor();
   assert.equal(await button(page, 'Xóa bộ lọc').count(), 0);
   await button(page, 'Về trang đầu').click();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), null);
   assert.equal(fixture.writes.length, 0);
 });
 
 test('empty class assignments and an empty class roster do not suggest clearing nonexistent filters', async t => {
   const assignments = await session(t, { empty: true });
-  await assignments.page.getByText('Chưa có lớp được giao', { exact: true }).waitFor();
+  await assignments.page.getByText('Không có lớp được phân công', { exact: true }).waitFor();
   assert.equal(await button(assignments.page, 'Xóa bộ lọc').count(), 0);
   assert.equal(await button(assignments.page, 'Về trang đầu').count(), 0);
   const roster = await session(t, { rows: [] });
-  await roster.page.getByRole('link', { name: 'Mở lớp', exact: true }).click();
   await roster.page.getByText('Chưa có sinh viên trong lớp–đợt', { exact: true }).waitFor();
   assert.equal(await button(roster.page, 'Xóa bộ lọc').count(), 0);
   assert.equal(await roster.page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 0);
   assert.equal(assignments.fixture.writes.length + roster.fixture.writes.length, 0);
 });
 test('class lifecycle tabs support keyboard navigation and label their active content', async t => {
-  const { page, fixture } = await session(t);
+  const { page, fixture } = await session(t,{pagedClasses:true});
   const active = page.getByRole('tab', { name: 'Hiện hành', exact: true });
   const history = page.getByRole('tab', { name: 'Lịch sử', exact: true });
   await active.focus();
   await active.press('End');
   await page.getByRole('tab', { name: 'Lịch sử', selected: true, exact: true }).waitFor();
-  await page.getByText('Đợt đã công bố', { exact: true }).waitFor();
+  await page.getByText('Đợt đã công bố', { exact: true }).first().waitFor();
   const panel = page.getByRole('tabpanel');
   assert.equal(await history.getAttribute('aria-controls'), await panel.getAttribute('id'));
   assert.equal(await panel.getAttribute('aria-labelledby'), await history.getAttribute('id'));
@@ -167,7 +180,7 @@ test('class lifecycle tabs support keyboard navigation and label their active co
   assert.equal(new URL(page.url()).searchParams.get('roundLifecycle'), 'HISTORY');
   await history.press('ArrowLeft');
   await page.getByRole('tab', { name: 'Hiện hành', selected: true, exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Mở lớp', exact: true }).waitFor();
+  await page.getByRole('link', { name: /Mở lớp/ }).first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('roundLifecycle'), 'ACTIVE');
   assert.equal(await active.evaluate(node => node === document.activeElement), true);
   assert.equal(fixture.writes.length, 0);
@@ -175,20 +188,19 @@ test('class lifecycle tabs support keyboard navigation and label their active co
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await assertCleanViewport(page);
-    await page.screenshot({ path: `${output}/class-tabs-${viewport.width}x${viewport.height}.png` });
+    await capture(page, `${output}/class-tabs-${viewport.width}x${viewport.height}.png`, { intermediate: true });
   }
 });
 
 test('small class collections omit unnecessary pagination controls', async t => {
   const { page, fixture } = await session(t);
-  await page.getByRole('link', { name: 'Mở lớp', exact: true }).waitFor();
   assert.equal(await page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 0);
   assert.equal(await button(page, 'Trang sau').count(), 0);
   await openOverview(page);
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 2);
+  assert.equal(await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).count(), 1);
   assert.equal(await page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 0);
   assert.equal(await button(page, 'Trang sau').count(), 0);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Còn 1 phiếu chặn chốt.', { exact: true }).waitFor();
   assert.equal(await dialog.getByRole('listitem').count(), 1);
@@ -198,21 +210,20 @@ test('small class collections omit unnecessary pagination controls', async t => 
 });
 
 test('out-of-range assigned class pages retain a route back to the first page', async t => {
-  const { page, fixture } = await session(t);
-  await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&page=1');
+  const { page, fixture } = await session(t,{pagedClasses:true});
+  await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&page=3');
   await page.getByText('Trang lớp ngoài phạm vi', { exact: true }).waitFor();
   await button(page, 'Về trang đầu').click();
-  await page.getByRole('link', { name: 'Mở lớp', exact: true }).waitFor();
+  await page.getByRole('link', { name: /Mở lớp/ }).first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), null);
-  assert.equal(await page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 1);
   assert.equal(fixture.writes.length, 0);
 });
 
 test('class leader opens the assigned class and saves only the original class score strings', async t => {
   const { page, fixture } = await session(t);
-  await page.getByRole('link', { name: 'Mở lớp', exact: true }).click();
-  await page.getByRole('heading', { name: 'Tổng quan lớp–đợt', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+  await openOverview(page);
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
   const score = page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true });
   assert.equal(await score.inputValue(), '2,0');
@@ -229,7 +240,7 @@ test('class leader opens the assigned class and saves only the original class sc
 test('a close HTTP 500 reports an uncertain outcome and offers only a read retry until reconciled', async t => {
   const { page, fixture } = await session(t, { ready: true, uncertainLockStatus: 500, failReadAfterLock: true });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   await button(dialog, 'Chốt điểm lớp').click();
@@ -246,15 +257,15 @@ test('before the class window only the roster and self confirmation progress are
   assert.equal(await page.getByText(/LT đã chấm/).count(), 0);
   await openOverview(page);
   const roster = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
-  assert.deepEqual(await roster.getByRole('columnheader').allTextContents(), ['MSSV', 'Họ tên', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác']);
+  assert.deepEqual(await roster.getByRole('columnheader').allTextContents(),['MSSV','Họ tên','Tự đánh giá']);
   assert.equal(await roster.getByText('Đã xác nhận', { exact: true }).count(), 1);
   assert.equal(await roster.getByText('Chưa xác nhận', { exact: true }).count(), 1);
   assert.equal(await roster.getByText(/^[0-9]+,[0-9]$/).count(), 0);
   assert.equal(await roster.getByText('Đã chấm', { exact: true }).count(), 0);
   assert.equal(await roster.getByText('Chưa chấm', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('option', { name: 'Chờ LT chấm', exact: true }).count(), 0);
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
   assert.equal(fixture.calls.some(call => /\/phieu\/\d+$/.test(call.path)), false);
   await page.goto(harness.origin + '/lop/drl?classRoundId=801&ballotId=701');
   await page.getByRole('alert').filter({ hasText: 'Thao tác hiện chưa được phép theo lịch hoặc trạng thái.' }).waitFor();
@@ -264,8 +275,8 @@ test('before the class window only the roster and self confirmation progress are
 test('an advisor sees confirmed self scores without suggestions or class write controls', async t => {
   const { page, fixture } = await session(t, { readOnly: true });
   await openOverview(page);
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
+  await page.getByRole('link', { name: 'Xem phiếu', exact: true }).first().click();
   const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
   await table.waitFor();
   assert.equal(await page.getByText(/Các ô đang gợi ý/).count(), 0);
@@ -310,8 +321,8 @@ test('advisor ballot separates the locked class result from a zero adjustment an
     await assertCleanViewport(page, 'adjusted class ballot', `${output}/adjusted-ballot-${viewport.width}.png`);
   }
   await page.setViewportSize(VIEWPORTS[0]);
-  await page.getByRole('link', { name: 'Về tổng quan lớp' }).click();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên' }).click();
+  await page.getByRole('link', { name: 'Xem phiếu', exact: true }).nth(1).click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp' }).waitFor();
   assert.equal(await page.getByText('MSSV 00010002', { exact: true }).count(), 1);
   assert.deepEqual(await value('Điểm lớp chốt'), ['0,0 · Kém', 'Không tự đánh giá']);
@@ -328,7 +339,8 @@ test('advisor ballot separates the locked class result from a zero adjustment an
 test('an unconfirmed student never exposes personal draft values or a class suggestion', async t => {
   const { page, fixture } = await session(t);
   await openOverview(page);
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
+  assert.equal(await page.getByRole('row').filter({hasText:'00010002'}).getByRole('link').count(),0);
+  await page.goto(harness.origin+'/lop/drl?classRoundId=801&ballotId=702');
   await page.getByText('Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.', { exact: true }).waitFor();
   assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
   const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
@@ -341,32 +353,29 @@ test('an unconfirmed student never exposes personal draft values or a class sugg
 test('saving a real zero and closing the class preserves the two zero sources and the real class-scored counter', async t => {
   const { page, fixture } = await session(t);
   await openBallot(page);
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
   await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).fill('0');
   await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 2.1', exact: true }).fill('0');
   await button(page, 'Lưu điểm lớp').click();
   await page.getByText('Đã lưu điểm lớp.', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
-  await button(page, 'Chốt điểm lớp').click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên', exact: true }).click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   await button(dialog, 'Chốt điểm lớp').click();
   await page.getByText('Đã chốt điểm lớp.', { exact: true }).waitFor();
-  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
-  assert.equal(await context.getByText('Điểm lớp', { exact: true }).locator('..').getByRole('definition').innerText(), 'Đã chốt');
-  assert.equal(await context.getByText('Hồ sơ', { exact: true }).locator('..').getByRole('definition').innerText(), 'Chưa kiểm tra');
-  await page.getByText('Hoàn tất sau chốt', { exact: true }).waitFor();
+  await page.getByText('Đã chốt điểm',{exact:true}).waitFor();
+  await page.getByText('1 sinh viên được chấm · 1 sinh viên không tự đánh giá').waitFor();
   const table = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
   await table.getByText('Không tự đánh giá', { exact: true }).waitFor();
   assert.equal(await table.locator('tbody').getByText('LT chấm', { exact: true }).count(), 1);
-  assert.match(await table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell').nth(3).innerText(), /^0,0[\s\S]*Đã chấm[\s\S]*LT chấm$/);
-  assert.match(await table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell').nth(3).innerText(), /^0,0[\s\S]*Chưa chấm[\s\S]*Không tự đánh giá$/);
-  assert.equal(await page.getByText('LT thực sự đã chấm', { exact: true }).locator('..').getByRole('definition').innerText(), '1 / 2');
-  assert.equal(await page.getByText('Hoàn tất sau chốt', { exact: true }).locator('..').getByRole('definition').innerText(), '2');
+  for (const code of ['00010001','00010002']) {
+    assert.equal(await table.getByRole('row').filter({hasText:code}).getByRole('cell').nth(3).innerText(),'0,0');
+  }
   assert.deepEqual(fixture.writes.map(write => write.method), ['PUT', 'POST']);
   assert.equal(fixture.writes[1].headers['if-match'], undefined);
   assert.equal(fixture.writes[1].headers['idempotency-key'], undefined);
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
 });
 
 for (const deniedStatus of ['BLOCKING', 'ALL']) test(`class access lost while reading ${deniedStatus} clears roster, context and close dialog`, async t => {
@@ -375,11 +384,10 @@ for (const deniedStatus of ['BLOCKING', 'ALL']) test(`class access lost while re
   await openOverview(page);
   assert.equal(await page.getByText('00010002', { exact: true }).count(), 1);
   options.deniedStatus = deniedStatus;
-  await button(page, 'Chốt điểm lớp').click();
-  const error = deniedStatus === 'BLOCKING' ? 'Không tìm thấy lớp hoặc phiếu trong phạm vi được phép.' : 'Bạn không còn quyền thực hiện thao tác này.';
-  await page.getByText(error).waitFor({ state: 'attached' });
+  await button(page, 'Kiểm tra và chốt điểm').click();
+  await page.getByText('Không còn quyền xem dữ liệu lớp').waitFor();
   assert.equal(await page.getByRole('dialog', { includeHidden: true }).count(), 0);
-  assert.equal(await page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', includeHidden: true }).count(), 0);
+  assert.equal(await page.getByRole('heading',{name:'25T1',includeHidden:true}).count(),0);
   assert.doesNotMatch(await page.locator('body').textContent(), /00010001|00010002|Trần Minh Bình/);
   const readsBeforeRetry = fixture.calls.filter(call => call.path === classEndpoint + '/801').length;
   options.deniedStatus = undefined;
@@ -393,11 +401,11 @@ for (const deniedStatus of ['BLOCKING', 'ALL']) test(`class access lost while re
 test('a blocked close dialog explains the blocker and opens its ballot without sending a close command', async t => {
   const { page, fixture } = await session(t);
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('LT chưa lưu đủ điểm', { exact: true }).waitFor();
   assert.equal(await button(dialog, 'Chốt điểm lớp').isDisabled(), true);
-  await dialog.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await dialog.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
   assert.equal(fixture.writes.length, 0);
   assert.ok(fixture.calls.some(call => call.path === classEndpoint + '/801/phieu' && new URLSearchParams(call.query).get('status') === 'BLOCKING'));
@@ -410,7 +418,7 @@ for (const ready of [true, false]) {
     // The roster has changed since the overview response, even if its total is now zero.
     const latest = classFixture({ ready: !ready });
     fixture.rows = latest.rows;
-    await button(page, 'Chốt điểm lớp').click();
+    await button(page, 'Kiểm tra và chốt điểm').click();
     const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
     await dialog.getByRole('alert').waitFor({ timeout: 3000 });
     assert.equal(await button(dialog, 'Chốt điểm lớp').isDisabled(), true);
@@ -426,7 +434,7 @@ for (const ready of [true, false]) {
 test('a changing close condition refreshes the overview and keeps a disabled blocker dialog open', async t => {
   const { page, fixture } = await session(t, { ready: true, lockConflict: true });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   const readsBeforeClose = fixture.calls.filter(call => call.path === classEndpoint + '/801' && call.method === 'GET').length;
@@ -542,14 +550,14 @@ test('a pending class save cannot be submitted a second time', async t => {
 test('a close committed before HTTP 504 is reconciled from the lock marker without another POST', async t => {
   const { page, fixture } = await session(t, { ready: true, uncertainLockStatus: 504, commitLockBeforeError: true });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   await button(dialog, 'Chốt điểm lớp').click();
-  await page.getByText('Hoàn tất sau chốt', { exact: true }).waitFor();
+  await page.getByText('Đã chốt điểm',{exact:true}).waitFor();
   await page.getByText('Không tự đánh giá', { exact: true }).waitFor();
   await page.getByText('Lớp đã chốt điểm. Kết quả đã được đối chiếu từ máy chủ.', { exact: true }).waitFor();
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
   assert.equal(fixture.writes.length, 1);
   assert.ok(fixture.context.classLockedAt);
 });
@@ -557,7 +565,7 @@ test('a close committed before HTTP 504 is reconciled from the lock marker witho
 test('a successful close with a read failure retains success and retries only the class read', async t => {
   const { page, fixture } = await session(t, { ready: true, failReadAfterLock: true });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   await button(dialog, 'Chốt điểm lớp').click();
@@ -565,9 +573,9 @@ test('a successful close with a read failure retains success and retries only th
   await page.getByText('Đã chốt điểm lớp.', { exact: true }).waitFor();
   fixture.recover();
   await button(page, 'Thử đọc lại').first().click();
-  await page.getByText('Hoàn tất sau chốt', { exact: true }).waitFor();
+  await page.getByText('Đã chốt điểm',{exact:true}).waitFor();
   assert.equal(fixture.writes.length, 1);
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
 });
 
 test('a class ballot reaching its deadline keeps local scores and stops the save command', async t => {
@@ -605,16 +613,16 @@ test('losing read permission clears the student and local class scores from the 
 test('a dirty class ballot confirms leaving and returns to the same roster filters', async t => {
   const { page, fixture } = await session(t);
   await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&classRoundId=801&keyword=00010001&status=WAITING_CLASS&size=50');
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).click();
   await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).fill('3,0');
-  await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Rời phiếu?', exact: true });
   await dialog.waitFor();
   await button(dialog, 'Tiếp tục chỉnh sửa').click();
   assert.equal(await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).inputValue(), '3,0');
-  await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên', exact: true }).click();
   await button(dialog, 'Bỏ thay đổi và rời').click();
-  await page.getByRole('heading', { name: 'Tổng quan lớp–đợt', exact: true }).waitFor();
+  await page.getByRole('tab',{name:'Sinh viên',selected:true}).waitFor();
   const params = new URL(page.url()).searchParams;
   assert.equal(params.get('keyword'), '00010001');
   assert.equal(params.get('status'), 'WAITING_CLASS');
@@ -625,11 +633,11 @@ test('a dirty class ballot confirms leaving and returns to the same roster filte
 
 test('history is selected through its lifecycle query and exposes no class close command', async t => {
   const { page, fixture } = await session(t);
-  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
-  await page.getByText('Đợt đã công bố', { exact: true }).waitFor();
+  await button(page,'Đổi lớp').click();
+  await page.getByText('Đợt đã công bố', { exact: true }).first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('roundLifecycle'), 'HISTORY');
   assert.equal(await page.getByRole('tab', { name: 'Lịch sử', exact: true }).getAttribute('aria-selected'), 'true');
-  assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
+  assert.equal(await button(page, 'Kiểm tra và chốt điểm').count(), 0);
   assert.ok(fixture.calls.some(call => new URLSearchParams(call.query).get('roundLifecycle') === 'HISTORY'));
 });
 
@@ -648,20 +656,20 @@ for (const trigger of ['focus', 'dialog']) {
     fixture.rows = fixture.rows.map(row => row.ballotId === '701' ? { ...row, classScored: true, classScoredAt: new Date().toISOString(), classTotal: '4.0', blockingReasons: [] } : row);
     if (trigger === 'focus') {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await page.getByText('Phiếu chặn chốt', { exact: true }).locator('..').getByText('0', { exact: true }).waitFor();
+      await page.getByText(/Đã chấm 1\/2/).waitFor();
     }
-    await button(page, 'Chốt điểm lớp').click();
+    await button(page, 'Kiểm tra và chốt điểm').click();
     const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
     await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
     assert.equal(await button(dialog, 'Chốt điểm lớp').isEnabled(), true);
-    assert.match(await dialog.innerText(), /LT thực sự đã chấm 1/);
+    assert.match(await dialog.innerText(), /Đã chấm 1/);
     assert.equal(fixture.writes.length, 0);
     assert.ok(fixture.calls.filter(call => call.path === classEndpoint + '/801' && call.method === 'GET').length >= 2);
   });
 }
 
 test('returning from a class overview keeps the assigned list page and size after changing the roster size', async t => {
-  const { page, fixture } = await session(t, { pagedClasses: true, readOnly: true });
+  const { page, fixture } = await session(t, { pagedClasses: true, readOnly: true, context:{className:"Z25T1"} });
   makeLargeClass(fixture);
   await button(page, 'Trang sau').click();
   await page.getByText('Hiển thị 21–21 / 21 bản ghi', { exact: true }).waitFor();
@@ -685,7 +693,7 @@ test('blocker pagination shows server pages while retaining the full class block
   const { page, fixture } = await session(t);
   makeLargeClass(fixture);
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Còn 21 phiếu chặn chốt.', { exact: true }).waitFor();
   assert.equal(await dialog.getByRole('listitem').count(), 20);
@@ -707,7 +715,7 @@ test('a shrinking blocker list retains recovery without declaring the class read
   const { page, fixture } = await session(t);
   makeLargeClass(fixture);
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Còn 21 phiếu chặn chốt.', { exact: true }).waitFor();
   await button(dialog, 'Trang sau').click();
@@ -730,15 +738,17 @@ test('a shrinking blocker list retains recovery without declaring the class read
 test('returning from a ballot restores the exact server roster page', async t => {
   const { page, fixture } = await session(t);
   makeLargeClass(fixture);
+  await page.reload();
+  await page.getByRole('tab',{name:'Sinh viên'}).waitFor();
   await openOverview(page);
   await button(page, 'Trang sau').click();
   await page.getByText('Hiển thị 21–21 / 21 bản ghi', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên', exact: true }).click();
   await page.getByText('Hiển thị 21–21 / 21 bản ghi', { exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), '1');
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 1);
+  assert.equal(await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).count(), 1);
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -749,15 +759,14 @@ test('a late class ballot response cannot replace the student selected after nav
   const { page, fixture } = await session(t, { delayedBallot: '701', detailReadDelay });
   await openOverview(page);
   const firstRead = page.waitForRequest(request => request.url().endsWith('/801/phieu/701'));
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+  await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().click();
   await firstRead;
-  await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
+  await page.getByRole('link', { name: 'Danh sách sinh viên', exact: true }).click();
+  await page.goto(harness.origin+'/lop/drl?classRoundId=801&ballotId=702');
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
   const unconfirmed = page.getByText('Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.', { exact: true });
   await unconfirmed.waitFor();
-  release();
-  await page.waitForLoadState('networkidle');
+  await releasePreviousRead(page, firstRead, release);
   assert.equal(await unconfirmed.count(), 1);
   assert.equal(await page.getByRole('textbox', { name: /^Điểm lớp tiêu chí / }).count(), 0);
   assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
@@ -796,7 +805,7 @@ test('losing only class write capability preserves local input and leaves the ba
 test('a ready class can still be closed after the class score deadline', async t => {
   const { page, fixture } = await session(t, { ready: true, context: { classDeadline: new Date(Date.now() - 1000).toISOString() } });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   assert.equal(await button(dialog, 'Chốt điểm lớp').isEnabled(), true);
@@ -811,7 +820,7 @@ test('a pending class close disables confirmation and sends exactly one command'
   t.after(() => release());
   const { page, fixture } = await session(t, { ready: true, holdLock });
   await openOverview(page);
-  await button(page, 'Chốt điểm lớp').click();
+  await button(page, 'Kiểm tra và chốt điểm').click();
   const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   const request = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/801/chot-diem'));
@@ -825,62 +834,41 @@ test('a pending class close disables confirmation and sends exactly one command'
   assert.equal(fixture.writes.length, 1);
 });
 
-for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the class ballot footer at ${viewport.width}x${viewport.height}`, async t => {
-  const form = personalFixture({ fullForm: true }).detail.form;
-  const { page, fixture } = await session(t, { viewport, form });
-  await openBallot(page);
-  const footer = button(page, 'Lưu điểm lớp');
-  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
-  const point = await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).evaluate(element => {
-    const rect = element.getBoundingClientRect();
-    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
-  });
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, 12000);
-  await page.waitForFunction(() => {
-    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu điểm lớp');
-    const rect = footer?.getBoundingClientRect();
-    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
-  });
-  assert.equal(fixture.writes.length, 0);
-  await assertCleanViewport(page);
-  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
-});
-
 for (const viewport of VIEWPORTS) {
   test(`class list, overview, long ballot and close dialog fit ${viewport.width}x${viewport.height} with local table scrolling`, async t => {
     const form = personalFixture({ fullForm: true }).detail.form;
-    const { page } = await session(t, { viewport, form });
+    const { page, fixture } = await session(t, { viewport, form });
     await assertCleanViewport(page, 'class list', `${output}/list-${viewport.width}.png`);
     await assertNoA11yViolations(page, 'class list');
     await openOverview(page);
     await assertCleanViewport(page, 'class overview', `${output}/overview-${viewport.width}.png`);
     await assertNoA11yViolations(page, 'class overview');
-    await button(page, 'Chốt điểm lớp').click();
+    await button(page, 'Kiểm tra và chốt điểm').click();
     const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
     await dialog.getByText('LT chưa lưu đủ điểm', { exact: true }).waitFor();
     await assertCleanViewport(page, 'class close dialog', `${output}/close-${viewport.width}.png`);
     await assertNoA11yViolations(page, 'class close dialog');
     await page.keyboard.press('Escape');
-    await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+    await page.getByRole('link', { name: /^(Chấm điểm|Xem phiếu|Xem\/Sửa)$/ }).first().click();
     const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
     await table.waitFor();
     await assertCleanViewport(page, 'long class ballot', `${output}/ballot-${viewport.width}.png`);
     await assertNoA11yViolations(page, 'long class ballot');
     assert.equal(await table.getByRole('textbox').count(), 16);
+    await assertBallotScroll(page, table, button(page, 'Lưu điểm lớp'), fixture, output);
     if (viewport.width < 640) {
       const scroll = page.getByRole('region', { name: 'Bảng điểm lớp, có thể cuộn ngang', exact: true });
       assert.equal(await scroll.evaluate(element => element.scrollWidth > element.clientWidth), true);
       await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       assert.ok(await scroll.evaluate(element => element.scrollLeft) > 0);
       await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).focus();
-      await page.screenshot({ path: `${output}/ballot-score-${viewport.width}.png` });
+      await capture(page, `${output}/ballot-score-${viewport.width}.png`, { intermediate: true });
     }
   });
 }
 
-for (const viewport of VIEWPORTS) test(`DRL-117 class roster shows final score only for adjustments at ${viewport.width}`, async t => {
-  const { page, fixture } = await session(t, { viewport, readOnly: true, context: {
+test('DRL-117 class roster shows final score only for adjustments across viewports', async t => {
+  const { page, fixture } = await session(t, { readOnly: true, context: {
     classLockedAt: '2026-12-22T10:00:00Z', classScoredCount: 1, completedCount: 2, blockerCount: 0,
   } });
   fixture.rows = [
@@ -888,15 +876,99 @@ for (const viewport of VIEWPORTS) test(`DRL-117 class roster shows final score o
       officeTotal: '0.0', finalScore: '0.0', finalRating: null, blockingReasons: [] },
     { ...fixture.rows[1], classTotal: '0.0', classRating: 'Kém', finalScore: '0.0', finalRating: 'Kém' },
   ];
-  await openOverview(page);
-  const adjusted = page.getByRole('row').filter({ hasText: '00010001' });
-  const unchanged = page.getByRole('row').filter({ hasText: '00010002' });
-  assert.equal(await adjusted.getByText('7,5 Khá', { exact: true }).count(), 1);
-  assert.equal(await adjusted.getByText('CTSV 0,0', { exact: true }).count(), 1);
-  assert.equal(await adjusted.getByText('Điểm cuối 0,0', { exact: true }).count(), 1);
-  assert.equal(await unchanged.getByText('0,0 Kém', { exact: true }).count(), 1);
-  assert.equal(await unchanged.getByText(/Điểm cuối/).count(), 0);
-  await adjusted.getByText('Điểm cuối 0,0', { exact: true }).scrollIntoViewIfNeeded();
-  await assertCleanViewport(page, 'class adjustment', output + '/adjustment-' + viewport.width + '.png');
+  await page.reload();
+  await page.getByRole('link',{name:'Xem phiếu'}).first().waitFor();
+  await checkViewports(page, async viewport => {
+    const adjusted = page.getByRole('row').filter({ hasText: '00010001' });
+    const unchanged = page.getByRole('row').filter({ hasText: '00010002' });
+    assert.equal(await adjusted.getByText('7,5', {exact:true}).count(),1);
+    await adjusted.getByText('Khá',{exact:true}).waitFor();
+    assert.equal(await adjusted.getByText('CTSV 0,0', { exact: true }).count(), 1);
+    assert.equal(await adjusted.getByText('Điểm cuối 0,0', { exact: true }).count(), 1);
+    await unchanged.getByText('0,0',{exact:true}).waitFor();
+    await unchanged.getByText('Kém',{exact:true}).waitFor();
+    assert.equal(await unchanged.getByText(/Điểm cuối/).count(), 0);
+    await adjusted.getByText('Điểm cuối 0,0', { exact: true }).scrollIntoViewIfNeeded();
+    await assertCleanViewport(page, 'class adjustment', output + '/adjustment-' + viewport.width + '.png');
+  });
   assert.equal(fixture.writes.length, 0);
+});
+
+test('GVCN · mở thẳng lớp duy nhất và chỉ đọc', async t => {
+  const {page} = await session(t,{readOnly:true});
+  await page.getByRole('tab',{name:'Sinh viên',selected:true}).waitFor();
+  assert.equal(await page.getByRole('tab').count(),3);
+  assert.equal(await button(page,'Chốt điểm lớp').count(),0);
+  await page.getByRole('link',{name:'Xem phiếu'}).first().click();
+  await button(page,'Sinh viên tiếp theo').click();
+  await page.getByText('2/2',{exact:true}).waitFor();
+});
+
+test('GVCN · trước khung lớp không gọi phiếu, họp hay hồ sơ', async t=>{
+  const {page,fixture}=await session(t,{readOnly:true,context:{scoreVisible:false}});
+  await page.getByRole('columnheader',{name:'Tự đánh giá'}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Xem phiếu'}).count(),0);
+  for(const name of ['Họp lớp','Hồ sơ lớp']){
+    await page.getByRole('tab',{name}).click();
+    await page.getByText('Chưa đến khung lớp',{exact:true}).waitFor();
+  }
+  assert.equal(fixture.calls.some(({path})=>/hop$|ho-so$|diem-danh$|phieu\//.test(path)),false);
+  assert.equal(fixture.writes.length,0);
+});
+test('GVCN · chuyển lịch sử và mở kết quả lớp',async t=>{
+  const {page,fixture}=await session(t,{readOnly:true,context:{semesterCode:'2510'}});
+  await button(page,'Đổi lớp').click();
+  await page.getByText('Năm học 2025–2026').waitFor();
+  await page.getByRole('combobox',{name:'Học kỳ'}).selectOption('I');
+  fixture.context={...fixture.context,roundStatus:'PUBLISHED',classLockedAt:new Date().toISOString(),completedCount:2};
+  await page.getByRole('link',{name:'25T1'}).click();
+  await page.getByRole('tab',{name:'Kết quả sinh viên'}).waitFor();
+  await page.getByRole('columnheader',{name:'Điểm cuối'}).waitFor();
+  assert.equal(fixture.writes.length,0);
+});
+
+test('GVCN · thu hồi quyền lớp dọn dữ liệu sinh viên',async t=>{
+  const options={readOnly:true};
+  const {page}=await session(t,options);
+  await page.getByText('00010001',{exact:true}).waitFor();
+  options.deniedStatus='ALL';
+  await button(page,'Làm mới').click();
+  await page.getByText('Không còn quyền xem dữ liệu lớp').waitFor();
+  assert.equal(await page.getByText('25T1',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('table').count(),0);
+});
+test('GVCN · khôi phục bộ lọc sinh viên sau khi chuyển tab',async t=>{
+  const {page}=await session(t,{readOnly:true});
+  const search=page.getByRole('searchbox',{name:'Tìm MSSV, họ tên'});
+  await search.fill('00010001');
+  await page.getByText('00010001',{exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Hồ sơ lớp'}).click();
+  await page.getByText('Lớp trưởng chưa chốt điểm lớp.').waitFor();
+  await button(page,'Xem sinh viên →').click();
+  await page.getByText('00010001',{exact:true}).waitFor();
+  assert.equal(await search.inputValue(),'00010001');
+  assert.equal(await page.getByText('00010002',{exact:true}).count(),0);
+  for(const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    const action=await page.getByRole('link',{name:'Xem phiếu'}).boundingBox();
+    assert.ok(action && action.x+action.width<=viewport.width,'Xem phiếu phải nằm trong chiều rộng màn hình');
+    await assertCleanViewport(page,'GVCN danh sách',output+'/gv-list-'+viewport.width+'.png');
+    await assertNoA11yViolations(page,'gv-list-'+viewport.width);
+  }
+});
+
+test('LT · lưu tại chỗ và chuyển đúng phiếu tiếp theo khi danh sách chờ chấm thu hẹp',async t=>{
+  const {page,fixture}=await session(t);
+  fixture.rows=[fixture.rows[0],{...fixture.rows[0],ballotId:'702',studentId:'502',studentCode:'00010002',studentName:'Trần Minh Bình'}];
+  await page.getByRole('combobox',{name:'Trạng thái'}).selectOption('WAITING_CLASS');
+  await page.getByText('00010002',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Chấm điểm',exact:true}).first().click();
+  await page.getByText('1/2',{exact:true}).waitFor();
+  await button(page,'Lưu điểm lớp').click();
+  await page.getByText('Đã lưu điểm lớp.',{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('ballotId'),'701');
+  await button(page,'Sinh viên tiếp →').click();
+  await page.getByText('MSSV 00010002',{exact:true}).waitFor();
+  assert.equal(fixture.writes.length,1);
+  assert.equal(new URL(page.url()).searchParams.get('status'),'WAITING_CLASS');
 });

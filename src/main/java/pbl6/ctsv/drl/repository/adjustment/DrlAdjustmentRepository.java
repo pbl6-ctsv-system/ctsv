@@ -43,6 +43,46 @@ public final class DrlAdjustmentRepository {
         this.jdbc = jdbc;
     }
 
+    public record Candidate(long ballot, long student, long root, long classId, long facultyRound,
+                            long unit, boolean adjusted) {}
+
+    public record LookupScope(String maximum, boolean published) {}
+
+    public LookupScope lookupScope(long round) {
+        return jdbc.query("""
+                SELECT m.DiemToiDa,d.TrangThai FROM dbo.RLDot d JOIN dbo.RLBieuMau m ON m.ID=d.BieuMauID
+                WHERE d.ID=? AND d.TrangThai IN (1,2)
+                """, (rs, i) -> new LookupScope(rs.getBigDecimal(1).toPlainString(), rs.getInt(2) == 2), round)
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
+    }
+
+    // Only identifiers and presence of history. The result view is read for the requested page only.
+    public List<Candidate> candidates(long round) {
+        return jdbc.query("""
+                SELECT p.ID,p.SinhVienID,l.ID,l.LopID,k.ID,k.KhoaID,
+                       CASE WHEN EXISTS (SELECT 1 FROM dbo.RLDieuChinhDiem a WHERE a.PhieuID=p.ID)
+                            THEN 1 ELSE 0 END
+                FROM dbo.RLKhoaDot k JOIN dbo.RLLopDot l ON l.KhoaDotID=k.ID
+                JOIN dbo.RLPhieu p ON p.LopDotID=l.ID
+                WHERE k.DotID=? AND l.NgayChotLop IS NOT NULL AND l.NgayKhoaKy IS NOT NULL
+                  AND p.TongDiemLopChot IS NOT NULL ORDER BY p.ID
+                """, (rs, i) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4),
+                    rs.getLong(5), rs.getLong(6), rs.getBoolean(7)), round);
+    }
+
+    public Map<Long, ScoreRow> pageScores(long round, List<Long> ballots, boolean published) {
+        if (ballots.isEmpty()) return Map.of();
+        var rows = jdbc.query("""
+                SELECT r.PhieuID,r.SinhVienID,r.TongDiemLopChot,r.NguonDiemLopChot,r.XepLoaiLop,
+                       r.TongDiemCTSV,r.DiemCuoi,r.XepLoai,r.DaCongBo
+                FROM dbo.RLKetQuaSV r JOIN dbo.RLLopDot l ON l.ID=r.LopDotID
+                JOIN OPENJSON(?) WITH (ballot bigint '$') requested ON requested.ballot=r.PhieuID
+                WHERE r.DotID=? AND r.DaCongBo=? AND l.NgayKhoaKy IS NOT NULL
+                    AND l.NgayChotLop IS NOT NULL AND r.TongDiemLopChot IS NOT NULL
+                """, DrlAdjustmentRepository::score, ballots.toString(), round, published);
+        return rows.stream().collect(java.util.stream.Collectors.toMap(ScoreRow::ballot, row -> row));
+    }
+
     public long count(long root) {
         return jdbc.queryForObject("""
                 SELECT COUNT_BIG(*) FROM dbo.RLPhieu WHERE LopDotID=? AND TongDiemLopChot IS NOT NULL

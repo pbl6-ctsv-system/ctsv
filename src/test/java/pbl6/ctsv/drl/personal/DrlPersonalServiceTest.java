@@ -39,6 +39,7 @@ class DrlPersonalServiceTest {
     private DrlPersonalRepository repository;
     private DrlFormRepository forms;
     private FoundationAuthzPort authz;
+    private final StudentReferenceSource students = mock(StudentReferenceSource.class);
     private DrlPersonalService service;
 
     @BeforeEach
@@ -52,7 +53,15 @@ class DrlPersonalServiceTest {
         when(repository.serverTime()).thenReturn(NOW);
         when(repository.find(31)).thenReturn(Optional.of(row(RoundStatus.OPEN, false, null, 0, null)));
         when(forms.load(71)).thenReturn(form());
-        service = new DrlPersonalService(repository, forms, transactions, authz, mock(StudentReferenceSource.class));
+        service = new DrlPersonalService(repository, forms, transactions, authz, students);
+    }
+
+    @Test
+    void resolvesSemesterCodeWithoutParsingTheLabel() {
+        when(students.semesterIdentities(java.util.Set.of(91L))).thenReturn(
+                Map.of(91L, new StudentReferenceSource.SemesterIdentity(91, "2510", "Tên cũ")));
+        assertThat(service.detail(OWNER, 31).ballot()).extracting("semesterCode", "semesterName")
+                .containsExactly("2510", "Tên cũ");
     }
 
     @Test

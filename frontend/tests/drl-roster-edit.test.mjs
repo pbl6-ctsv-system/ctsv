@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/roster.ts');
-const errors = await import('../src/features/drl/roster/rosterErrors.ts');
-resolver.deregister();
+const api = await importTs('../src/features/drl/api/roster.ts');
+const errors = await importTs('../src/features/drl/roster/rosterErrors.ts');
 
 const base = '/api/ctsv/drl/quan-ly/dot/19/danh-sach-xet';
 const signal = new AbortController().signal;

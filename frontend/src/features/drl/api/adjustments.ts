@@ -1,7 +1,7 @@
 import { apiJson, downloadBlob, saveBlobAsFile } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
 import { isUtcTimestamp } from '../shared/roundTime';
-import { checkedId, isActions, isCount, isId, pagination, parseCollection, roundPath, type DrlCollection } from './codec';
+import { checkedId, checkedKeyword, isActions, isCount, isId, pagination, parseCollection, roundPath, type DrlCollection } from './codec';
 
 export interface ClassRow {
   roundId: string;
@@ -64,7 +64,11 @@ export async function adjustmentClasses(client: AuthClient, roundId: string, pag
 export async function adjustmentScores(client: AuthClient, target: ClassTarget, page: number, signal: AbortSignal) {
   const path = classPath(target) + '/phieu?' + pagination(page, size);
   const { data } = await apiJson<DrlCollection<ScoreRow>>(client, path, { signal });
-  return parseCollection(data, page, size, row => row?.classRoundId === target.classRoundId && isId(row.ballotId)
+  return parseCollection(data, page, size, row => validScore(row, target.classRoundId), target.roundId);
+}
+
+function validScore(row: ScoreRow, root: string) {
+  return row?.classRoundId === root && isId(row.ballotId)
     && isId(row.studentId) && typeof row.studentCode === 'string' && typeof row.studentName === 'string'
     && score(row.classTotal) && row.classTotal === row.lockedClassTotal
     && (row.lockedClassScoreSource === 'LT_CHAM' || row.lockedClassScoreSource === 'KHONG_TU_DANH_GIA')
@@ -72,7 +76,54 @@ export async function adjustmentScores(client: AuthClient, target: ClassTarget, 
     && row.finalScore === (row.officeTotal ?? row.lockedClassTotal) && typeof row.published === 'boolean'
     && typeof row.finalRating === 'string' && typeof row.classRating === 'string' && isActions(row.allowedActions)
     && row.allowedActions.every(action => !row.published && (action === 'adjust' || action === 'uploadDocument'
-      || (action === 'correctAdjustment' && row.officeTotal !== null))), target.roundId);
+      || (action === 'correctAdjustment' && row.officeTotal !== null)));
+}
+
+export interface LookupClass {
+  classRoundId: string; classCode: string; className: string; facultyRoundId: string; facultyName: string;
+}
+type Lookup = DrlCollection<ScoreRow> & { meta: {
+  published: boolean; eligibleCount: number; adjustedCount: number; maxScore: string; classes: LookupClass[];
+} };
+export type ScoreFilter = {
+  page: number; size: number; keyword?: string; facultyRoundId?: string; classRoundId?: string; adjusted?: boolean;
+};
+
+export async function lookupScores(client: AuthClient, roundId: string, filter: ScoreFilter, signal: AbortSignal) {
+  const { page, size, facultyRoundId, classRoundId, adjusted } = filter;
+  const query = pagination(page, size);
+  const term = checkedKeyword(filter.keyword);
+  if (term) query.set('keyword', term);
+  else {
+    if (facultyRoundId) query.set('facultyRoundId', checkedId(facultyRoundId));
+    if (classRoundId) query.set('classRoundId', checkedId(classRoundId));
+    if (adjusted !== undefined) query.set('adjusted', String(adjusted));
+  }
+  const { data } = await apiJson<Lookup>(client, roundPath(roundId) + '/phieu-dieu-chinh?' + query, { signal });
+  const meta = data?.meta;
+  if (typeof meta?.published !== 'boolean' || !isCount(meta.eligibleCount) || !isCount(meta.adjustedCount) || meta.adjustedCount > meta.eligibleCount ||
+      typeof meta.maxScore !== 'string' || !/^\d+(?:\.\d{1,2})?$/.test(meta.maxScore) ||
+      !Array.isArray(meta.classes) || !meta.classes.every(c => isId(c?.classRoundId) && isId(c.facultyRoundId)
+        && typeof c.className === 'string' && typeof c.classCode === 'string' && typeof c.facultyName === 'string'))
+    throw new Error('Không xác định được phạm vi điều chỉnh.');
+  const classes = new Map(meta.classes.map(c => [c.classRoundId, c]));
+  parseCollection(data, page, size, row => {
+    const group = classes.get(row?.classRoundId);
+    return !!group && validScore(row, group.classRoundId) && row.published === meta.published && (!!term ||
+      ((!classRoundId || classRoundId === group.classRoundId) && (!facultyRoundId || facultyRoundId === group.facultyRoundId)
+        && (adjusted === undefined || adjusted === (row.officeTotal !== null))));
+  }, roundId);
+  if (classes.size !== meta.classes.length || data.allowedActions.length || data.page.totalElements > meta.eligibleCount
+    || new Set(data.items.map(row => row.ballotId)).size !== data.items.length)
+    throw new Error('Danh sách điểm đã thay đổi. Hãy tải lại.');
+  return { ...data, classes };
+}
+
+export async function currentScore(client: AuthClient, target: BallotTarget, signal: AbortSignal) {
+  const { data } = await apiJson<ScoreRow>(client, ballotPath(target) + '/dieu-chinh', { signal });
+  if (!validScore(data, target.classRoundId) || data.ballotId !== target.ballotId)
+    throw new Error('Không xác định được điểm hiện tại của sinh viên.');
+  return data;
 }
 
 function validEntry(row: HistoryEntry, target: BallotTarget) {

@@ -12,41 +12,46 @@ import { buildRoster } from './selection';
 import { isRosterWindowClosedError } from './rosterErrors';
 
 interface Props {
+  readOnly?: boolean;
   client: AuthClient;
   round: RoundDetail;
   active: boolean;
   overlay: boolean;
   refreshTick: number;
+  onSearchChange?: (text: string) => void;
   beginEdit: number;
   blockedReason?: string;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onInspectorOpenChange: (open: boolean) => void;
   onReloadRound: () => void;
-  onCommitted: (receipt: RosterReceipt, replayed: boolean) => void;
+  onCommitted: (receipt: RosterReceipt, replayed: boolean, cleared?: boolean) => void;
 }
 
 const NO_GROUPS: RosterGroup[] = [];
 
 export function RosterTab(props: Props) {
+  const [search, setSearch] = useState('');
   // Discard the old roster only after a confirmed write or a real change of state.
-  return <RosterSession key={`${props.round.status}-${props.refreshTick}`} {...props} />;
+  return <RosterSession key={`${props.round.status}-${props.refreshTick}`} {...props} search={search} setSearch={setSearch} />;
 }
 
-function RosterSession(props: Props) {
+function RosterSession(props: Props & { search: string; setSearch: (value: string) => void }) {
   const { client, round, active, beginEdit, refreshTick, onDirtyChange } = props;
   const deadline = round.status === 'OPEN' && round.schedule ? Date.parse(round.schedule.commonSelfDeadline) : 0;
   const [now, setNow] = useState(Date.now);
+  const classEnd = Date.parse(round.schedule?.classDeadline ?? '');
   const checkDeadline = round.status === 'OPEN' && deadline <= now;
   const [entered, setEntered] = useState(active);
   const [editing, setEditing] = useState(Boolean(beginEdit && !refreshTick && !checkDeadline));
   const [reload, setReload] = useState(0);
   const [previous, setPrevious] = useState<RosterEdit>();
+  const [dismissed, setDismissed] = useState(false);
   const [closedDeadline, setClosedDeadline] = useState<number>();
   const lastEditRequest = useRef(beginEdit);
   const noSavedStudents = useRef(round.scope?.studentCount === 0 && !refreshTick);
   const closed = closedDeadline === deadline;
-  const canEdit = !closed && (round.status === 'DRAFT' || deadline > 0);
+  const canEdit = !props.readOnly && !closed && (round.status === 'DRAFT' || deadline > 0);
   const editLabel = round.status === 'DRAFT' ? 'Điều chỉnh danh sách'
     : checkDeadline ? 'Kiểm tra hạn bổ sung' : 'Bổ sung sinh viên';
 
@@ -58,10 +63,11 @@ function RosterSession(props: Props) {
     }
   }, [active, beginEdit]);
   useEffect(() => {
-    if (!deadline || deadline <= now) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2147483647, deadline - Date.now() + 1));
+    const next = deadline > now ? deadline : classEnd;
+    if (!deadline || !(next > now)) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2147483647, next - Date.now() + 1));
     return () => window.clearTimeout(timer);
-  }, [deadline, now]);
+  }, [deadline, classEnd, now]);
 
   const readSaved = useCallback((signal: AbortSignal) =>
     getSavedRosterSummary(client, round.roundId, signal), [client, round.roundId]);
@@ -82,6 +88,7 @@ function RosterSession(props: Props) {
     onDirtyChange(false);
   }, [onDirtyChange]);
   const closeWindow = useCallback(() => {
+    setDismissed(false);
     setClosedDeadline(deadline);
     cancel();
   }, [deadline, cancel]);
@@ -103,8 +110,8 @@ function RosterSession(props: Props) {
   if (isEmpty && !edit) return <StatePanel empty emptyTitle="Chưa có sinh viên trong đợt" />;
 
   return <>
-    {closed && (
-      <NoticeBanner tone="warn">Đã hết thời gian bổ sung sinh viên. Danh sách đã lưu được giữ nguyên.</NoticeBanner>
+    {closed && !dismissed && (
+      <NoticeBanner tone="warn" action={<button type="button" className={kit.btn} onClick={() => setDismissed(true)}>Đóng</button>}>Đã hết thời gian bổ sung sinh viên. Danh sách đã lưu được giữ nguyên.</NoticeBanner>
     )}
     <CandidateSelectionSection
       key={edit ? 'changing' : 'saved'}
@@ -113,8 +120,14 @@ function RosterSession(props: Props) {
       editing={edit}
       editLabel={canEdit ? editLabel : undefined}
       previous={previous}
-      onStartEdit={() => setEditing(true)}
-      onCancel={cancel}
+      checking={checkDeadline}
+      canExtend={!props.readOnly && round.status === 'OPEN' && classEnd > now}
+      initialSearch={props.search}
+      onStartEdit={keyword => {
+        props.setSearch(keyword ?? '');
+        setEditing(true);
+      }}
+      onCancel={() => { props.setSearch(''); cancel(); }}
       onReload={changes => {
         setPrevious(changes);
         setEditing(true);

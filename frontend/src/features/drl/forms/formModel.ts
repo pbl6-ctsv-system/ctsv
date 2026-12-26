@@ -32,6 +32,18 @@ export interface FormDraft {
   ratingThresholds: { key: string; minScore: string; label: string }[];
 }
 
+export function formCounts(model: FormDraft | FormDetail | FormPayload) {
+  let scoring = 0;
+  let guidance = 0;
+  for (const group of model.groups) {
+    for (const row of group.criteria) {
+      if (row.kind === 'SCORING') scoring++;
+      else guidance++;
+    }
+  }
+  return model.groups.length + ' nhóm · ' + scoring + ' tiêu chí chấm · ' + guidance + ' hướng dẫn';
+}
+
 export function newFormCode() {
   return 'RL-' + crypto.randomUUID().slice(-12).toUpperCase();
 }

@@ -1,7 +1,7 @@
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { ClassDetail, ClassPayload } from '../api/classes';
 import type { PinnedForm } from '../api/personal';
-import { evaluateScores, scoreInputs, type Scores, type ScoreIssue } from '../personal/personalModel';
+import { evaluateScores, scoreInputs, type Scores, type ScoreIssue } from '../scoring/scoreModel';
 
 export { formatShortVnDateTime as classDate } from '../shared/format';
 
@@ -19,8 +19,6 @@ export function classWritable(detail: ClassDetail, now: number): boolean {
     && detail.selfConfirmed && now >= Date.parse(detail.classContext.classStartAt) && now < Date.parse(detail.classContext.classDeadline);
 }
 export const blockerLabel = (reason: string) => ({ SELF_DEADLINE_ACTIVE: 'SV chưa xác nhận và còn hạn', CLASS_SCORE_MISSING: 'LT chưa lưu đủ điểm', CLASS_SCORE_INVALID: 'Điểm lớp chưa hợp lệ' }[reason] ?? 'Cần kiểm tra điều kiện chốt');
-export const scoreText = (value: string | null) => value?.replace('.', ',') ?? '—';
-export const classSourceLabel = (value: string | null) => value === 'LT_CHAM' ? 'LT chấm' : value === 'KHONG_TU_DANH_GIA' ? 'Không tự đánh giá' : '';
 export function classFailure(error: unknown): string {
   const messages: Record<string, string> = {
     DRL_CLASS_RESULT_LOCKED: 'Lớp đã chốt điểm. Hãy đọc lại trạng thái mới nhất.',

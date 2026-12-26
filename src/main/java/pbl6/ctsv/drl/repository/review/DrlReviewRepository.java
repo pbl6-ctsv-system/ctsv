@@ -12,7 +12,8 @@ import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
 public final class DrlReviewRepository {
-    public record Row(long id, long classId, boolean open, String signedAt, String confirmedAt, String confirmerId) {}
+    public record Row(long id, long classId, boolean open, String signedAt, String confirmedAt, String confirmerId,
+                      long facultyRoundId, long unitId) {}
 
     private static final String FROM = """
              FROM dbo.RLLopDot l
@@ -21,7 +22,7 @@ public final class DrlReviewRepository {
              WHERE d.ID=? AND d.TrangThai IN (1,2) AND l.NgayKhoaKy IS NOT NULL
             """;
     private static final String SELECT = """
-            SELECT l.ID,l.LopID,d.TrangThai,l.NgayKhoaKy,l.NgayXNCTSV,l.NguoiXNCTSVID
+            SELECT l.ID,l.LopID,d.TrangThai,l.NgayKhoaKy,l.NgayXNCTSV,l.NguoiXNCTSVID,l.KhoaDotID,k.KhoaID
             """ + FROM;
     private final JdbcTemplate jdbc;
     private final AuditWriter audit = new AuditWriter();
@@ -80,6 +81,7 @@ public final class DrlReviewRepository {
         var confirmed = rs.getObject("NgayXNCTSV", OffsetDateTime.class);
         return new Row(rs.getLong("ID"), rs.getLong("LopID"), rs.getInt("TrangThai") == 1,
                 DrlWire.wire(rs.getObject("NgayKhoaKy", OffsetDateTime.class).toInstant()),
-                confirmed == null ? null : DrlWire.wire(confirmed.toInstant()), rs.getString("NguoiXNCTSVID"));
+                confirmed == null ? null : DrlWire.wire(confirmed.toInstant()), rs.getString("NguoiXNCTSVID"),
+                rs.getLong("KhoaDotID"), rs.getLong("KhoaID"));
     }
 }

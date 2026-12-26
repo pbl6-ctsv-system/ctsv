@@ -54,12 +54,11 @@ function validPdf(pdf: ReviewPdf) {
     && isActions(pdf.allowedActions) && pdf.allowedActions.every(action => ['viewAttachment', 'downloadPdf'].includes(action));
 }
 
-export async function listReviewClasses(client: AuthClient, roundId: string, page: number, size: number, signal: AbortSignal,
-  confirmedOnly = false) {
-  const path = confirmedOnly ? roundPath(roundId) + '/cong-bo/lop' : reviewPath(roundId);
+export async function listReviewClasses(client: AuthClient, roundId: string, page: number, size: number, signal: AbortSignal) {
+  const path = reviewPath(roundId);
   const { data } = await apiJson<DrlCollection<ReviewClassItem>>(client, path + '?' + pagination(page, size), { signal });
   const result = parseCollection(data, page, size, row => validRow(row, roundId)
-    && (!confirmedOnly || row.confirmedAt !== null) && row.allowedActions.length === 0);
+    && row.allowedActions.length === 0);
   if (result.allowedActions.length) {
     throw new Error('Thao tác danh sách không hợp lệ.');
   }

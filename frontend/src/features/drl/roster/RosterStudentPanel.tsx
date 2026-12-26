@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { collectPages } from '../shared/collectPages';
+import { BackArrow } from '../shared/BackArrow';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
-import { Icon } from '../../../shared/ui/Icon';
-import { NoticeBanner, SearchBox, SegmentedControl, SideInspector, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import { NoticeBanner, SearchBox, SegmentedControl, SideInspector } from '../../../shared/ui/kit';
 import { listSavedRoster, previewCandidates, type BallotItem, type CandidateItem } from '../api/roster';
 import type { DeadlineItem, RoundDetail } from '../api/rounds';
 import { StudentDeadline, useClassDeadlines } from './StudentDeadline';
-import { foldVietnamese } from '../shared/drlUi';
 import { useDrlRead } from '../shared/useDrlRead';
 import { CURRICULA, type ClassRow, type Roster } from './selection';
+import { formatVnDateTime } from '../shared/roundTime';
+import { classView } from './classView';
 import drl from '../shared/DrlChrome.module.css';
 import styles from './RosterSections.module.css';
+import panel from './ClassStudents.module.css';
 
 interface Props {
+  readOnly?: boolean;
+  active: boolean;
   client: AuthClient;
   round: RoundDetail;
   onClose: () => void;
@@ -19,129 +24,115 @@ interface Props {
 
 type Student = BallotItem | CandidateItem;
 
-function useSavedDeadlines() {
+function useSavedDeadlines(active: boolean) {
   const [saved, setSaved] = useState(new Map<string, DeadlineItem>());
+  // Another tab can change the common deadline. Retain the search, not stale individual limits.
+  useEffect(() => {
+    if (!active) setSaved(new Map());
+  }, [active]);
   const onSaved = (item: DeadlineItem) => setSaved(prev => new Map(prev).set(item.ballotId, item));
   return { saved, onSaved };
 }
 
-function Person({ client, student, round, roster, picked, extending, onChoose, initial, single, onSaved }: {
+type SharedFacts = { cohort?: string | null; curriculum?: keyof typeof CURRICULA };
+
+function Person({ readOnly, client, student, round, roster, picked, extending, onChoose, initial, onSaved,
+  common, compare, outside }: {
   client: AuthClient;
+  readOnly?: boolean;
   initial?: DeadlineItem;
-  single?: boolean;
   onSaved: (item: DeadlineItem) => void;
   student: Student;
   round: RoundDetail;
-  roster?: Roster;
+  roster: Roster;
+  common?: SharedFacts;
+  compare?: boolean;
+  outside?: boolean;
   picked?: Set<string>;
   extending?: boolean;
   onChoose?: (ids: Iterable<string>, select: boolean) => void;
 }) {
   const id = student.studentId;
-  const group = roster?.students.get(id);
+  const group = roster.students.get(id);
   const saved = 'ballotId' in student;
   const locked = !extending && picked && saved && round.status === 'OPEN';
   const combined = group?.classType === 'COMBINED' || (saved && student.classType === 'COMBINED');
   const curriculum = group?.curriculumType || (saved && student.curriculumType);
+  const cohort = group?.cohortCode || (saved && student.cohortCode);
   const meta = [
-    student.studentCode, !roster && student.evaluationClassName, combined && student.trainingClassName,
-    group?.cohortCode || (saved && student.cohortCode), curriculum && CURRICULA[curriculum],
+    student.studentCode,
+    combined && (!common || student.trainingClassName !== student.evaluationClassName) && student.trainingClassName,
+    cohort && cohort !== common?.cohort && (common ? 'Khóa ' + cohort : cohort),
+    curriculum && curriculum !== common?.curriculum && CURRICULA[curriculum],
+    outside && 'Ngoài bộ lọc',
   ].filter(Boolean);
-  const Wrapper = picked ? 'label' : 'div';
+  const Wrapper = picked && !compare ? 'label' : 'div';
+  const changed = round.status === 'DRAFT' && picked && !compare && !!roster.saved.size && saved !== picked.has(id);
   return <Wrapper className={styles.person}>
-    {picked && <input type="checkbox" disabled={locked} checked={picked.has(id)}
+    {picked && compare && <span className={panel.mark}>
+      {picked.has(id) && <span role="img" aria-label="Đã chọn">✓</span>}
+    </span>}
+    {picked && !compare && <input type="checkbox" disabled={locked} checked={picked.has(id)}
       onChange={e => onChoose?.([id], e.target.checked)} />}
-    <span>
+    <span className={panel.identity}>
       <strong>{student.studentName || 'Chưa có họ tên'}</strong>
       <small>{meta.join(' · ')}</small>
-      {!roster && <small>{student.facultyName}</small>}
-      {locked && <small>Đã có trong đợt</small>}
+      {extending && initial?.extendedSelfDeadline && <small>Hạn riêng · {formatVnDateTime(initial.extendedSelfDeadline)}</small>}
       {saved && (!picked || extending) && round.status === 'OPEN' && student.confirmed &&
         <small className={styles.confirmed}>Đã xác nhận</small>}
-      {saved && !picked && round.status === 'OPEN' && !student.confirmed &&
-        <StudentDeadline client={client} student={student} roundId={round.roundId}
-          initial={initial} single={single} onSaved={onSaved} />}
     </span>
+    {!readOnly && saved && !picked && !compare && round.status === 'OPEN' && !student.confirmed &&
+        <StudentDeadline client={client} student={student} roundId={round.roundId}
+          classStartAt={round.schedule?.classStartAt} initial={initial} compact onSaved={onSaved} />}
+    {changed && <span className={saved ? panel.removed : panel.added}>{saved ? 'Sẽ gỡ' : 'Thêm mới'}</span>}
   </Wrapper>;
-}
-
-export function StudentLookup({ client, round, onClose }: Props) {
-  const deadlines = useSavedDeadlines();
-  const [query, setQuery] = useState('');
-  const [submitted, setSubmitted] = useState('');
-  const [page, setPage] = useState(0);
-  const input = useId();
-  useEffect(() => document.getElementById(input)?.focus(), [input]);
-  const load = useCallback((signal: AbortSignal) => listSavedRoster(client, round.roundId,
-    { keyword: submitted, studentOnly: true, page, size: 15 }, signal), [client, round.roundId, page, submitted]);
-  const { data, error, loading, retry } = useDrlRead(load, !!submitted);
-  const pages = data?.page.totalPages ?? 0;
-
-  return <SideInspector title="Tra cứu sinh viên" ariaLabel="Tra cứu sinh viên" onClose={onClose}
-    footer={pages > 1 && <div className={styles.bar}>
-      <button type="button" className={kit.btn} aria-label="Trang trước" disabled={!page} onClick={() => setPage(page - 1)}>
-        <Icon name="chevron-left" size={16} />
-      </button>
-      Trang {page + 1} / {pages}
-      <button type="button" className={kit.btn} aria-label="Trang sau" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-        <Icon name="chevron" size={16} />
-      </button>
-    </div>}>
-    <form className={styles.tools} onSubmit={event => {
-      event.preventDefault();
-      setPage(0);
-      if (submitted === query.trim() && error) retry();
-      setSubmitted(query.trim());
-    }}>
-      <SearchBox id={input} label="MSSV hoặc họ tên" placeholder="MSSV hoặc họ tên" maxLength={200} value={query}
-        onChange={value => { setQuery(value); setSubmitted(''); }} />
-      <button type="submit" className={`${kit.btn} ${kit.btnPrimary}`} aria-label="Tìm kiếm"
-        disabled={!query.trim() || loading}><Icon name="arrow" size={16} /></button>
-    </form>
-    {!submitted && <p className={styles.nil}>Nhập mã số sinh viên hoặc họ tên để tra cứu trong danh sách đã lưu.
-      {round.status === 'OPEN' && ' Có thể gia hạn tự đánh giá cho sinh viên chưa xác nhận nếu lớp chưa chốt điểm.'}
-    </p>}
-    {(loading || error) && <StatePanel loading={loading} error={error} onRetry={retry} />}
-    {data && <div>
-      <div className={data.items.length ? styles.muted : styles.nil} role="status">
-        {data.items.length ? `Tìm thấy ${data.page.totalElements.toLocaleString('vi-VN')} sinh viên`
-          : 'Không tìm thấy sinh viên trong danh sách xét của đợt này.'}
-      </div>
-      {data.items.map(student => <Person key={student.ballotId} client={client} round={round} student={student}
-        single={data.items.length === 1} initial={deadlines.saved.get(student.ballotId)} onSaved={deadlines.onSaved} />)}
-    </div>}
-  </SideInspector>;
 }
 
 // Each class is small. Page only this class and keep its member names in memory until the panel closes.
 async function classNames(client: AuthClient, roundId: string, evaluationClassId: string, saved: boolean, signal: AbortSignal) {
-  const rows: Student[] = [];
-  let page = 0;
-  do {
-    const result = saved
-      ? await listSavedRoster(client, roundId, { page, size: 100, evaluationClassId }, signal)
-      : await previewCandidates(client, roundId, { page, size: 100, filter: { evaluationClassId } }, signal);
-    rows.push(...result.items);
-    if (++page >= result.page.totalPages || !result.items.length) break;
-  } while (!signal.aborted);
-  return rows;
+  return collectPages<Student>(page => saved
+      ? listSavedRoster(client, roundId, { page, size: 100, evaluationClassId }, signal)
+      : previewCandidates(client, roundId, { page, size: 100, filter: { evaluationClassId } }, signal),
+    { signal, key: row => row.studentId });
 }
 
 const collator = new Intl.Collator('vi', { numeric: true });
-export function ClassStudents({ client, round, row, roster, total, picked, extending, onChoose, onClose }: Props & {
+function commonFacts(roster: Roster, ids: string[]): SharedFacts {
+  const first = roster.students.get(ids[0]);
+  if (!first) return {};
+  return {
+    cohort: ids.every(id => roster.students.get(id)?.cohortCode === first.cohortCode) ? first.cohortCode : undefined,
+    curriculum: ids.every(id => roster.students.get(id)?.curriculumType === first.curriculumType)
+      ? first.curriculumType : undefined,
+  };
+}
+
+export function ClassStudents({ readOnly, active, client, round, row, roster, total, picked, extending, onChoose, onClose, onSearch }: Props & {
   row: ClassRow;
   roster: Roster;
   total: number;
   picked?: Set<string>;
   extending?: boolean;
+  onSearch?: (keyword: string) => void;
   onChoose: (ids: Iterable<string>, select: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   const [stage, setStage] = useState('all');
+  const [comparing, setComparing] = useState(false);
+  const showStatus = round.status === 'OPEN' && (!picked || extending);
+  const limited = row.ids.length < total;
+  const compare = limited && comparing;
+  const scope = useMemo(() => new Set(row.ids), [row.ids]);
+  // The round index, not the current source response, defines the entire class for comparison.
+  const classIds = useMemo(() => limited
+    ? roster.groups.filter(g => g.evaluationClassId === row.id).flatMap(g => g.studentIds)
+    : row.ids, [limited, roster.groups, row.id, row.ids]);
+  const common = useMemo(() => commonFacts(roster, compare ? classIds : row.ids),
+    [roster, compare, classIds, row.ids]);
   const load = useCallback(async (signal: AbortSignal) => {
     const [saved, current] = await Promise.all([
-      row.ids.some(id => roster.saved.has(id)) ? classNames(client, round.roundId, row.id, true, signal) : [],
-      row.ids.some(id => !roster.saved.has(id)) ? classNames(client, round.roundId, row.id, false, signal) : [],
+      classIds.some(id => roster.saved.has(id)) ? classNames(client, round.roundId, row.id, true, signal) : [],
+      classIds.some(id => !roster.saved.has(id)) ? classNames(client, round.roundId, row.id, false, signal) : [],
     ]);
     const names = new Map<string, Student>();
     for (const item of current) {
@@ -150,50 +141,84 @@ export function ClassStudents({ client, round, row, roster, total, picked, exten
     for (const item of saved) {
       if ('ballotId' in item && roster.saved.get(item.studentId) === item.ballotId) names.set(item.studentId, item);
     }
-    return row.ids.map(id => names.get(id)).filter((item): item is Student => !!item)
+    return classIds.map(id => names.get(id)).filter((item): item is Student => !!item)
       .sort((a, b) => collator.compare(a.studentName || '', b.studentName || '')
         || collator.compare(a.studentCode || '', b.studentCode || ''));
-  }, [client, round.roundId, row, roster]);
-  const { data, error, loading, retry } = useDrlRead(load);
-  const deadlines = useSavedDeadlines();
+  }, [client, round.roundId, classIds, row.id, roster.saved]);
+  const { data, error, loading, retry } = useDrlRead(load, active);
+  const deadlines = useSavedDeadlines(active);
   const first = data?.find((item): item is BallotItem => 'ballotId' in item && !item.confirmed);
-  const limits = useClassDeadlines(client, round.roundId, !picked && round.status === 'OPEN' ? first?.classRoundId : undefined);
-  const matches = useMemo(() => {
-    const text = foldVietnamese(query.trim());
-    return data?.filter(item => !text || foldVietnamese(item.studentCode).includes(text)
-      || foldVietnamese(item.studentName).includes(text)) ?? [];
-  }, [data, query]);
-  const selected = picked ? matches.filter(item => picked.has(item.studentId)).length : 0;
-  const shown = picked && stage !== 'all'
-    ? matches.filter(item => picked.has(item.studentId) === (stage === 'picked')) : matches;
-  const caption = row.ids.length === total ? `${total} sinh viên` : `${row.ids.length}/${total} sinh viên phù hợp với bộ lọc`;
-  const empty = !matches.length ? 'Không tìm thấy sinh viên trong lớp.'
-    : stage === 'picked' ? 'Chưa chọn sinh viên nào trong kết quả.' : 'Đã chọn tất cả sinh viên phù hợp.';
+  const limits = useClassDeadlines(client, round.roundId, showStatus && !readOnly ? first?.classRoundId : undefined);
+  if (!active) return null;
+  const lockedClass = !!(first && limits.data?.get(first.ballotId)?.classLockedAt);
+  const { pending, count, selected, shown, missing } = classView(data ?? [], scope, picked, query, stage, compare);
+  const incomplete = data && data.length !== classIds.length;
+  function showClass(value: boolean) {
+    setComparing(value);
+    setStage('all');
+  }
+  const empty = !count ? limited && !compare ? `Không tìm thấy trong ${scope.size} SV phù hợp.` : 'Không tìm thấy sinh viên trong lớp.'
+    : stage === 'pending' ? 'Không có sinh viên chưa xác nhận.' : stage === 'picked' ? 'Chưa chọn sinh viên nào trong kết quả.' : 'Đã chọn tất cả sinh viên phù hợp.';
+  const classLabel = [row.facultyName, row.type === 'Lớp ghép' && row.type, common?.cohort && 'Khóa ' + common.cohort,
+    common?.curriculum && CURRICULA[common.curriculum]].filter(Boolean).join(' · ');
 
-  return <SideInspector title={'Lớp ' + row.name} ariaLabel={'Lớp ' + row.name} subtitle={caption} focusKey={row.id}
+  return <SideInspector title={'Lớp ' + row.name} ariaLabel={'Lớp ' + row.name} subtitle={classLabel}
+    className={panel.inspector} focusKey={row.id}
     onClose={onClose} error={error} loading={loading} onRetry={retry}>
     <div className={`${styles.tools} ${drl.segmentedFilters}`}>
-      <SearchBox label="MSSV hoặc họ tên" placeholder="MSSV hoặc họ tên" maxLength={200} value={query} onChange={setQuery} />
-      {picked && <SegmentedControl ariaLabel="Trạng thái chọn sinh viên" value={stage} onChange={setStage} options={[
-        { value: 'all', label: 'Tất cả ' + matches.length },
+      <div className={panel.scope}>
+        {compare ? <>
+          <button type="button" className={styles.link} onClick={() => showClass(false)}>
+            <BackArrow /> Về {scope.size} SV phù hợp
+          </button>
+          <span>{total} SV · <strong>Chỉ xem</strong></span>
+        </> : <>
+          <span>{limited ? `${scope.size} SV phù hợp` : `${total} sinh viên`}</span>
+          {limited && <button type="button" className={styles.link} onClick={() => showClass(true)}>Xem cả {total} SV</button>}
+          {missing && !incomplete && (missing.length
+            ? <button type="button" className={styles.link} onClick={() => onChoose(missing, true)}>
+              <span aria-hidden="true">+</span> {selected ? 'Chọn thêm' : 'Chọn'} {missing.length} SV
+              {stage === 'pending' && ' chưa xác nhận'}
+            </button>
+            : <span className={panel.complete}>✓ Đã chọn đủ</span>)}
+        </>}
+      </div>
+      {showStatus && round.schedule && <span className={styles.muted}>
+        {lockedClass ? 'Lớp đã chốt điểm' : 'Hạn chung · ' + formatVnDateTime(round.schedule.commonSelfDeadline)}
+      </span>}
+      <SearchBox label="MSSV hoặc họ tên trong lớp"
+        placeholder="Tìm MSSV, họ tên trong lớp…"
+        maxLength={200} value={query} onChange={setQuery} />
+      {showStatus && <SegmentedControl ariaLabel="Xác nhận tự đánh giá" value={stage} onChange={setStage} options={[
+        { value: 'all', label: 'Tất cả ' + count },
+        { value: 'pending', label: 'Chưa xác nhận ' + pending },
+      ]} />}
+      {!showStatus && picked && <SegmentedControl ariaLabel="Trạng thái chọn sinh viên" value={stage} onChange={setStage} options={[
+        { value: 'all', label: 'Tất cả ' + count },
         { value: 'picked', label: 'Đã chọn ' + selected },
-        { value: 'remaining', label: 'Chưa chọn ' + (matches.length - selected) },
+        { value: 'remaining', label: 'Chưa chọn ' + (count - selected) },
       ]} />}
     </div>
     {limits.error && <NoticeBanner tone="warn">
       Chưa tải được hạn tự đánh giá của lớp. <button type="button" className={styles.link} onClick={limits.retry}>Thử lại</button>
     </NoticeBanner>}
-    {data && data.length !== row.ids.length && <NoticeBanner tone="warn">
+    {incomplete && <NoticeBanner tone="warn">
       Dữ liệu lớp đã thay đổi. Hãy kiểm tra lại danh sách trước khi lưu.
+      <button type="button" className={styles.link} onClick={retry}>Thử lại</button>
     </NoticeBanner>}
     <div>
-      {shown.map(student => <Person key={student.studentId} client={client} round={round} student={student} roster={roster}
+      {shown.map(student => <Person readOnly={readOnly} key={student.studentId} client={client} round={round} student={student} roster={roster}
         initial={'ballotId' in student ? deadlines.saved.get(student.ballotId) ?? limits.data?.get(student.ballotId) : undefined}
-        onSaved={deadlines.onSaved}
+        onSaved={deadlines.onSaved} common={common} compare={compare} outside={compare && !scope.has(student.studentId)}
         picked={picked} extending={extending} onChoose={onChoose} />)}
       {!shown.length && <div className={styles.nil} role="status">
         {empty}
-        {(query || stage !== 'all') && <button type="button" className={styles.link}
+        {!count && query.trim() && onSearch ? <div className={panel.emptyActions}>
+          {limited && !compare && <button type="button" className={styles.link} onClick={() => showClass(true)}>
+            Tìm trong cả lớp
+          </button>}
+          <button type="button" className={styles.link} onClick={() => onSearch(query.trim())}>Tìm toàn trường</button>
+        </div> : (query || stage !== 'all') && <button type="button" className={styles.link}
           onClick={() => { setQuery(''); setStage('all'); }}>Xem tất cả</button>}
       </div>}
     </div>

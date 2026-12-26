@@ -109,7 +109,7 @@ class DrlFormWebTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/0", "/-1", "/1.0", "/9223372036854775808", "?page=-1", "?size=0", "?size=101",
-            "?page=1&size=2&size=3", "?page=2147483648", "?cursor=1", "?formCode=", "?actorId=2", "/1?page=0"})
+            "?page=1&size=2&size=3", "?page=2147483648", "?cursor=1", "?keyword=", "?keyword=a&keyword=b", "?formCode=", "?actorId=2", "/1?page=0"})
     void rejectsInvalidPathAndQueryBeforeQueryingSql(String suffix) throws Exception {
         mvc.perform(as(17, get(PATH + suffix)))
                 .andExpect(status().isBadRequest())

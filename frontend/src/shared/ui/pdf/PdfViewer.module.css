@@ -30,3 +30,14 @@
 .error{padding:14px;margin:12px;border:1px solid var(--color-error-text);border-radius:8px;background:var(--color-error-bg);color:var(--color-error-text)}
 .error p{margin:0 0 10px;overflow-wrap:anywhere}
 @media(max-width:650px){.toolbar{gap:10px;padding:10px}.viewer button{padding:8px}.choose{align-items:flex-start;flex-direction:column}.scroll{padding:8px;max-height:65vh}.title{padding:12px 10px 0}}
+
+.reading { padding: 6px 12px; gap: 6px 12px; }
+.reading .row { gap: 6px; margin-left: auto; }
+.reading button { padding: 5px 9px; }
+.reading select { max-width: 148px; font: inherit; min-height: 32px; }
+.bounded { scrollbar-gutter: stable both-edges; overscroll-behavior: contain; }
+.progress { position: absolute; margin: 0; padding: 4px; background: var(--color-surface); color: var(--color-text); }
+@media(max-width: 480px) {
+ .reading { padding: 6px; }
+ .reading select { max-width: 125px; }
+}

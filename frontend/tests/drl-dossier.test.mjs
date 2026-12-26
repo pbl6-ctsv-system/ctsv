@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/dossier.ts');
-const model = await import('../src/features/drl/dossier/meetingModel.ts');
-resolver.deregister();
+import { importTs } from './drl-import.mjs';
+const api = await importTs('../src/features/drl/api/dossier.ts');
+const model = await importTs('../src/features/drl/dossier/meetingModel.ts');
 const signal = () => new AbortController().signal;
 const client = data => ({ request: async () => new Response(JSON.stringify(data)) });
 const saved = { startedAt: '2026-12-20T18:30:00Z', endedAt: '2026-12-20T18:30:00Z', location: 'Phòng A', content: null, recommendations: null };
 const meeting = { classRoundId: '81', classLockedAt: null, dossierCreatedAt: null, serverTime: '2026-12-21T00:00:00Z', meeting: saved, participants: { classLeaderName: null, advisorName: null }, attendanceSummary: { studentCount: 2, presentCount: 1, excusedAbsentCount: 0, unexcusedAbsentCount: 0, unmarkedCount: 1 }, allowedActions: ['update'] };
 const notCreated = { classRoundId: '81', classLockedAt: null, dossierCreatedAt: null, serverTime: meeting.serverTime, dataSnapshotSha256: null, documents: [], readiness: { blockingReasons: ['CLASS_NOT_LOCKED'], missingMeetingFields: [], unmarkedCount: 0 }, allowedActions: [] };
 test('meeting times use Vietnam timezone through midnight and a partial patch sends only changed fields', () => {
+  assert.equal(model.meetingPatch({...model.meetingDraft(saved),endedAt:'2027-02-31T09:00'},saved).errors.endedAt,'Thời gian chưa hợp lệ.');
   assert.equal(model.meetingTimeInput(saved.startedAt), '2026-12-21T01:30');
   const draft = model.meetingDraft(saved);
   assert.deepEqual(model.meetingPatch({ ...draft, location: 'Phòng B', recommendations: '' }, saved), { errors: {}, body: { location: 'Phòng B' } });

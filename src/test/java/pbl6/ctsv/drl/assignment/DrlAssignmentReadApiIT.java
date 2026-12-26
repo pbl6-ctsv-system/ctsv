@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
+import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.ACCESS;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
@@ -83,6 +86,37 @@ class DrlAssignmentReadApiIT {
         jdbc.update("UPDATE dbo.RLPhieu SET LoaiLopGhep=1 WHERE LopDotID=?", Long.parseLong(classRound));
         mvc.perform(as(actor, get(base + "/lop/" + classRound))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasCombinedStudents").value(true));
+    }
+
+    @Test
+    void deputyReadsSavedScopesOnlyWithBothGrantsAndNoWriteActions() throws Exception {
+        var fixture = assignmentFixture(manager(), true);
+        var ids = scopeIds(fixture.round());
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String roster = base.replace("/phan-cong", "/danh-sach-xet");
+        long deputy = Long.MAX_VALUE;
+        when(ACCESS.checkManagement(deputy, DRL, "drl.round.read")).thenReturn(AuthorizationDecision.allow());
+        mvc.perform(as(deputy, get(base))).andExpect(status().isForbidden());
+        mvc.perform(as(deputy, get(roster))).andExpect(status().isForbidden());
+        when(ACCESS.checkManagement(deputy, DRL, "drl.round.approve")).thenReturn(AuthorizationDecision.allow());
+        mvc.perform(as(deputy, get(base))).andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG))
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(jsonPath("$.classScopes[0].leader.allowedActions", hasSize(0)))
+                .andExpect(jsonPath("$.facultyScopes[0].representative.allowedActions", hasSize(0)));
+        for (String path : List.of(base + "/lop/" + ids.classRound(), base + "/khoa/" + ids.facultyRound())) {
+            mvc.perform(as(deputy, get(path))).andExpect(status().isOk())
+                    .andExpect(header().doesNotExist(HttpHeaders.ETAG))
+                    .andExpect(jsonPath("$.allowedActions", hasSize(0)));
+        }
+        mvc.perform(as(deputy, get(roster))).andExpect(status().isOk());
+        mvc.perform(as(deputy, get(roster + "/tong-hop"))).andExpect(status().isOk());
+        mvc.perform(as(deputy, get(roster + "/ung-vien"))).andExpect(status().isForbidden());
+        mvc.perform(as(deputy, get(base + "/lua-chon"))).andExpect(status().isForbidden());
+        when(ACCESS.checkManagement(deputy, DRL, "drl.round.read"))
+                .thenReturn(AuthorizationDecision.deny(pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+        mvc.perform(as(deputy, get(base))).andExpect(status().isForbidden());
+        mvc.perform(as(deputy, get(roster))).andExpect(status().isForbidden());
     }
 
     @Test

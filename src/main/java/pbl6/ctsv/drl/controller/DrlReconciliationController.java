@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.AttemptDetail;
 import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.DecisionResult;
+import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Filter;
 import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Queue;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger.Action;
@@ -45,13 +46,24 @@ public final class DrlReconciliationController {
     ResponseEntity<Queue> list(HttpServletRequest request) {
         var actor = identity(request);
         requireNoBody(request);
-        requireQuery(request, Set.of("page", "size", "phase"));
+        requireQuery(request, Set.of("page", "size", "phase", "roundId", "facultyCode", "keyword"));
         var phase = request.getParameter("phase");
         if (phase != null && !PHASES.contains(phase)) {
             throw invalidField("phase", "Giai đoạn đối soát không hợp lệ.");
         }
+        String round = request.getParameter("roundId");
+        var filter = new Filter(phase, round == null ? null : id(round, "roundId"),
+                filterText(request, "facultyCode", 128), filterText(request, "keyword", 200));
         return headers(ResponseEntity.ok()).body(service.list(actor,
-                DrlWebRequests.page(request), DrlWebRequests.size(request), phase));
+                DrlWebRequests.page(request), DrlWebRequests.size(request), filter));
+    }
+
+    private static String filterText(HttpServletRequest request, String key, int limit) {
+        var value = request.getParameter(key);
+        if (value == null) return null;
+        value = value.strip();
+        if (value.isEmpty() || value.length() > limit) throw invalidField(key, "Bộ lọc không hợp lệ.");
+        return value;
     }
 
     @GetMapping("/{attemptId}")

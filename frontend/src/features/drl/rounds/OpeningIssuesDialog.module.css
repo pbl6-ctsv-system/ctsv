@@ -1,0 +1,23 @@
+.issue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+}
+
+.issue + .issue {
+  margin-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border);
+  padding-top: var(--ed-sp-4);
+}
+
+.issue p {
+  margin: var(--ed-sp-1) 0 0;
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-compact);
+}
+
+.issue button {
+  flex: none;
+  color: var(--ed-accent);
+}

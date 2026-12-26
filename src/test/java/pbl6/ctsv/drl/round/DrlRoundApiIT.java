@@ -145,6 +145,36 @@ class DrlRoundApiIT {
     }
 
     @Test
+    void publicationTimeComesOnlyFromOneMatchingPublicationEvent() throws Exception {
+        long manager = managerActor();
+        var source = seedSource();
+        long id = created(create(manager, UUID.randomUUID(), createBody(source, code(), futureSchedule())), false);
+        var draft = round(manager, id);
+        assertThat(draft.data().required("publishedAt").isNull()).isTrue();
+        change(manager, PATH + "/" + id + "/lich", draft.scheduleTag(), scheduleBody(historicalSchedule()))
+                .andExpect(status().isOk());
+        markPublished(id, manager);
+        String event = """
+                INSERT dbo.nhat_ky_thao_tac(su_kien_id,loai_chu_the_thao_tac,nguoi_dung_id,
+                    hanh_dong,loai_doi_tuong,doi_tuong_id,thoi_diem_tao)
+                VALUES(NEWID(),N'operator',?,?,?,?,'2026-04-23T01:02:03+07:00')
+                """;
+        jdbc.update(event, manager, "RL_CONG_BO", "RLLopDot", Long.toString(id));
+        assertThat(body(mvc.perform(as(manager, get(PATH + "/" + id))).andExpect(status().isOk()))
+                .required("publishedAt").isNull()).isTrue();
+        jdbc.update(event, manager, "RL_CONG_BO", "RLDot", Long.toString(id));
+        String publishedAt = body(mvc.perform(as(manager, get(PATH + "/" + id))).andExpect(status().isOk()))
+                .required("publishedAt").textValue();
+        assertThat(Instant.parse(publishedAt)).isEqualTo(Instant.parse("2026-04-22T18:02:03Z"));
+        mvc.perform(as(manager, get(PATH).param("semesterId", Long.toString(source.semester())).param("status", "PUBLISHED")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].publishedAt").value(publishedAt));
+        jdbc.update(event, manager, "RL_CONG_BO", "RLDot", Long.toString(id));
+        assertThat(body(mvc.perform(as(manager, get(PATH + "/" + id))).andExpect(status().isOk()))
+                .required("publishedAt").isNull()).isTrue();
+    }
+
+    @Test
     void createsWithNoTechnicalCodeAndReplaysAfterDeletionWithoutResurrectingTheRound() throws Exception {
         long manager = managerActor();
         var source = seedSource();
@@ -614,7 +644,7 @@ class DrlRoundApiIT {
     }
 
     @Test
-    void reviewAndAdjustmentSeeMetadataAtFacultySignatureButApprovalWaitsForCtsv() throws Exception {
+    void reviewAdjustmentAndApprovalSeeMetadataAtFacultySignature() throws Exception {
         var data = roster();
         long reader = actor("drl.round.read");
         long adjuster = actor("drl.record.adjust");
@@ -624,22 +654,25 @@ class DrlRoundApiIT {
 
         mvc.perform(as(reader, get(path))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.schedule").exists()).andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(jsonPath("$.totals.studentCount").isNumber()).andExpect(jsonPath("$.scope").doesNotExist())
+                .andExpect(jsonPath("$.totals.missingCount").doesNotExist())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());
         mvc.perform(as(adjuster, get(path))).andExpect(status().isNotFound());
 
+        mvc.perform(as(approver, get(path))).andExpect(status().isNotFound());
         fixtures.executeWithoutResult(status -> signByFaculty(data.round(), data.root()));
-        for (long actor : List.of(adjuster, actor("drl.record.review"))) {
+        for (long actor : List.of(adjuster, approver, actor("drl.record.review"))) {
             mvc.perform(as(actor, get(path))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.allowedActions", hasSize(0)))
                     .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());
         }
-        mvc.perform(as(approver, get(path))).andExpect(status().isNotFound());
         mvc.perform(as(approver, get(PATH).param("semesterId", semester))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(0)).andExpect(jsonPath("$.items", hasSize(0)));
+                .andExpect(jsonPath("$.page.totalElements").value(1)).andExpect(jsonPath("$.items", hasSize(1)));
 
         confirmByCtsv(managerActor(), data.root());
         mvc.perform(as(approver, get(path))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totals").doesNotExist())
                 .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)))
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());

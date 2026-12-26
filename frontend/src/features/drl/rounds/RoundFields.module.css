@@ -1,12 +1,3 @@
-.page {
-  margin-inline: auto;
-  max-width: 920px;
-  width: 100%;
-  min-width: 0;
-  overflow-y: auto;
-  padding: var(--ed-sp-1);
-}
-
 .fields {
   display: grid;
   min-width: 0;
@@ -48,7 +39,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.row, .clock, .pickerActions, .diff, .note, .stage > span, .preview {
+.row, .diff, .note, .stage > span, .preview {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -99,25 +90,62 @@
   padding-top: 0;
 }
 
-.date { position: relative; }
-.date input:not([readonly]) { padding-right: 40px; }
-.date button {
-  position: absolute;
-  inset: 1px 1px 1px auto;
-  padding: 0;
-  height: auto;
-  width: 34px;
-  min-height: 0;
-  color: var(--ed-accent);
+.helper {
+  visibility: hidden;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
 }
 
-.date button:hover, .days button:hover, .days button[aria-current="date"] {
-  background: var(--ed-accent-soft);
-  color: var(--ed-accent);
+.fields:has(.line input:focus) .helper { visibility: visible; }
+
+@media (max-height: 600px) {
+  .fields { gap: var(--ed-sp-2); }
+  .stage { padding-top: var(--ed-sp-2); }
+  .heading { margin-bottom: 0; }
 }
 
 .narrow { display: none; }
-.remove { margin-inline-end: auto; }
+.settings {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 920px;
+  padding: var(--ed-sp-1);
+  box-sizing: border-box;
+  min-width: 0;
+}
+.fixedTime {
+  padding-block: var(--ed-sp-2);
+  font-size: var(--ed-text-table);
+  font-variant-numeric: tabular-nums;
+  color: var(--ed-text-1);
+}
+.diff strong { color: var(--ed-text-1); }
+.template, .expired {
+  display: flex;
+  align-items: center;
+  gap: var(--ed-sp-2) var(--ed-sp-3);
+  font-size: var(--ed-text-table);
+}
+.template { flex-wrap: wrap; }
+.template strong { font-weight: 600; }
+.template span { overflow-wrap: anywhere; color: var(--ed-text-2); }
+.expired { color: var(--ed-warn-text); }
+.expired svg { flex: none; }
+.remove {
+  border-top: 1px solid var(--ed-border);
+  padding-top: var(--ed-sp-3);
+}
+.remove button { padding-inline: var(--ed-sp-1); }
+.settings .saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: var(--ed-sp-3);
+  background: var(--ed-surface);
+  font-size: var(--ed-text-table);
+}
+.saveBar > span { margin-right: auto; color: var(--ed-text-2); }
+.settings .fields :is(input, button, a) { scroll-margin-bottom: 76px; }
 .longName { overflow-wrap: anywhere; }
 .diff {
   color: var(--ed-text-2);
@@ -125,61 +153,6 @@
   font-size: var(--ed-text-table);
   font-variant-numeric: tabular-nums;
 }
-
-.calendar {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  width: min(316px, calc(100vw - 8px));
-  max-height: calc(100dvh - 8px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: var(--ed-sp-2);
-  border: 1px solid var(--ed-border-strong);
-  border-radius: var(--ed-r-lg);
-  box-shadow: var(--ed-shadow-dialog);
-  background: var(--ed-surface);
-  color: var(--ed-text-1);
-}
-
-.days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  text-align: center;
-  margin-block: var(--ed-sp-1) var(--ed-sp-2);
-  gap: 2px;
-}
-
-.days span {
-  padding: var(--ed-sp-1) 0;
-  font-size: var(--ed-text-sm);
-  font-weight: 600;
-  color: var(--ed-text-3);
-}
-
-.days button {
-  padding: 0;
-  min-height: var(--ed-ctrl-h-sm);
-  height: var(--ed-ctrl-h-sm);
-  min-width: 0;
-  font-size: var(--ed-text-compact);
-  font-variant-numeric: tabular-nums;
-}
-
-.days button[aria-pressed="true"] {
-  color: var(--ed-accent-on);
-  background: var(--ed-accent);
-}
-
-.clock {
-  justify-content: space-evenly;
-  color: var(--ed-text-2);
-  padding-block: var(--ed-sp-2);
-  border-top: 1px solid var(--ed-border);
-}
-
-.clock select { width: auto; min-width: 62px; }
-.pickerActions { justify-content: flex-end; }
 
 @container (max-width: 570px) {
   .fields .pair, .fields .line { grid-template-columns: minmax(0, 1fr); gap: var(--ed-sp-2); }
@@ -189,16 +162,7 @@
 }
 
 @media (max-width: 640px) {
-  .calendar { width: min(358px, calc(100vw - 8px)); padding-inline: var(--ed-sp-1); }
-  .days { gap: 0; }
-  .days button, .clock select { min-height: 44px; }
   .fields { gap: var(--ed-sp-3); }
   .fields :is(input, select) { font-size: var(--ed-text-md); }
-  .date button { width: 44px; }
-  .date input:not([readonly]) { padding-right: 46px; }
   .fields .preview { min-height: 36px; }
-}
-
-@media (max-width: 390px) {
-  .remove { flex-basis: 100%; justify-content: flex-start; }
 }

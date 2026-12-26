@@ -7,10 +7,6 @@ const STATUS_META: Record<RoundStatus, { label: string; tone: StatusTagTone }> =
   PUBLISHED: { label: 'Đã công bố', tone: 'ok' },
 };
 
-export function roundStatusLabel(status: RoundStatus): string {
-  return STATUS_META[status].label;
-}
-
 export function RoundStatusBadge({ status }: { status: RoundStatus }) {
   const meta = STATUS_META[status];
   return <StatusTag tone={meta.tone} label={meta.label} />;

@@ -231,7 +231,7 @@ class DrlAdjustmentServiceSqlIT {
     }
 
     @Test
-    void approvalOnlyCannotDiscoverRoundsBeforeFirstConfirmation() {
+    void approvalOnlyCannotDiscoverRoundsBeforeFirstFacultySignature() {
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             status.setRollbackOnly();
             var data = DrlDossierFixture.createWithRevision(jdbc);
@@ -254,7 +254,83 @@ class DrlAdjustmentServiceSqlIT {
         });
     }
 
+    @Test
+    void lookupUsesSignedClassScopeAndCountsEachBallotOnceEvenWhenRestoredToZero() {
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var unsigned = fixture(false);
+            var f = fixture();
+            long round = f.target().round();
+            var service = service(new DrlAdjustmentRepository(jdbc));
+            long first = jdbc.queryForObject("SELECT SinhVienID FROM dbo.RLPhieu WHERE ID=?", Long.class, f.target().ballot());
+            when(students.studentIdentities(anySet())).thenAnswer(call ->
+                    call.<java.util.Set<Long>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(
+                            id -> id, id -> new StudentReferenceSource.StudentIdentity(id,
+                                id == first ? "0001" : "00012", "Đặng An", null))));
+            when(students.classIdentities(anySet())).thenAnswer(call ->
+                    call.<java.util.Set<Long>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(
+                            id -> id, id -> new StudentReferenceSource.TrainingClass(id, "A1", "Lớp A1"))));
+            when(students.unitIdentities(anySet())).thenAnswer(call ->
+                    call.<java.util.Set<Long>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(
+                            id -> id, id -> new StudentReferenceSource.ManagingUnit(id, "K", "Khoa"))));
+            var exact = new DrlAdjustmentService.Filter("0001", null, -1L, true);
+            long deputy = -99L;
+            when(authz.checkManagement(deputy, DRL, "drl.round.approve"))
+                    .thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());
+            var confirmed = service.lookup(deputy, round, exact, 0, 1);
+            assertThat(confirmed.items().getFirst().allowedActions()).isEmpty();
+            assertThat(publication().classes(deputy, round, 0, 20).meta().get("faculties").toString())
+                    .contains("facultyName=Khoa", "facultyRoundId=");
+            assertThatThrownBy(() -> service.requirePermission(deputy, true)).isInstanceOf(DrlProblem.class);
+            jdbc.update("UPDATE dbo.RLLopDot SET NgayXNCTSV=NULL,NguoiXNCTSVID=NULL WHERE ID=?", f.target().root());
+            assertThat(service.lookup(deputy, round, exact, 0, 1).items()).hasSize(1);
+            long hiddenRound = unsigned.target().round();
+            assertThatThrownBy(() -> service.lookup(deputy, hiddenRound, exact, 0, 1))
+                    .isInstanceOfSatisfying(DrlProblem.class, problem -> assertThat(problem.status().value()).isEqualTo(404));
+            when(authz.checkManagement(deputy, DRL, "drl.round.read"))
+                    .thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());
+            var hidden = service.lookup(deputy, hiddenRound, exact, 0, 1);
+            assertThat(hidden.items()).isEmpty();
+            assertThat(hidden.meta().classes()).isEmpty();
+            assertThat(hidden.meta().eligibleCount()).isZero();
+            assertThat(hidden.meta().adjustedCount()).isZero();
+            assertThat(service.lookup(unsigned.actor(), hiddenRound, exact, 0, 1).items()).isEmpty();
+            jdbc.update("UPDATE dbo.RLLopDot SET NgayXNCTSV=SYSDATETIMEOFFSET(),NguoiXNCTSVID=? WHERE ID=?",
+                    f.actor(), f.target().root());
+            var page = service.lookup(f.actor(), round, exact, 0, 1);
+            assertThat(page.items().getFirst().studentCode()).isEqualTo("0001");
+            assertThat(page.page().totalElements()).isGreaterThan(1);
+            assertThat(page.meta().adjustedCount()).isZero();
+            assertThat(service.lookup(f.actor(), round, new DrlAdjustmentService.Filter(null, null, -1L, null),
+                    0, 20).items()).isEmpty();
+            service.save(f.actor(), f.target(), new Command("80", "Tăng", f.file(), false, UUID.randomUUID()));
+            service.save(f.actor(), f.target(), new Command("0", "Giảm", f.file(), false, UUID.randomUUID()));
+            var scope = page.meta().classes().getFirst();
+            var adjusted = new DrlAdjustmentService.Filter("", Long.valueOf(scope.facultyRoundId()), f.target().root(), true);
+            var result = service.lookup(f.actor(), round, adjusted, 0, 20);
+            assertThat(result.meta().adjustedCount()).isOne();
+            assertThat(result.items()).singleElement().satisfies(item -> assertThat(item.officeTotal()).isEqualTo("0.0"));
+            assertThat(service.lookup(f.actor(), round, new DrlAdjustmentService.Filter("dang an", null, null, null),
+                    1, 1).items()).hasSize(1);
+            assertThat(result.meta().published()).isFalse();
+            ready(f);
+            publication().publish(f.actor(), round);
+            var official = service.lookup(f.actor(), round, adjusted, 0, 20);
+            assertThat(official.meta().published()).isTrue();
+            assertThat(official.items()).singleElement().satisfies(item -> {
+                assertThat(item.published()).isTrue();
+                assertThat(item.allowedActions()).isEmpty();
+                assertThat(item.finalScore()).isEqualTo("0.0");
+            });
+            assertThat(service.lookup(f.actor(), round, adjusted, 1, 20).meta().published()).isTrue();
+        });
+    }
+
     private Fixture fixture() {
+        return fixture(true);
+    }
+
+    private Fixture fixture(boolean signed) {
         var data = DrlDossierFixture.createWithRevision(jdbc);
         long actor = insert(jdbc, "INSERT dbo.nguoi_dung(ho_ten) VALUES(N'DRL115')");
         when(authz.checkManagement(actor, DRL, "drl.record.adjust"))
@@ -266,7 +342,7 @@ class DrlAdjustmentServiceSqlIT {
         DrlDossierFixture.closeClass(jdbc, data.root());
         DrlDossierFixture.pair(jdbc, data.root());
         DrlDossierFixture.complete(jdbc, data.root());
-        jdbc.update("""
+        if (signed) jdbc.update("""
                 UPDATE dbo.RLLopDot SET NgayGuiKhoa=TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'),
                     NgayKhoaKy=TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'),
                     NgayXNCTSV=TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'),NguoiXNCTSVID=? WHERE ID=?

@@ -6,7 +6,7 @@ import { checkedId, isActions, isCount, isId, isLabel, pagination, type DrlPageM
 
 export interface PersonalItem {
   ballotId: string; roundId: string; semesterId: string;
-  roundCode: string; roundName: string; semesterName: string | null;
+  roundCode: string; roundName: string; semesterName: string | null; semesterCode?: string | null;
   adjustmentReason: string | null; adjustedAt: string | null;
   extendedDeadline: boolean; selfTotal: string | null; roundStatus: 'OPEN' | 'PUBLISHED';
   classTotal: string | null; officeTotal: string | null; finalScore: string | null; published: boolean;
@@ -36,7 +36,7 @@ const nullableTime = (value: unknown) => value === null || time(value);
 
 function validItem(value: PersonalItem): boolean {
   return isId(value?.ballotId) && isId(value.roundId) && isId(value.semesterId)
-    && typeof value.roundCode === 'string' && typeof value.roundName === 'string' && isLabel(value.semesterName)
+    && typeof value.roundCode === 'string' && typeof value.roundName === 'string' && isLabel(value.semesterName) && (value.semesterCode === undefined || isLabel(value.semesterCode))
     && typeof value.extendedDeadline === 'boolean' && score(value.selfTotal) && score(value.classTotal) && score(value.lockedClassTotal)
     && score(value.officeTotal) && score(value.finalScore) && isLabel(value.classRating) && isLabel(value.finalRating)
     && typeof value.published === 'boolean' && value.published === (value.roundStatus === 'PUBLISHED')

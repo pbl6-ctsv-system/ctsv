@@ -1,3 +1,4 @@
+import { vnInputToUtc } from '../shared/roundTime';
 import { MEETING_FIELDS, type Meeting, type MeetingField } from '../api/dossier';
 export type MeetingDraft = Record<MeetingField, string>;
 const vn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -16,9 +17,9 @@ export function meetingPatch(draft: MeetingDraft, saved: Meeting): { body?: Part
     if (field === 'startedAt' || field === 'endedAt') {
       if (!draft[field]) body[field] = null;
       else {
-        const date = new Date(draft[field] + '+07:00');
-        if (!Number.isFinite(date.getTime())) errors[field] = 'Thời gian chưa hợp lệ.';
-        else body[field] = date.toISOString();
+        const utc = vnInputToUtc(draft[field]);
+        if (!utc) errors[field] = 'Thời gian chưa hợp lệ.';
+        else body[field] = new Date(utc).toISOString();
       }
     } else body[field] = draft[field].trim() ? draft[field] : null;
   }

@@ -46,6 +46,27 @@ public final class DrlAdjustmentController {
         return new Target(id(round, "roundId"), id(root, "classRoundId"), id(ballot, "ballotId"));
     }
 
+    @GetMapping("/phieu-dieu-chinh")
+    ResponseEntity<Lookup> lookup(HttpServletRequest request, @PathVariable String roundId) {
+        long actor = actor(request);
+        service.requireLookupPermission(actor);
+        requireQuery(request, Set.of("page", "size", "keyword", "facultyRoundId", "classRoundId", "adjusted"));
+        String adjusted = request.getParameter("adjusted");
+        if (adjusted != null && !"true".equals(adjusted) && !"false".equals(adjusted)) {
+            throw DrlProblem.invalidField("adjusted", "Giá trị phải là true hoặc false.");
+        }
+        var filter = new DrlAdjustmentService.Filter(keyword(request.getParameter("keyword")),
+                optionalScope(request, "facultyRoundId"), optionalScope(request, "classRoundId"),
+                adjusted == null ? null : Boolean.valueOf(adjusted));
+        return headers(ResponseEntity.ok()).body(service.lookup(actor, id(roundId, "roundId"), filter,
+                page(request), size(request)));
+    }
+
+    private static Long optionalScope(HttpServletRequest request, String key) {
+        String value = request.getParameter(key);
+        return value == null ? null : id(value, key);
+    }
+
     @GetMapping("/lop-dieu-chinh")
     ResponseEntity<Collection<ClassItem>> list(HttpServletRequest request, @PathVariable String roundId) {
         long actor = require(request, true, PAGING);

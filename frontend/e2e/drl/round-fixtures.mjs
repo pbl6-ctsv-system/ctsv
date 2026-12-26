@@ -18,6 +18,7 @@ export function makeRoundDetail(overrides = {}) {
     formVersion: 1,
     formTitle: 'Biểu mẫu ĐRL chuẩn RL2120',
     status,
+    publishedAt: status === 'PUBLISHED' ? '2026-01-19T17:30:00.0000000Z' : null,
     scheduleTag: status === 'PUBLISHED' ? undefined : `"schedule-${overrides.roundId ?? OPEN_ROUND_ID}"`,
     allowedActions: status === 'PUBLISHED' ? [] : ['update'],
     schedule: {

@@ -14,9 +14,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import pbl6.ctsv.drl.service.signing.StubDrlSigningPort.Scenario;
-import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger.Action;
-import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Outcome;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,37 +25,41 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Filter;
+import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Outcome;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
-import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
-import pbl6.ctsv.drl.repository.results.DrlResultRepository;
-import pbl6.ctsv.drl.service.results.DrlResultService;
-import pbl6.ctsv.drl.service.results.DrlProgressService;
-import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
-import pbl6.ctsv.drl.repository.publication.DrlPublicationRepository;
-import pbl6.ctsv.drl.service.publication.DrlPublicationService;
-import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
-import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
-import pbl6.ctsv.drl.service.dossier.pdf.DrlDossierPdfRenderer;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
-import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
-import pbl6.ctsv.foundation.api.SigningIdentityPort;
-import pbl6.ctsv.drl.repository.review.DrlReviewRepository;
 import pbl6.ctsv.drl.repository.adjustment.DrlAdjustmentRepository;
+import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
+import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
-import pbl6.ctsv.drl.service.adjustment.DrlAdjustmentService;
+import pbl6.ctsv.drl.repository.publication.DrlPublicationRepository;
+import pbl6.ctsv.drl.repository.results.DrlResultRepository;
+import pbl6.ctsv.drl.repository.review.DrlReviewRepository;
+import pbl6.ctsv.drl.repository.signing.DrlReconciliationLedger.Action;
+import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
 import pbl6.ctsv.drl.service.adjustment.DrlAdjustmentService.Command;
 import pbl6.ctsv.drl.service.adjustment.DrlAdjustmentService.PdfInput;
 import pbl6.ctsv.drl.service.adjustment.DrlAdjustmentService.Target;
+import pbl6.ctsv.drl.service.adjustment.DrlAdjustmentService;
+import pbl6.ctsv.drl.service.dossier.pdf.DrlDossierPdfRenderer;
+import pbl6.ctsv.drl.service.publication.DrlPublicationService;
+import pbl6.ctsv.drl.service.results.DrlProgressService;
+import pbl6.ctsv.drl.service.results.DrlResultService;
 import pbl6.ctsv.drl.service.review.DrlRecordReviewService;
+import pbl6.ctsv.drl.service.signing.StubDrlSigningPort.Scenario;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
-import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.documents.ManagedDocuments.Original;
 import pbl6.ctsv.shared.documents.ManagedDocuments.SlotInput;
+import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.shared.files.PrivateFileStorage;
 
@@ -146,7 +147,7 @@ class DrlSigningServiceSqlIT {
                     }
                 }, documents, files, provider, new ObjectMapper(), Clock.systemUTC(),
                 new DrlReconciliationService(jdbc, manager, classes, new DrlDossierRepository(jdbc), access, files,
-                        provider, new ObjectMapper(), Clock.systemUTC()));
+                        provider, new ObjectMapper(), Clock.systemUTC(), mock(StudentReferenceSource.class)));
 
         var tx = new TransactionTemplate(manager);
         var row = tx.execute(status -> {
@@ -237,7 +238,7 @@ class DrlSigningServiceSqlIT {
     }
 
     @Test
-    void approveAloneSeesTheClassAndBothPdfsOnlyAfterCtsvConfirmation() {
+    void approveSeesSignedClassAndPdfsBeforeConfirmationButCannotPublish() {
         finishSigning();
         long root = classroom.classRoundId();
         long round = classroom.roundId();
@@ -256,10 +257,11 @@ class DrlSigningServiceSqlIT {
         var publication = new DrlPublicationService(new DrlPublicationRepository(jdbc), reviews, access, students,
                 manager, new DrlContextualRoleContributor(jdbc.getDataSource(), Clock.systemUTC()));
         expectHidden(() -> publication.classes(approver, round, 0, 20));
-        expectHidden(() -> publication.progress(approver, round));
-        expectHidden(() -> review.detail(round, root, approver));
+        assertThat(publication.progress(approver, round).allowedActions()).isEmpty();
+        assertThat(review.detail(round, root, approver).allowedActions()).isEmpty();
+        assertThat(review.list(round, 0, 20, approver).items()).hasSize(1);
         for (int type : List.of(1, 2)) {
-            expectHidden(() -> review.readPdf(round, root, type, approver));
+            assertThat(review.readPdf(round, root, type, approver).id()).isPositive();
         }
 
         var confirmation = review.confirm(round, root, operator.userId());
@@ -344,10 +346,21 @@ class DrlSigningServiceSqlIT {
         for (var document : originals) {
             signAsAssigned(document, "lop_truong");
         }
+        var beforeAdvisor = new DrlClassRepository(jdbc).milestones(List.of(classroom.classRoundId()))
+                .get(classroom.classRoundId());
+        assertThat(beforeAdvisor.leaderMinutes()).isEqualTo("SIGNED");
+        assertThat(beforeAdvisor.leaderSummary()).isEqualTo("SIGNED");
+        assertThat(beforeAdvisor.minutes()).isEqualTo("PREPARED");
+        assertThat(beforeAdvisor.summary()).isEqualTo("PREPARED");
+        assertThat(beforeAdvisor.submitted()).isNull();
         actor = advisor;
         for (var document : originals) {
             signAsAssigned(document, "gvcn");
         }
+        var state = new DrlClassRepository(jdbc).milestones(List.of(classroom.classRoundId())).get(classroom.classRoundId());
+        assertThat(state.minutes()).isEqualTo("SIGNED");
+        assertThat(state.summary()).isEqualTo("SIGNED");
+        assertThat(state.submitted()).isNotNull();
         long request = summaryForRace().requestId();
         doAnswer(call -> {
             // Only synchronize finalization. The intent transaction precedes the call to the CA.
@@ -415,8 +428,9 @@ class DrlSigningServiceSqlIT {
         assertThatThrownBy(() -> review.confirm(round, root, reviewer))
                 .isInstanceOfSatisfying(DrlProblem.class, failure -> assertThat(failure.status().value()).isEqualTo(403));
         when(access.checkManagement(reviewer, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.adjust")).thenReturn(denied);
-        assertThatThrownBy(() -> review.detail(round, root, reviewer))
-                .isInstanceOfSatisfying(DrlProblem.class, failure -> assertThat(failure.status().value()).isEqualTo(404));
+        assertThat(review.detail(round, root, reviewer).allowedActions()).isEmpty();
+        assertThat(review.list(round, 0, 20, reviewer).items()).hasSize(1);
+        assertThat(review.readPdf(round, root, 1, reviewer)).isNotNull();
         when(access.checkManagement(reviewer, FoundationAuthzPort.SubsystemCode.DRL, "drl.record.review"))
                 .thenReturn(AuthorizationDecision.allow());
         assertThat(review.list(round, 0, 20, reviewer).items()).hasSize(1);
@@ -566,7 +580,15 @@ class DrlSigningServiceSqlIT {
                 new StudentReferenceSource.TrainingClass(classroom.classId(), "23A", "Demo")));
         when(students.unitIdentities(any())).thenReturn(java.util.Map.of(classroom.facultyId(),
                 new StudentReferenceSource.ManagingUnit(classroom.facultyId(), "K", "Khoa", "199")));
-        assertThat(progress.progress(faculty, null, null, root, 0, 20).items().getFirst().signedCount()).isZero();
+        when(students.semesterIdentities(any())).thenReturn(java.util.Map.of(term,
+                new StudentReferenceSource.SemesterIdentity(term, "2610", "HK I")));
+        assertThat(progress.rounds(faculty).items()).extracting(item -> item.roundId()).contains(Long.toString(round));
+        assertThat(progress.rounds(wrong).items()).isEmpty();
+        assertThat(progress.unitProgress(wrong, round, null, root, 0, 20).items()).isEmpty();
+        var before = progress.unitProgress(faculty, round, null, root, 0, 20).items().getFirst();
+        assertThat(before.minutesDocumentId()).isNull();
+        assertThat(before.summaryDocumentId()).isNull();
+        assertThat(before.signedCount()).isZero();
         assertThat(progress.progress(wrong, null, null, root, 0, 20).items()).isEmpty();
         assertThatThrownBy(() -> results.facultyResults(faculty, root, 0, 20)).isInstanceOf(DrlProblem.class);
         assertThatThrownBy(() -> results.detail(operator, round, root, ballot)).isInstanceOf(DrlProblem.class);
@@ -576,7 +598,12 @@ class DrlSigningServiceSqlIT {
         finishSigning();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLLenhKy WHERE BuocKyID=?",
                 Integer.class, slotId)).isEqualTo(2);
+        var sent = progress.unitProgress(faculty, round, null, root, 0, 20);
+        assertThat(sent.items().getFirst().summaryDocumentId()).isNotNull();
+        assertThat(sent.items().getFirst().minutesDocumentId()).isNotNull();
+        assertThat(sent.meta()).containsEntry("facultySignedClassCount", 1L);
         var summary = progress.progress(operator, round, null, null, 0, 1);
+        assertThat(summary.items().getFirst().summaryDocumentId()).isNull();
         assertThat(summary.meta().get("signedCount")).isEqualTo(5);
         assertThat(summary.items().getFirst().signedCount()).isEqualTo(5);
         assertThat(summary.items().getFirst().advisorConfirmed()).isTrue();
@@ -607,11 +634,8 @@ class DrlSigningServiceSqlIT {
                 .thenReturn(AuthorizationDecision.allow());
         var approvalResults = new DrlResultService(store, classes, dossiers, new DrlFormRepository(jdbc),
                 approver, students, manager);
-        assertThatThrownBy(() -> approvalResults.detail(operator, round, root, ballot))
-                .isInstanceOfSatisfying(DrlProblem.class, problem -> {
-                    assertThat(problem.status().value()).isEqualTo(404);
-                    assertThat(problem.errorCode()).isEqualTo("RESOURCE_NOT_FOUND");
-                });
+        assertThat(approvalResults.detail(operator, round, root, ballot).result().ballotId())
+                .isEqualTo(Long.toString(ballot));
         review.confirm(round, root, user);
         assertThat(approvalResults.detail(operator, round, root, ballot).result().ballotId())
                 .isEqualTo(Long.toString(ballot));
@@ -761,9 +785,14 @@ class DrlSigningServiceSqlIT {
     }
 
     private DrlReconciliationService reopen() {
+        var source = mock(StudentReferenceSource.class);
+        when(source.classIdentities(any())).thenAnswer(call -> call.<java.util.Set<Long>>getArgument(0).stream()
+                .collect(java.util.stream.Collectors.toMap(i -> i, i -> new StudentReferenceSource.TrainingClass(i, "102", "Lớp thử"))));
+        when(source.unitIdentities(any())).thenAnswer(call -> call.<java.util.Set<Long>>getArgument(0).stream()
+                .collect(java.util.stream.Collectors.toMap(i -> i, i -> new StudentReferenceSource.ManagingUnit(i, "IT", "CNTT"))));
         return new DrlReconciliationService(jdbc, manager, new DrlClassRepository(jdbc),
                 new DrlDossierRepository(jdbc), access, managed, new StubDrlSigningPort(directory),
-                new ObjectMapper(), Clock.systemUTC());
+                new ObjectMapper(), Clock.systemUTC(), source);
     }
 
     private long interrupt(Scenario scenario) {
@@ -798,8 +827,19 @@ class DrlSigningServiceSqlIT {
     void lostSignatureDoesNotCloseOrSendAgain() {
         long id = interrupt(Scenario.SIGN_LOST);
         var recovery = reopen();
-        assertThat(recovery.list(operator, 0, 100, "SIGN").items()).anyMatch(row -> row.attemptId().equals("" + id));
+        var matches = recovery.list(operator, 0, 100, new Filter("SIGN", null, null, null));
+        var item = matches.items().stream().filter(r -> r.attemptId().equals("" + id)).findFirst().orElseThrow();
+        assertThat(item.context().className()).isEqualTo("Lớp thử");
+        assertThat(matches.meta()).containsKeys("rounds", "faculties");
+        var filter = new Filter("SIGN", Long.valueOf(item.context().roundId()), "IT", "lop thu");
+        assertThat(recovery.list(operator, 0, 100, filter).items()).contains(item);
+        assertThat(recovery.list(operator, 0, 1, new Filter(null, null, null, "#" + id)).items()).containsExactly(item);
+        assertThat(recovery.list(operator, 0, 1, new Filter(null, null, "OTHER", null)).items()).isEmpty();
+        var other = new Filter("SIGN", Long.MAX_VALUE, null, null);
+        assertThat(recovery.list(operator, 0, 20, other).items()).isEmpty();
+        assertThat(recovery.list(operator, 1, 1, filter).items()).isEmpty();
         var view = recovery.get(operator, id);
+        assertThat(view.detail().context()).isEqualTo(item.context());
         var proof = reference(id);
         assertThat(view.detail().evidenceRef()).isEqualTo(proof);
         assertThat(view.detail().allowedActions()).containsExactly("acceptSigningReceipt");

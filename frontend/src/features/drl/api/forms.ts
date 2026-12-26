@@ -84,9 +84,10 @@ function validGroup(group: FormDetail['groups'][number]): boolean {
 }
 
 export async function listForms(
-  client: AuthClient, formCode: string, page: number, signal: AbortSignal, size = 20,
+  client: AuthClient, formCode: string, page: number, signal: AbortSignal, size = 20, keyword = '',
 ): Promise<FormPage> {
   const query = pagination(page, size);
+  if (keyword.trim()) query.set('keyword', keyword.trim());
   if (formCode.trim()) {
     query.set('formCode', formCode.trim());
   }

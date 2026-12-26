@@ -13,6 +13,12 @@ public final class DrlAdjustmentResponse {
         }
     }
 
+    public record LookupClass(String classRoundId, String classCode, String className,
+                              String facultyRoundId, String facultyName) {}
+    public record LookupMeta(String moduleCode, String scope, String roundId, String maxScore, boolean published,
+                             int eligibleCount, long adjustedCount, List<LookupClass> classes) {}
+    public record Lookup(List<Score> items, DrlPaging page, List<String> allowedActions, LookupMeta meta) {}
+
     public record Score(String ballotId, String classRoundId, String studentId, String studentCode, String studentName,
                         String classTotal, String lockedClassTotal, String lockedClassScoreSource, String classRating,
                         String officeTotal, String finalScore, String finalRating, boolean published,

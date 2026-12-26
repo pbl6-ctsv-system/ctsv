@@ -1,6 +1,8 @@
 package pbl6.ctsv.drl.service.classroom;
 
 import java.time.Instant;
+import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Milestones;
+import pbl6.ctsv.drl.dto.classroom.DrlClassResponse.Handover;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +59,7 @@ final class DrlClassView {
                 row.advisorId() == null ? null : advisors.get(row.advisorId()));
     }
 
-    ClassItem classItem(Model model) {
+    ClassItem classItem(Model model, List<String> roles, Milestones milestones) {
         Classroom row = model.classroom();
         long confirmed = model.rows().stream().filter(Ballot::selfConfirmed).count();
         Long scored = null;
@@ -86,6 +88,11 @@ final class DrlClassView {
                 DrlWire.wire(row.classDeadline()), DrlWire.wire(row.classLockedAt()), row.advisorConfirmed(),
                 DrlWire.wire(row.advisorConfirmedAt()), model.rows().size(), confirmed,
                 scored, expired, completed, blocking, model.visible(), lockOverview, DrlWire.wire(model.now()),
+                roles, model.semester() == null ? null : model.semester().code(),
+                milestones == null ? null : DrlWire.wire(milestones.published()),
+                !model.visible() || milestones == null ? null : new Handover(DrlWire.wire(milestones.created()),
+                        DrlWire.wire(milestones.submitted()), DrlWire.wire(milestones.signed()),
+                        milestones.minutes(), milestones.summary(), milestones.leaderMinutes(), milestones.leaderSummary()),
                 lockOverview && Long.valueOf(0).equals(blocking) ? List.of("lockClassScore") : List.of());
     }
 

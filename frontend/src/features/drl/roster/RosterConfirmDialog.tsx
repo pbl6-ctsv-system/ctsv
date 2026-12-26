@@ -1,3 +1,4 @@
+import { fmt as format } from '../shared/display';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { ModalDialog, NoticeBanner, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
@@ -11,6 +12,7 @@ import type { RoundDetail, RoundScope } from '../api/rounds';
 import { AssignmentPicker } from '../shared/AssignmentPicker';
 import { focusFirstErrorField, omitErrorField, toStatePanelError } from '../shared/formErrors';
 import { useDrlRead } from '../shared/useDrlRead';
+import { scope, skippedReasons } from './draftReview';
 import { parseRosterWriteError, rosterErrorMessage } from './rosterErrors';
 import formStyles from '../shared/DrlForm.module.css';
 import styles from './RosterConfirmDialog.module.css';
@@ -32,7 +34,7 @@ interface Props {
   review: RosterEdit | RosterSelection;
   onClose: () => void;
   onReloadRound: () => void;
-  onCommitted: (receipt: RosterReceipt, replayed: boolean) => void;
+  onCommitted: (receipt: RosterReceipt, replayed: boolean, cleared?: boolean) => void;
   onWindowClosed: () => void;
   onBusyChange: (busy: boolean) => void;
   onReload: () => void;
@@ -43,6 +45,7 @@ type Command =
   | { key: string; edit: RosterEdit; changeToken: string };
 
 interface Vacancy {
+  facultyId: string;
   role: AssignmentRole;
   scopeId: string;
   field: string;
@@ -55,7 +58,7 @@ function openPositions(data: RosterCheck): Vacancy[] {
   for (const item of data.facultyScopes) {
     if (item.facultyRoundId !== null) continue;
     positions.push({
-      role: 'REPRESENTATIVE', scopeId: item.facultyId, label: `Đại diện Khoa · ${item.name || 'Khoa mới'}`,
+      facultyId: item.facultyId, role: 'REPRESENTATIVE', scopeId: item.facultyId, label: `Đại diện Khoa · ${item.name || 'Khoa mới'}`,
       field: `facultyAssignments.${item.facultyId}.representativeStaffId`, suggested: item.suggestedRepresentative,
     });
   }
@@ -64,18 +67,14 @@ function openPositions(data: RosterCheck): Vacancy[] {
     const scopeId = item.evaluationClassId;
     const name = item.name || 'Lớp mới';
     positions.push(
-      { role: 'LEADER', scopeId, label: `Lớp trưởng · ${name}`,
+      { facultyId: item.facultyId, role: 'LEADER', scopeId, label: `Lớp trưởng · ${name}`,
         field: `classAssignments.${scopeId}.leaderStudentId`, suggested: item.suggestedLeader },
-      { role: 'ADVISOR', scopeId, label: `GVCN · ${name}`,
+      { facultyId: item.facultyId, role: 'ADVISOR', scopeId, label: `GVCN · ${name}`,
         field: `classAssignments.${scopeId}.advisorStaffId`, suggested: item.suggestedAdvisor },
     );
   }
   return positions;
 }
-
-const format = new Intl.NumberFormat('vi-VN').format;
-const scope = (students: number, classes: number, faculties: number) =>
-  `${format(students)} SV · ${format(classes)} lớp · ${format(faculties)} Khoa`;
 
 function NewScope({ classes, faculties }: { classes: number; faculties: number }) {
   return classes > 0 ? <>
@@ -86,27 +85,38 @@ function NewScope({ classes, faculties }: { classes: number; faculties: number }
 function EditSummary({ data, current, edit }: { data: RosterEditCheck; current: SavedScope; edit: RosterEdit }) {
   const { removedClasses, removedFaculties, studentCount } = data;
   const skipped = edit.addStudentIds.length - data.addedCount;
+  if (!studentCount) return <>
+    <strong>Toàn bộ {format(data.removedCount)} sinh viên sẽ bị gỡ khỏi đợt.</strong>
+    <NoticeBanner tone="warn">
+      Phân công của {format(removedClasses.length)} lớp và {format(removedFaculties.length)} Khoa cũng sẽ bị gỡ.
+    </NoticeBanner>
+    <p className={styles.hint}>Đợt đánh giá, biểu mẫu và lịch vẫn được giữ nguyên.</p>
+  </>;
+  const newScope = data.addedCount > 0 && !data.removedCount &&
+    current.studentCount + data.addedCount === studentCount && data.classCount > current.classCount;
+  const classNames = removedClasses.map(c => c.name || 'Lớp chưa có tên').join(', ');
   return <>
     <dl className={styles.facts}>
-      <dt>Bổ sung</dt><dd>+{format(data.addedCount)} sinh viên</dd>
-      <dt>Loại khỏi đợt</dt><dd>−{format(data.removedCount)} sinh viên</dd>
-      {data.addedCount > 0 && !data.removedCount && current.studentCount + data.addedCount === studentCount &&
+      {data.addedCount > 0 && <><dt>Bổ sung</dt><dd>+{format(data.addedCount)} SV</dd></>}
+      {data.removedCount > 0 && <><dt>Gỡ khỏi đợt</dt><dd>−{format(data.removedCount)} SV</dd></>}
+      {newScope &&
         <NewScope classes={data.classCount - current.classCount} faculties={data.facultyCount - current.facultyCount} />}
-      <dt>Sau khi lưu</dt><dd>{scope(studentCount, data.classCount, data.facultyCount)}</dd>
+      <dt className={styles.total}>Sau khi lưu</dt><dd>{scope(studentCount, data.classCount, data.facultyCount)}</dd>
     </dl>
+    {newScope && <p className={styles.hint}>Hệ thống sẽ tạo phân công mặc định cho phạm vi mới.</p>}
     {skipped > 0 && <NoticeBanner tone="info">Bỏ qua {format(skipped)} sinh viên đã có trong đợt.</NoticeBanner>}
-    {!studentCount ? (
-      <NoticeBanner tone="warn">Toàn bộ sinh viên và phân công sẽ được gỡ. Đợt, biểu mẫu và lịch được giữ nguyên.</NoticeBanner>
-    ) : removedClasses.length > 0 && <>
+    {removedClasses.length > 0 && <>
       <NoticeBanner tone="warn">
         Sẽ gỡ phân công của {format(removedClasses.length)} lớp
         {removedFaculties.length > 0 && ` và ${format(removedFaculties.length)} Khoa`} không còn sinh viên.
       </NoticeBanner>
-      <details className={styles.removals} open={removedClasses.length < 5}>
-        <summary>Phạm vi bị gỡ</summary>
-        <p>{removedClasses.map(c => c.name || 'Lớp chưa có tên').join(', ')}</p>
+      <div className={styles.removals}>
         {!!removedFaculties.length && <p>{removedFaculties.map(f => f.name || 'Khoa chưa có tên').join(', ')}</p>}
-      </details>
+        {removedClasses.length <= 5 ? <p>{classNames}</p> : <details>
+          <summary>Xem {format(removedClasses.length)} lớp bị ảnh hưởng</summary>
+          <p>{classNames}</p>
+        </details>}
+      </div>
     </>}
   </>;
 }
@@ -127,10 +137,14 @@ function AdditionSummary({ data, open, current }: { data: RosterCheck; open: boo
       </>}
     </dl>
     {data.skippedCount > 0 && <NoticeBanner tone="warn">
-      Bỏ qua {format(data.skippedCount)} sinh viên đã có trong đợt hoặc không còn đủ điều kiện.
+        {format(data.skippedCount)} trong {format(data.consideredCount)} SV đã chọn sẽ được bỏ qua.
+        {skippedReasons(data.skippedByReason).map(reason => <span key={reason} className={styles.reason}>{reason}</span>)}
     </NoticeBanner>}
     {!data.eligibleCount ? <NoticeBanner tone="info">Không có sinh viên đủ điều kiện để thêm.</NoticeBanner>
-      : !open && <p className={styles.hint}>Bạn có thể điều chỉnh danh sách đến khi mở đợt.</p>}
+      : !open && <p className={styles.hint}>
+        Hệ thống sẽ tạo phân công mặc định cho các lớp và Khoa trong danh sách.
+        {' '}Sau khi lưu, bạn sẽ chuyển đến tab Phân công để kiểm tra người phụ trách.
+      </p>}
   </>;
 }
 
@@ -154,7 +168,6 @@ export function RosterConfirmDialog({
   const [canRetry, setCanRetry] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<'scope' | 'round' | 'closed'>();
-  const [expanded, setExpanded] = useState(false);
   const edit = 'mode' in review ? undefined : review;
   const load = useCallback(async (signal: AbortSignal) => 'mode' in review
     ? checkSelection(client, round.roundId, review, signal)
@@ -172,8 +185,15 @@ export function RosterConfirmDialog({
   const canSave = !locked && (reviewed || checked?.eligibleCount);
   const selected = (v: Vacancy) => Object.hasOwn(choices, v.field) ? choices[v.field] : v.suggested;
   const missing = positions.filter(p => !selected(p)).length;
-  const suggested = positions.filter(p => p.suggested);
-  const collapse = positions.length > 6 && suggested.length > 0;
+  const byFaculty = useMemo(() => {
+    const groups = new Map<string, Vacancy[]>();
+    for (const position of positions) {
+      const rows = groups.get(position.facultyId) ?? [];
+      rows.push(position);
+      groups.set(position.facultyId, rows);
+    }
+    return groups;
+  }, [positions]);
 
   useEffect(() => {
     mounted.current = true;
@@ -245,13 +265,12 @@ export function RosterConfirmDialog({
           && !positions.some(p => p.field === key))) {
         preview.retry();
       }
-      if (Object.keys(parsed.fields).length) setExpanded(true);
       return;
     } finally {
       if (mounted.current) markBusy(false);
     }
     // The workspace can unmount this dialog synchronously when the first save advances to assignments.
-    if (mounted.current) onCommitted(result.receipt, result.replayed);
+    if (mounted.current) onCommitted(result.receipt, result.replayed, empty);
   }
 
   async function verifyReceipt() {
@@ -275,7 +294,7 @@ export function RosterConfirmDialog({
     } finally {
       if (mounted.current) markBusy(false);
     }
-    if (mounted.current && receipt) onCommitted(receipt, true);
+    if (mounted.current && receipt) onCommitted(receipt, true, empty);
   }
 
   function submit(event: FormEvent) {
@@ -303,7 +322,6 @@ export function RosterConfirmDialog({
     }
     if (Object.keys(fields).length) {
       setErrors(fields);
-      if (suggested.some(p => fields[p.field])) setExpanded(true);
       return;
     }
     const details = JSON.stringify(positions.map(p => `${p.field}:${selected(p)?.id}`).sort());
@@ -338,14 +356,18 @@ export function RosterConfirmDialog({
       <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} disabled={busy}
         onClick={() => setLeaving(true)}>Rời xác nhận</button>
     ) : <>
-      <button className={`${kit.btn} ${kit.btnSecondary}`} type="button" disabled={busy} onClick={close}>Quay lại</button>
+      {missing > 0 && <button type="button" className={kit.btn} disabled={locked} onClick={() => {
+        const first = positions.find(p => !selected(p));
+        if (first) focusFirstErrorField(form.current, { [first.field]: 'Chọn người phụ trách' });
+      }}>Còn thiếu {missing} vị trí</button>}
+      <button type="button" className={kit.btn} disabled={busy} onClick={close}>Quay lại</button>
       {roundChanged ? (
         <button className={`${kit.btn} ${kit.btnPrimary}`} type="button" onClick={onReloadRound}>Tải lại đợt</button>
       ) : changed ? (
         <button className={`${kit.btn} ${kit.btnPrimary}`} type="button" onClick={onReload}>Tải lại danh sách</button>
       ) : !unavailable && (
-        <button className={`${kit.btn} ${empty ? kit.btnDanger : kit.btnPrimary}`} form={formId} type="submit" disabled={!canSave}>
-          {busy ? 'Đang lưu…' : empty ? 'Làm trống danh sách' : open ? 'Xác nhận bổ sung' : 'Xác nhận lưu'}
+        <button className={`${kit.btn} ${empty ? kit.btnDanger : kit.btnPrimary}`} form={formId} type="submit" disabled={!canSave || missing > 0}>
+          {busy ? 'Đang lưu…' : empty ? 'Làm trống danh sách' : open ? 'Bổ sung ' + format(checked?.eligibleCount ?? 0) + ' sinh viên' : 'Xác nhận lưu'}
         </button>
       )}
     </>}>
@@ -361,20 +383,21 @@ export function RosterConfirmDialog({
             disabled={busy || !canRetry} onClick={() => void send(pending)}>Thử lại cùng yêu cầu</button>
         </div>
       )}>{banner.text}</NoticeBanner>}
-      {preview.loading && <StatePanel loading />}
+      {!open && <strong className={styles.round}>{round.title}</strong>}
+      {preview.loading && (open ? <StatePanel loading /> : <span role="status">Đang kiểm tra danh sách…</span>)}
       {preview.error && <StatePanel error={toStatePanelError(preview.error, rosterErrorMessage)}
         onRetry={changed || unavailable ? undefined : preview.retry} />}
       {reviewed && edit && <EditSummary data={reviewed} current={savedScope} edit={edit} />}
       {checked && <AdditionSummary data={checked} open={open} current={savedScope} />}
       {positions.length > 0 && <section className={styles.positions}>
-        <h3>Phân công mới{missing > 0 && ` · Chọn người cho ${missing} vị trí`}</h3>
-        {positions.filter(p => !p.suggested).map(renderPosition)}
-        {collapse ? (
-          <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
-            <summary>Đã điền sẵn {suggested.length} vị trí</summary>
-            {expanded && <div className={styles.positions}>{suggested.map(renderPosition)}</div>}
-          </details>
-        ) : suggested.map(renderPosition)}
+        <h3>Phân công cho phạm vi mới</h3>
+        {Array.from(byFaculty, ([facultyId, vacancies]) => <div key={facultyId} className={styles.faculty}>
+          <strong>{checked?.facultyScopes.find(f => f.facultyId === facultyId)?.name || 'Khoa ' + facultyId}</strong>
+          {vacancies.map(position => <div key={position.field}
+            className={position.role === 'REPRESENTATIVE' ? styles.wide : undefined}>
+            {renderPosition(position)}
+          </div>)}
+        </div>)}
       </section>}
       {open && !!checked?.eligibleCount &&
         <NoticeBanner tone="warn">Không thể loại bỏ sinh viên sau khi bổ sung vào đợt đang mở.</NoticeBanner>}

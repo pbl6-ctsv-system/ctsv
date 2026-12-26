@@ -1,11 +1,15 @@
-.page { display: grid; gap: var(--ed-sp-4); width: 100%; min-width: 0; max-width: 68rem; }
-.header { display: grid; gap: var(--ed-sp-1); min-width: 0; }
-.header h1 { min-width: 0; margin: 0; font-size: var(--ed-text-xl); color: var(--ed-text-1); overflow-wrap: anywhere; }
-.header p { margin: 0; color: var(--ed-text-2); }
-.tableScroll { min-width: 0; max-width: 100%; overflow-x: auto; }
-.table { min-width: 760px; width: 100%; }
-.table :is(th, td) { padding: 12px; border-bottom: 1px solid var(--ed-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.table th { color: var(--ed-text-2); font-size: var(--ed-text-sm); }
-.table td { font-variant-numeric: tabular-nums; }
-.empty { padding-block: var(--ed-sp-4); border-block: 1px solid var(--ed-border); color: var(--ed-text-2); }
-@media (max-width: 640px) { .table { min-width: 680px; } }
+.stack { container-type:inline-size; font-size:var(--ed-text-table); }
+.stack, .group { display:flex; flex-direction:column; gap:var(--ed-sp-4); }
+.body { min-width:0; flex:1; }
+.row, .banner { display:flex; gap:var(--ed-sp-3); align-items:center; flex-wrap:wrap; justify-content:space-between; }
+.row h2 { margin:0; font-size:var(--ed-text-md); }
+.muted { margin-left:auto; color:var(--ed-text-2); font-size:var(--ed-text-compact); }
+.banner { background:var(--ed-accent-soft); padding:var(--ed-sp-3); border-radius:var(--ed-r-md); }
+.banner[data-pending=true] { background:var(--ed-warn-bg); color:var(--ed-warn-text); }
+.scroll { min-width:0; }
+@container (max-width:580px) { .scroll { overflow:auto; --round-tabs-height:0px; } }
+.scroll table { min-width:580px; }
+.group { margin-top:var(--ed-sp-4); gap:var(--ed-sp-1); }
+.option { text-align:left; padding:var(--ed-sp-3); border:0; border-radius:var(--ed-r-md); background:var(--ed-surface); cursor:pointer; font:inherit; color:inherit; }
+.option:hover,.option[aria-current=true] { color:var(--ed-accent); background:var(--ed-accent-soft); }
+.option small { display:block; color:var(--ed-text-2); margin-top:var(--ed-sp-1); }

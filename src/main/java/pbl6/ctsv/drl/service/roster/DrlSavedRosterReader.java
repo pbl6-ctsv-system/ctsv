@@ -45,13 +45,13 @@ public final class DrlSavedRosterReader {
     }
 
     private <T> T withRound(long actor, long roundId, Function<Round, T> query) {
-        access.requireManage(actor);
+        access.requireSavedReader(actor);
         return reads.execute(transaction -> {
             var round = access.round(roundId, RoundLock.READ);
-            access.requireManage(actor);
+            access.requireSavedReader(actor);
             T result = query.apply(round);
             // Identity reads can wait on a source update. Recheck even for empty pages and indexes.
-            access.requireManage(actor);
+            access.requireSavedReader(actor);
             return result;
         });
     }

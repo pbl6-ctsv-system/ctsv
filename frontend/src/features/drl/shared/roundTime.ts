@@ -160,6 +160,40 @@ export function formatVnPrecise(utc: string): string {
     + ` ${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:${pad(vn.getUTCSeconds())}.${frac}`;
 }
 
+export function formatEntry(value: string) {
+  return value.replace(/^(\d\d)(\d\d)(\d{4})(\d\d)(\d\d)$/, '$1/$2/$3 $4:$5');
+}
+
+export function localInput(value: string): string {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(:\d{2})?$/.exec(formatEntry(value.trim()));
+  if (!match || Number(match[3]) < 1000) return '';
+  const [, day, month, year, hour, minute, seconds = ''] = match;
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hour.padStart(2, '0')}:${minute}${seconds}`;
+}
+
+export function normalizeEntry(value: string): string {
+  const local = localInput(value);
+  if (!vnInputToUtc(local)) return value;
+  return local.slice(8, 10) + '/' + local.slice(5, 7) + '/' + local.slice(0, 4) + ' ' + local.slice(11);
+}
+
+export interface TimeLimits {
+  min?: string;
+  minExclusive?: boolean;
+  max?: string;
+  afterNow?: boolean;
+  originalUtc?: string;
+}
+
+export function timeLimitIssue(utc: string, { min, minExclusive, max, afterNow }: TimeLimits): string {
+  if (min && compareUtc(utc, min) < (minExclusive ? 1 : 0)) {
+    return (minExclusive ? 'Chọn sau ' : 'Chọn từ ') + formatVnDateTime(min) + '.';
+  }
+  if (max && compareUtc(utc, max) > 0) return 'Chọn muộn nhất ' + formatVnDateTime(max) + '.';
+  if (afterNow && compareUtc(utc, new Date().toISOString()) <= 0) return 'Chọn thời điểm sau giờ hiện tại.';
+  return '';
+}
+
 export interface ScheduleDraft {
   selfStartAt: string;
   commonSelfDeadline: string;

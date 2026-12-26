@@ -96,6 +96,26 @@ export function changeFilter(filters: Filters, index: number, value?: string): F
   return next;
 }
 
+function dimensions(group: RosterGroup) {
+  return [group.classType ?? '?', group.facultyId, group.cohortId ?? '?', group.curriculumType, group.evaluationClassId];
+}
+
+// Each dependent filter sees only the groups retained by its parents.
+export function changeDraftFilter(groups: RosterGroup[], current: Filters, index: number, value?: string) {
+  const filters = changeFilter(current, index, value);
+  const removed: string[] = [];
+  let available = groups.map(dimensions);
+  for (let i = 0; i < FILTERS.length; i++) {
+    if (i > index && current[i].size) {
+      const choices = new Set(available.map(values => values[i]));
+      filters[i] = new Set([...current[i]].filter(id => choices.has(id)));
+      if (filters[i].size < current[i].size) removed.push(FILTERS[i]);
+    }
+    if (filters[i].size) available = available.filter(values => filters[i].has(values[i]));
+  }
+  return { filters, removed };
+}
+
 export interface ClassRow {
   id: string;
   name: string;
@@ -111,17 +131,17 @@ function typeName(kind: RosterGroup['classType']) {
 }
 
 /** Each group contains students with the same class, placement, cohort and curriculum. */
-export function filterRoster(groups: RosterGroup[], filters: Filters) {
+export function filterRoster(groups: RosterGroup[], filters: Filters, draft = false) {
   const choices = FILTERS.map(() => new Map<string, string>());
   const classes = new Map<string, ClassRow>();
   const sizes = new Map<string, number>();
   for (const group of groups) {
-    const { evaluationClassId: id, facultyId, classType, cohortId, curriculumType } = group;
+    const { evaluationClassId: id, facultyId, classType, curriculumType } = group;
     sizes.set(id, (sizes.get(id) ?? 0) + group.studentIds.length);
     const name = group.evaluationClassName || 'Lớp chưa xác định';
     const facultyName = group.facultyName || 'Khoa chưa xác định';
     const type = typeName(classType);
-    const values = [classType ?? '?', facultyId, cohortId ?? '?', curriculumType, id];
+    const values = dimensions(group);
     const labels = [type, facultyName, group.cohortCode || 'Chưa xác định khóa', CURRICULA[curriculumType], name];
     const match = values.every((value, index) => {
       choices[index].set(value, labels[index]);
@@ -141,12 +161,19 @@ export function filterRoster(groups: RosterGroup[], filters: Filters) {
     if (index === 3) return collator.compare(a, b);
     return index === 2 ? collator.compare(labelB, labelA) : collator.compare(labelA, labelB);
   }));
+  const order = ['Lớp chính', 'Lớp ghép', 'Nhiều loại', 'Chưa xác định'];
   const rows = [...classes.values()].sort((a, b) =>
-    collator.compare(a.facultyName, b.facultyName) || collator.compare(a.type, b.type) || collator.compare(a.name, b.name));
+    collator.compare(a.facultyName, b.facultyName)
+      || (draft ? order.indexOf(a.type) - order.indexOf(b.type) : collator.compare(a.type, b.type))
+      || collator.compare(a.name, b.name));
   return { rows, options, sizes };
 }
 
-export type Stage = 'all' | 'complete' | 'partial' | 'none';
+export function draftExpansion(filters: Filters, view: { faculties: FacultyRow[]; classCount: number }) {
+  const filtering = filters.some(set => set.size);
+  const expand = filtering && (view.faculties.length === 1 || filters[4].size > 0 || view.classCount <= 10);
+  return new Set(expand ? view.faculties.map(faculty => faculty.id) : []);
+}
 export type Counts = { count: number; selected: number; locked: number };
 export interface FacultyRow extends Counts {
   id: string;
@@ -157,7 +184,6 @@ export interface FacultyRow extends Counts {
 export function groupRoster(
   rows: ClassRow[],
   picked: ReadonlySet<string> | null,
-  stage: Stage,
   frozen?: ReadonlyMap<string, string>,
 ) {
   const totals = { count: 0, selected: 0, locked: 0, classCount: 0 };
@@ -172,8 +198,6 @@ export function groupRoster(
         if (frozen?.has(id)) locked++;
       }
     }
-    const status = !selected ? 'none' : selected === count ? 'complete' : 'partial';
-    if (stage !== 'all' && status !== stage) continue;
     let faculty = faculties.get(row.facultyId);
     if (!faculty) {
       faculty = { id: row.facultyId, name: row.facultyName, classes: [], count: 0, selected: 0, locked: 0 };
