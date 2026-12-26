@@ -1,0 +1,38 @@
+.workspace {display:grid;gap:22px;min-width:0;color:#243746;line-height:1.5}
+.workspace h2,.workspace h3,.workspace p,.workspace dl {margin:0}
+.workspace h3 {font-size:16px;line-height:1.4}
+.workspace label {display:grid;gap:6px;min-width:0;font-size:14px}
+.workspace input:not([type=checkbox]):not([type=radio]),.workspace textarea,.workspace select {width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.workspace textarea {resize:vertical;min-height:100px}
+.intro {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #cbd5e1}
+.intro>div {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.group {display:grid;gap:16px;min-width:0;padding:0;margin:0;border:0}
+.group+.group {padding-top:20px;border-top:1px solid #cbd5e1}
+.columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.columns>.group+.group {padding:0;border:0}
+.fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:end}
+.wide {grid-column:1/-1}
+.labelAction {display:grid;gap:8px;min-width:0}
+.labelAction>button {justify-self:start}
+.footer {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:wrap}
+.footerActions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.help {font-size:13px;color:#52647a;overflow-wrap:anywhere}
+.builder {display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start;min-width:0}
+.fieldNav {position:sticky;top:0;display:grid;gap:12px;min-width:0}
+.fieldList {display:grid;gap:6px;max-height:min(460px,calc(100dvh - 320px));min-height:100px;overflow:auto;padding:2px}
+.fieldLink {display:grid;gap:3px;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:10px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#243746;cursor:pointer;font:inherit;font-size:14px;min-height:44px;width:100%}
+.fieldLink small {font-size:12px;color:#52647a}
+.fieldLink[aria-current=true] {background:#eaf4ff;border-color:#97bad5;color:#095b96;font-weight:600}
+.fieldLink:focus-visible {outline:2px solid #095b96;outline-offset:2px}
+.fieldEditor {min-width:0}
+.fieldEditor>details:not([open]) {display:none}
+.fieldPicker {display:none}
+.profile {display:grid;gap:22px;min-width:0}
+.profile>div {min-width:0}
+.task {display:grid;gap:20px;min-width:0;outline:none}
+.task:focus-visible,.task h2:focus-visible {outline:2px solid #095b96;outline-offset:3px}
+.taskBody {display:grid;gap:20px;min-width:0}
+.taskFooter {position:sticky;bottom:-18px;display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;background:#f3f7fb;border-top:1px solid #cbd5e1;padding:14px 0;margin-top:6px;z-index:2}
+@media(max-width:850px){.builder{grid-template-columns:180px minmax(0,1fr);gap:16px}.columns{grid-template-columns:minmax(0,1fr);gap:20px}.columns>.group+.group{padding-top:20px;border-top:1px solid #cbd5e1}}
+@media(max-width:700px){.workspace,.profile{gap:18px}.fields,.builder{grid-template-columns:minmax(0,1fr)}.fieldNav{display:none}.fieldPicker{display:grid;gap:12px}.footer{gap:10px}.footerActions{gap:8px}.workspace button,.workspace input:not([type=checkbox]):not([type=radio]),.workspace select{min-height:44px}.taskFooter{bottom:-14px}.group{gap:14px}.intro{align-items:flex-start}}
+@media(prefers-reduced-motion:reduce){.workspace *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}

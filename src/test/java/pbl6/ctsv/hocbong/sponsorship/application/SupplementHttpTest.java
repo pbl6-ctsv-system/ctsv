@@ -19,6 +19,7 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import pbl6.ctsv.hocbong.sponsorship.application.entity.*;
 import pbl6.ctsv.hocbong.web.HocBongErrors;
+import pbl6.ctsv.hocbong.sponsorship.review.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -33,6 +34,8 @@ class SupplementHttpTest {
     final Map<UUID,ApplicationRepository.CommandRecord> commands=new HashMap<>();final List<ApplicationAttachment> links=new ArrayList<>();
     final SupplementRepository supplementRepo=mock(SupplementRepository.class);final List<SupplementRequest> requests=new ArrayList<>();final List<ApplicationSubmission> submissions=new ArrayList<>();final Map<UUID,SupplementRepository.CommandRecord> supplementCommands=new HashMap<>();SupplementService supplements;
     ApplicationService service;MockMvc mvc;SponsoredApplication root;ApplicationSubmission submission;long version=10;
+    final ReviewRepository reviewRepo=mock(ReviewRepository.class);ReviewService reviews;
+    final Map<UUID,ReviewRepository.CommandRecord> reviewCommands=new HashMap<>();ReviewDtos.Precheck precheck;
     static final String BASE=ApplicationController.BASE,BODY="{\"formId\":\"2\",\"answers\":{\"name\":\"Nguyễn A\"},\"files\":[]}";
     @BeforeEach void setup()throws Exception{
         for(String token:List.of("sv","other","staff"))when(auth.verifyAccessToken(token)).thenReturn(new AuthAccess.Principal(token,UUID.randomUUID(),0));
@@ -49,17 +52,25 @@ class SupplementHttpTest {
         when(repo.list(anyLong(),anyInt(),anyInt())).thenAnswer(i->root==null?List.of():List.of(root));
         doAnswer(i->{Object row=i.getArgument(0);if(row instanceof SponsoredApplication r){root=r;ReflectionTestUtils.setField(r,"id",77L);ReflectionTestUtils.setField(r,"rowVersion",ByteBuffer.allocate(8).putLong(++version).array());}else if(row instanceof ApplicationSubmission s){submission=s;ReflectionTestUtils.setField(s,"id",87L+s.getNumber());submissions.add(s);}else if(row instanceof SupplementRequest r){if(r.getId()==null){ReflectionTestUtils.setField(r,"id",100L+requests.size());requests.add(r);}}else{links.add((ApplicationAttachment)row);ReflectionTestUtils.setField(row,"id",99L);}return null;}).when(repo).save(any());
         when(repo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?commands.get(i.getArgument(1,UUID.class)):null);
-        doAnswer(i->{var e=i.getArgument(0,NhatKyHocBongWriter.SuKien.class);if(e.duLieuSau() instanceof ApplicationRepository.CommandRecord record)commands.put(e.correlationId(),record);else supplementCommands.put(e.correlationId(),(SupplementRepository.CommandRecord)e.duLieuSau());return null;}).when(audit).ghi(any());
+        doAnswer(i->{var e=i.getArgument(0,NhatKyHocBongWriter.SuKien.class);if(e.duLieuSau() instanceof ApplicationRepository.CommandRecord record)commands.put(e.correlationId(),record);else if(e.duLieuSau() instanceof ReviewRepository.CommandRecord record)reviewCommands.put(e.correlationId(),record);else supplementCommands.put(e.correlationId(),(SupplementRepository.CommandRecord)e.duLieuSau());return null;}).when(audit).ghi(any());
         service=new ApplicationService(repo,json,notices,forms,files,profiles,authz,roles,audit,Clock.fixed(Instant.parse("2026-12-25T00:00:00Z"),ZoneOffset.UTC));
         when(authz.checkManagement(anyLong(),any(),anyString())).thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());
         when(roles.findActiveGlobalRole(anyLong(),eq("HOC_BONG"),eq("cv_ctsv"))).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(75)));
+        when(supplementRepo.list(any(),nullable(Long.class),anyInt(),anyInt())).thenAnswer(i->i.getArgument(1)==null||Long.valueOf(1).equals(i.getArgument(1))?List.of(root):List.of());
+        when(supplementRepo.count(any(),nullable(Long.class))).thenAnswer(i->i.getArgument(1)==null||Long.valueOf(1).equals(i.getArgument(1))?1L:0L);
+        when(notices.danhMucHoSo(anyInt(),anyInt(),any())).thenAnswer(i->new ThongBaoTaiTroAccess.DanhMucHoSo(List.of(new ThongBaoTaiTroAccess.LuaChonHoSo("1","HB ABC","2026-2027"),new ThongBaoTaiTroAccess.LuaChonHoSo("2","HB ABC","2025-2026")),i.getArgument(0),i.getArgument(1),2));
         when(supplementRepo.root(eq(77L),anyBoolean())).thenAnswer(i->root);
         when(supplementRepo.requests(77)).thenAnswer(i->requests.reversed());
         when(supplementRepo.submissions(77)).thenAnswer(i->submissions.reversed());
         when(supplementRepo.submission(eq(77L),anyInt())).thenAnswer(i->submissions.stream().filter(v->v.getNumber()==i.getArgument(1,Integer.class)).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND")));
         when(supplementRepo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?supplementCommands.get(i.getArgument(1,UUID.class)):null);
         supplements=new SupplementService(supplementRepo,repo,service,json,notices,forms,files,profiles,authz,roles,audit,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC));
-        mvc=MockMvcBuilders.standaloneSetup(new ApplicationController(auth,new HocBongAccess(tx,identities,roles,authz),service,json),new SupplementController(auth,new HocBongAccess(tx,identities,roles,authz),supplements,json)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+        when(reviewRepo.progress(anyList())).thenReturn(Map.of("77",new ReviewDtos.Progress("77",1,"CHUA_SO_DUYET")));
+        when(reviewRepo.precheck(77)).thenAnswer(i->precheck);
+        when(reviewRepo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?reviewCommands.get(i.getArgument(1,UUID.class)):null);
+        doAnswer(i->{precheck=new ReviewDtos.Precheck(1,i.getArgument(2),"301","2026-12-25T01:00:00Z");ReflectionTestUtils.setField(root,"rowVersion",ByteBuffer.allocate(8).putLong(++version).array());return null;}).when(reviewRepo).complete(anyLong(),anyInt(),any(),anyLong(),any());
+        reviews=new ReviewService(reviewRepo,repo,supplementRepo,service,supplements,notices,roles,audit,json,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC));
+        mvc=MockMvcBuilders.standaloneSetup(new ApplicationController(auth,new HocBongAccess(tx,identities,roles,authz),service,json),new SupplementController(auth,new HocBongAccess(tx,identities,roles,authz),supplements,json),new ReviewController(auth,new HocBongAccess(tx,identities,roles,authz),reviews,json)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
         initialSubmit();
     }
     private MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder r,String token){return r.header("Authorization","Bearer "+token).accept(MEDIA).with(q->{FoundationAuthzRequestContext.bindIdentity(q,new FoundationAuthzPort.UserIdentity(token.equals("other")?302:301,token.equals("staff")?null:token.equals("other")?502L:501L,token.equals("staff")?901L:null));return q;});}
@@ -71,6 +82,56 @@ class SupplementHttpTest {
     private MockHttpServletRequestBuilder read(String path,String token){return as(get(path),token).with(req->{req.removeHeader("Accept");req.addHeader("Accept",SM);return req;});}
     private MockHttpServletRequestBuilder write(String path,String body,String key,String etag,String token){var r=as(post(path),token).with(req->{req.removeHeader("Accept");req.addHeader("Accept",SM);return req;}).contentType("application/json").content(body).header("Idempotency-Key",key);return etag==null?r:r.header("If-Match",etag);}
     private String request()throws Exception{var r=mvc.perform(write(M+"/ho-so/77/yeu-cau-bo-sung",REQUEST,UUID.randomUUID().toString(),tag(),"staff")).andExpect(status().isCreated()).andReturn();return r.getResponse().getHeader("ETag");}
+    @Test void reviewWorkspaceIsAvailableToRecordManager()throws Exception{
+        mvc.perform(as(get(M+"/so-duyet/77"),"staff").with(r->{r.removeHeader("Accept");r.addHeader("Accept","application/vnd.ctsv.hocbong.sponsored-review-1+json");return r;})).andExpect(status().isOk());
+    }
+    private MockHttpServletRequestBuilder review(MockHttpServletRequestBuilder request,String token){return as(request,token).with(r->{r.removeHeader("Accept");r.addHeader("Accept",ReviewDtos.MEDIA);return r;});}
+    @Test void reviewPrivacyAndManagementPermissionAreChecked()throws Exception{
+        mvc.perform(review(get(ReviewController.P+"/77"),"sv")).andExpect(status().isOk()).andExpect(jsonPath("appointments").isArray()).andExpect(jsonPath("candidates").doesNotExist()).andExpect(jsonPath("precheck").doesNotExist());
+        mvc.perform(review(get(ReviewController.P+"/77"),"other")).andExpect(status().isNotFound());
+        mvc.perform(review(get(ReviewController.M+"/77"),"sv")).andExpect(status().isForbidden());
+        when(authz.checkManagement(anyLong(),any(),eq("hocbong.taitro.record.manage"))).thenReturn(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+        mvc.perform(review(get(ReviewController.M+"/77"),"staff")).andExpect(status().isForbidden());
+    }
+    @Test void reviewCompleteRequiresCasStrictBodyAndReplaysOriginalReceipt()throws Exception{
+        String path=ReviewController.M+"/77/du-ho-so",body="{\"submissionNumber\":1,\"note\":\"Đủ hồ sơ\"}",key=UUID.randomUUID().toString(),old=tag();
+        mvc.perform(review(post(path),"staff").contentType("application/json").header("Idempotency-Key",key).content(body)).andExpect(status().isPreconditionRequired());
+        mvc.perform(review(post(path),"staff").contentType("application/json").header("Idempotency-Key",key).header("If-Match",old).content(body.replace("1,","1,\"unexpected\":true,"))).andExpect(status().isBadRequest());
+        mvc.perform(review(post(path),"staff").contentType("application/json").header("Idempotency-Key",key).header("If-Match",old).content(body)).andExpect(status().isCreated()).andExpect(jsonPath("precheck.submissionNumber").value(1)).andExpect(header().string("Idempotency-Replayed","false"));
+        root.setStatus("DA_RUT");
+        mvc.perform(review(post(path),"staff").contentType("application/json").header("Idempotency-Key",key).header("If-Match",old).content(body)).andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed","true"));
+        mvc.perform(review(get(ReviewController.M+"/lenh/"+key),"staff")).andExpect(status().isOk()).andExpect(jsonPath("operation").value("complete"));
+        verify(reviewRepo,times(1)).complete(anyLong(),anyInt(),any(),anyLong(),any());
+    }
+    @Test void reviewListPreservesScholarshipFilterAndRejectsUnsupportedAccept()throws Exception{
+        mvc.perform(review(get(ReviewController.M+"?noticeId=1&q=&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("items[0].review.stage").value("CHUA_SO_DUYET")).andExpect(jsonPath("totalElements").value(1));
+        mvc.perform(review(get(ReviewController.M+"?noticeId=2"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(0));
+        mvc.perform(review(get(ReviewController.M+"?extra=1"),"staff")).andExpect(status().isBadRequest());
+        mvc.perform(as(get(ReviewController.M+"/77"),"staff")).andExpect(status().isBadRequest());
+    }
+    @Test void reviewInboxFiltersStageBeforePaginationAndRejectsInvalidStages()throws Exception{
+        when(reviewRepo.select("",1L,"CHUA_SO_DUYET",0,20)).thenReturn(new ReviewRepository.Selection(List.of(root),1));
+        mvc.perform(review(get(ReviewController.M+"?noticeId=1&q=&stage=CHUA_SO_DUYET&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(1)).andExpect(jsonPath("items[0].review.stage").value("CHUA_SO_DUYET"));
+        verify(reviewRepo).select("",1L,"CHUA_SO_DUYET",0,20);
+        for(String query:List.of("stage=","stage=ALL","stage=unknown","stage=DA_RUT&stage=CHUA_SO_DUYET","stage=CHUA_SO_DUYET&extra=1"))mvc.perform(review(get(ReviewController.M+"?"+query),"staff")).andExpect(status().isBadRequest());
+        mvc.perform(review(get(ReviewController.M+"?stage=CHUA_SO_DUYET"),"sv")).andExpect(status().isForbidden());
+    }
+    @Test void managementListAcceptsOptionalScholarshipFilter()throws Exception{
+        mvc.perform(read(M+"/ho-so?noticeId=1&q=&page=0&size=20","staff")).andExpect(status().isOk()).andExpect(jsonPath("items[0].application.id").value("77")).andExpect(jsonPath("totalElements").value(1));
+        mvc.perform(read(M+"/ho-so?noticeId=2&q=&page=0&size=20","staff")).andExpect(status().isOk()).andExpect(jsonPath("items").isEmpty()).andExpect(jsonPath("totalElements").value(0));
+        mvc.perform(read(M+"/ho-so?q=&page=0&size=20","staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(1));
+    }
+    @Test void managementScholarshipCatalogueUsesRecordPermissionAndBoundedPages()throws Exception{
+        mvc.perform(read(M+"/ho-so/danh-muc-hoc-bong?page=0&size=50","staff")).andExpect(status().isOk()).andExpect(content().contentType(SM)).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("items[0].id").value("1")).andExpect(jsonPath("items[1].academicYear").value("2025-2026")).andExpect(jsonPath("totalElements").value(2));
+        mvc.perform(read(M+"/ho-so/danh-muc-hoc-bong?size=51","staff")).andExpect(status().isBadRequest());
+        mvc.perform(read(M+"/ho-so/danh-muc-hoc-bong","sv")).andExpect(status().isForbidden());
+        when(authz.checkManagement(anyLong(),any(),eq(SupplementDtos.MANAGE))).thenReturn(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+        mvc.perform(read(M+"/ho-so/danh-muc-hoc-bong","staff")).andExpect(status().isForbidden());
+        mvc.perform(read(M+"/ho-so","staff")).andExpect(status().isForbidden());
+    }
+    @Test void managementFilterRejectsInvalidDuplicateOrUnknownQueryParameters()throws Exception{
+        for(String q:List.of("noticeId=0","noticeId=-1","noticeId=abc","noticeId=","noticeId=1&noticeId=2","noticeId=9223372036854775808","noticeId=1&extra=yes"))mvc.perform(read(M+"/ho-so?"+q,"staff")).andExpect(status().isBadRequest());
+    }
     @Test void cvRequestAndStudentResponseReturnVersionedWorkspaceAndHistoricalForm()throws Exception{
         String next=request();mvc.perform(read(P+"/ho-so/77/bo-sung","sv")).andExpect(status().isOk()).andExpect(jsonPath("requests[0].canRespond").value(true));
         mvc.perform(write(P+"/ho-so/77/yeu-cau-bo-sung/100/nop",BODY,UUID.randomUUID().toString(),next,"sv")).andExpect(status().isCreated()).andExpect(jsonPath("submissions[0].number").value(2)).andExpect(jsonPath("requests[0].status").value("DA_BO_SUNG"));

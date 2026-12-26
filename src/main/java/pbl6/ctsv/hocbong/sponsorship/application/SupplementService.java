@@ -26,9 +26,14 @@ public class SupplementService {
     }
     private SponsoredApplication root(long id,Actor actor,boolean management,boolean lock){return management?repo.root(id,lock):applications.own(id,actor.studentId(),lock);}
     public Workspace get(long id,Actor actor,boolean management){require(actor,management,false);return workspace(root(id,actor,management,false),actor,management);}
-    public Page list(String q,int page,int size,Actor actor){
-        require(actor,true,false);var rows=repo.list(q,page,size).stream().map(a->{var s=applications.latest(a.getId());var d=new ApplicationDtos.Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));return new ManagedItem(d,profile(s));}).toList();
-        return new Page(rows,page,size,repo.count(q));
+    public ThongBaoTaiTroAccess.DanhMucHoSo scholarships(int page,int size,Actor actor){require(actor,true,false);return notices.danhMucHoSo(page,size,actor);}
+    public Page list(String q,int page,int size,Actor actor){return list(q,null,page,size,actor);}
+    public Page list(String q,Long noticeId,int page,int size,Actor actor){
+        require(actor,true,false);return describeManagementRows(repo.list(q,noticeId,page,size),page,size,repo.count(q,noticeId),actor);
+    }
+    public Page describeManagementRows(List<SponsoredApplication> selected,int page,int size,long total,Actor actor){
+        require(actor,true,false);var rows=selected.stream().map(a->{var s=applications.latest(a.getId());var d=new ApplicationDtos.Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));return new ManagedItem(d,profile(s));}).toList();
+        return new Page(rows,page,size,total);
     }
     public Snapshot snapshot(long id,int number,Actor actor,boolean management){require(actor,management,false);root(id,actor,management,false);return snapshot(repo.submission(id,number),actor,management);}
     public Receipt lookup(UUID key,Actor actor,boolean management){require(actor,management,!management);var r=repo.receipt(actor.userId(),key);if(r==null)throw new HocBongFailure(404,"NOT_FOUND");checkReceipt(r.receipt(),actor,management);return r.receipt();}

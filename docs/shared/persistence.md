@@ -1,5 +1,15 @@
 # Entity, Repository và migration CTSV
 
+## HBTT sơ duyệt — V136 (T11.9/T11.10)
+
+Hai bảng `hbtt_doi_chieu_ban_goc` và `hbtt_ket_qua_du_kien` giữ lịch/đối chiếu và phiên dự kiến;
+metadata đủ hồ sơ nullable trên root, giữ revision/rowversion V135. Lịch hẹn append, kết quả đối chiếu
+xác nhận một lần; dự kiến append/version. Căn cứ bám lần nộp mới nhất, không FK submission ở kết quả.
+Annual total NULL/NOT_ASSESSED cho tới T11.11, chưa tạo sổ hoặc ghi cấp chính thức.
+Command → notice → root → review rows; business/CAS/audit/receipt cùng callerTX, không mạng/storage
+trongTX. Audit hb_nhat_ky có sẵn, filtered unique actor/key; không receipt table/quyền mới.
+Không sửa V1–V135. [Chi tiết và contract](hoc-bong-sponsored-review.md).
+
 ## HBTT bổ sung — V135 (T11.7/T11.8)
 
 `SupplementRequest`/`hbtt_yeu_cau_bo_sung` là bảng mới duy nhất: nội dung/hạn/người/mốc,

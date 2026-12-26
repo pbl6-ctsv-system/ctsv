@@ -17,6 +17,54 @@ class SponsoredSupplementSqlIT extends SponsoredApplicationSqlIT {
     private SupplementService supplements(){return context.getBean(SupplementService.class);}
     private Actor cv(Actor a){return new Actor(a.userId(),null,null);}
     private void managed(Consumer<Actor> action){enabled.add(SupplementDtos.MANAGE);try{fixture(action);}finally{enabled.remove(SupplementDtos.MANAGE);}}
+    @Test void blankManagementSearchListsAllApplicationsAndKeepsPageTotals(){managed(a->{
+        var n1=setupNotice(a);var first=applications.submit(n1.noticeId(),input(n1,null),UUID.randomUUID(),a).detail();
+        var n2=setupNotice(a);var second=applications.submit(n2.noticeId(),input(n2,null),UUID.randomUUID(),a).detail();
+        applications.withdraw(Long.parseLong(first.id()),"SYN withdrawal",UUID.randomUUID(),first.etag(),a);
+        long expected=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_ho_so",Long.class);
+        for(String q:Arrays.asList(null,""," \t ")){
+            var page0=supplements().list(q,0,1,cv(a));
+            assertThat(page0.totalElements()).as("All application count for query [%s]",q).isEqualTo(expected);
+            assertThat(page0.items()).extracting(r->r.application().id()).containsExactly(second.id());
+            var page1=supplements().list(q,1,1,cv(a));
+            assertThat(page1.totalElements()).isEqualTo(expected);
+            assertThat(page1.items()).extracting(r->r.application().id()).containsExactly(first.id());
+            assertThat(page1.items().getFirst().application().status()).isEqualTo("DA_RUT");
+            var afterLast=supplements().list(q,Math.toIntExact(expected),1,cv(a));
+            assertThat(afterLast.items()).isEmpty();assertThat(afterLast.totalElements()).isEqualTo(expected);
+        }
+    });}
+    @Test void managementSearchStillMatchesStudentCodeAndScholarshipTitle(){managed(a->{
+        var n1=setupNotice(a);var first=applications.submit(n1.noticeId(),input(n1,null),UUID.randomUUID(),a).detail();
+        var n2=setupNotice(a);var second=applications.submit(n2.noticeId(),input(n2,null),UUID.randomUUID(),a).detail();
+        String code=first.profile().mssv();
+        var byStudent=supplements().list(code,0,50,cv(a));
+        assertThat(byStudent.totalElements()).isEqualTo(2);
+        assertThat(byStudent.items()).extracting(r->r.application().id()).containsExactly(second.id(),first.id());
+        var byTitle=supplements().list(first.title(),0,50,cv(a));
+        assertThat(byTitle.items()).extracting(r->r.application().id()).contains(second.id(),first.id());
+        assertThat(byTitle.totalElements()).isGreaterThanOrEqualTo(2);
+        var missing=supplements().list("SYN_MISSING_"+UUID.randomUUID(),0,20,cv(a));
+        assertThat(missing.items()).isEmpty();assertThat(missing.totalElements()).isZero();
+    });}
+    @Test void scholarshipFilterCombinesWithSearchAndIncludesNoticesWithoutApplications(){managed(a->{
+        var empty=setupNotice(a);var n1=setupNotice(a);var first=applications.submit(n1.noticeId(),input(n1,null),UUID.randomUUID(),a).detail();
+        var n2=setupNotice(a);var second=applications.submit(n2.noticeId(),input(n2,null),UUID.randomUUID(),a).detail();
+        var notice=service.notice(n1.noticeId(),a);service.visibility(n1.noticeId(),false,UUID.randomUUID(),notice.etag(),a);
+        for(String q:Arrays.asList(null,""," \t ",first.profile().mssv(),first.title())){
+            var matching=supplements().list(q,n1.noticeId(),0,20,cv(a));
+            assertThat(matching.items()).extracting(r->r.application().id()).containsExactly(first.id());assertThat(matching.totalElements()).isEqualTo(1);
+            var other=supplements().list(q,n2.noticeId(),0,20,cv(a));
+            assertThat(other.items()).extracting(r->r.application().id()).containsExactly(second.id());assertThat(other.totalElements()).isEqualTo(1);
+        }
+        var absent=supplements().list("",empty.noticeId(),0,20,cv(a));assertThat(absent.items()).isEmpty();assertThat(absent.totalElements()).isZero();
+        var missing=supplements().list("SYN_MISSING_"+UUID.randomUUID(),n1.noticeId(),0,20,cv(a));assertThat(missing.items()).isEmpty();assertThat(missing.totalElements()).isZero();
+        enabled.remove("hocbong.taitro.notice.manage");try{
+            var choices=supplements().scholarships(0,50,cv(a));assertThat(choices.items()).extracting(pbl6.ctsv.hocbong.api.ThongBaoTaiTroAccess.LuaChonHoSo::id).contains(Long.toString(empty.noticeId()),Long.toString(n1.noticeId()),Long.toString(n2.noticeId()));
+            assertThat(supplements().scholarships(0,1,cv(a)).items()).hasSize(1);
+            assertThat(supplements().scholarships(Math.toIntExact(choices.totalElements()),1,cv(a)).items()).isEmpty();
+        }finally{enabled.add("hocbong.taitro.notice.manage");}
+    });}
     private SupplementRules.Request request(){return new SupplementRules.Request("SYN bổ sung minh chứng",OffsetDateTime.now(ZoneOffset.UTC).plusDays(2));}
     @Test void requestThenResponseKeepsOldSnapshotReusesEvidenceAndAdvancesRootCas(){managed(a->{
         var n=setupNotice(a);long file=file(a.userId());var original=applications.submit(n.noticeId(),input(n,file),UUID.randomUUID(),a).detail();long id=Long.parseLong(original.id());

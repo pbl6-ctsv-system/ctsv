@@ -8,7 +8,8 @@ precision100ns, năm lưu được1..9999; ngoài miền trả400 trước persi
 
 | Khu vực | Method/path tương đối | Quyền |
 | --- | --- | --- |
-| Quản lý `/api/ctsv/hoc-bong/quan-ly/tai-tro` | GET `/ho-so?q=&page=0&size=20` | `hocbong.taitro.record.manage` |
+| Quản lý `/api/ctsv/hoc-bong/quan-ly/tai-tro` | GET `/ho-so?q=&page=0&size=20` (+ noticeId tùy chọn) | `hocbong.taitro.record.manage` |
+| Quản lý | GET `/ho-so/danh-muc-hoc-bong?page=0&size=50` | record.manage |
 | Quản lý | GET `/ho-so/{id}/bo-sung` | record.manage |
 | Quản lý | POST `/ho-so/{id}/yeu-cau-bo-sung` | record.manage |
 | Quản lý | GET `/ho-so/lenh-bo-sung/{key}` | record.manage + đúng actor |
@@ -18,7 +19,7 @@ precision100ns, năm lưu được1..9999; ngoài miền trả400 trước persi
 | Cả hai | GET `/ho-so/{id}/lan-nop/{number}` | như đọc hồ sơ tương ứng |
 | Quản lý | GET `/ho-so/tep/{id}/noi-dung` (Accept application/pdf) | record.manage + binding thực |
 
-GET danh sách quản lý size1..50, q≤200 ký tự, tìm literal theo mã SV/tên học bổng; thứ tự id giảm. Item gồm application (applications-1 Item) và profile snapshot mới nhất.
+GET danh sách quản lý size1..50, q≤200 ký tự, tìm literal theo mã SV/tên học bổng; q thiếu/rỗng/chỉ khoảng trắng thì bỏ điều kiện tìm kiếm. noticeId là ID thông báo HBTT tùy chọn (bỏ hẳn tham số khi chọn Tất cả; giá trị rỗng/không hợp lệ trả400), kết hợp AND với q. Danh sách và totalElements dùng cùng bộ lọc; thứ tự id giảm. Item gồm application (applications-1 Item) và profile snapshot mới nhất.
 
 GET workspace trả `{application,requests,submissions,canRequest}`. Application là applications-1 Detail của lần mới nhất. Requests giảm ID: `{id,baseSubmissionId,content,deadline,requestedAt,status,respondedAt,canRespond}`; status CHO_BO_SUNG/DA_BO_SUNG/HET_HAN. Submissions giảm number: `{id,number,requestId,submittedAt}`. Lịch sử chỉ metadata, mở số lần mới đọc snapshot `{id,number,requestId,submittedAt,form,answers,profile,basis,files}`; không suy lịch sử từ form/current profile mới nhất. ETag header bằng application.etag.
 
@@ -33,3 +34,5 @@ SV sửa bản sao lần gần nhất; có thể giữ minh chứng của cùng 
 V135 thêm đúng `hbtt_yeu_cau_bo_sung`, nullable `yeu_cau_bo_sung_id` vào lần nộp, root revision và mở reuse tệp trong cùng hồ sơ bằng trigger/index. Không đổi bytes/migration cũ, không bảng kho/receipt/inbox mới. Chỉ đăng ký record.manage vào ceiling/default CV, không tự sửa quyền đã chọn của tài khoản hiện có.
 
 Owner ưu tiên11.7/11.8 trước07.4/07.5: yêu cầu hiển thị ngay trong hồ sơ SV/CV và lưu audit; chưa gửi inbox/email/push, không báo delivery thành công. T07.4/07.5 nối event/dedup sau.
+
+Danh mục bộ lọc dùng cùng media supplements-1 và quyền record.manage, không đòi notice.manage. Trả `{items:[{id,title,academicYear}],page,size,totalElements}`, page≥0/size1..50, ID giảm dần; gồm mọi thông báo (kể cả nháp/ẩn/hết hạn/chưa có hồ sơ). Cùng tên khác ID/năm là các lựa chọn riêng. UI tải thêm theo trang, lỗi danh mục cho phép thử lại, không chặn đọc danh sách Tất cả; đổi học bổng/xóa lọc về trang đầu, xóa lọc xóa cả từ khóa và noticeId. Không thêm quyền hay migration.

@@ -32,6 +32,16 @@
             }
           },
           {
+            "name": "noticeId",
+            "in": "query",
+            "description": "Optional notice/scholarship ID. Omit for all scholarships; combined with q using AND.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "maxLength": 19
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -159,7 +169,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Blank or omitted q returns all applications in the selected scholarship; omit noticeId for all scholarships. List and totalElements share the same filters."
       }
     },
     "/api/ctsv/hoc-bong/quan-ly/tai-tro/ho-so/{id}/bo-sung": {
@@ -1564,6 +1575,151 @@
           }
         }
       }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ho-so/danh-muc-hoc-bong": {
+      "get": {
+        "operationId": "listSponsoredApplicationScholarships",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-required-permission": "hocbong.taitro.record.manage",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-supplements-1+json"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-supplements-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScholarshipPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Paged scholarship choices (id, title, academicYear), including draft/hidden/closed notices and notices with no applications. Requires record.manage only."
+      }
     }
   },
   "components": {
@@ -1860,6 +2016,60 @@
           }
         },
         "additionalProperties": true
+      },
+      "ScholarshipPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "academicYear"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,18}$",
+                  "maxLength": 19
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "academicYear": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{4}$"
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     }
   }

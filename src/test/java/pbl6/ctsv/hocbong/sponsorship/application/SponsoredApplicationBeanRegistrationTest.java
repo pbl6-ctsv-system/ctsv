@@ -28,6 +28,7 @@ class SponsoredApplicationBeanRegistrationTest {
         assertThatCode(()->scanner.scan("pbl6.ctsv")).doesNotThrowAnyException();
         assertThat(registry.getBeanDefinition("applicationController").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.controller.intake.ApplicationController");
         assertThat(registry.getBeanDefinition("hbttApplicationController").getBeanClassName()).isEqualTo(ApplicationController.class.getName());
+        assertThat(registry.getBeanDefinition("hbttReviewController").getBeanClassName()).isEqualTo(pbl6.ctsv.hocbong.sponsorship.review.ReviewController.class.getName());
     }
     @Test void sponsoredFactoryBeansCoexistWithMghpServicesWithoutOverriding(){
         try(var context=new AnnotationConfigApplicationContext()){
@@ -35,7 +36,7 @@ class SponsoredApplicationBeanRegistrationTest {
             context.register(ApplicationConfiguration.class,pbl6.ctsv.mghp.service.intake.ApplicationService.class,pbl6.ctsv.mghp.service.intake.SupplementService.class);
             var parser=new ConfigurationClassPostProcessor();parser.setEnvironment(environment);
             assertThatCode(()->parser.postProcessBeanDefinitionRegistry(context)).doesNotThrowAnyException();
-            for(String name:List.of("hbttApplicationRepository","hbttApplicationService","hbttSupplementRepository","hbttSupplementService"))assertThat(context.containsBeanDefinition(name)).as(name).isTrue();
+            for(String name:List.of("hbttApplicationRepository","hbttApplicationService","hbttSupplementRepository","hbttSupplementService","hbttReviewRepository","hbttReviewService"))assertThat(context.containsBeanDefinition(name)).as(name).isTrue();
             assertThat(context.getBeanDefinition("applicationService").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.service.intake.ApplicationService");
             assertThat(context.getBeanDefinition("supplementService").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.service.intake.SupplementService");
             assertThat(context.isActive()).isFalse();

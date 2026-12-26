@@ -11,6 +11,7 @@ import pbl6.ctsv.hocbong.api.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 
 @Configuration(value="hbttApplicationConfiguration",proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
+@Import(pbl6.ctsv.hocbong.sponsorship.review.ReviewConfiguration.class)
 public class ApplicationConfiguration {
     @Bean("hbttApplicationRepository") ApplicationRepository applicationRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new ApplicationRepository(em,jdbc,json);}
     @Bean("hbttSupplementRepository") SupplementRepository supplementRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new SupplementRepository(em,jdbc,json);}

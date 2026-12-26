@@ -1,3 +1,17 @@
+## HBTT sơ duyệt và đối chiếu gốc — V136
+
+| Entity/projection | Bảng | Thay đổi |
+| --- | --- | --- |
+| OriginalDocumentCheck | hbtt_doi_chieu_ban_goc | Lịch hẹn append; xác nhận đối chiếu một lần trên lịch mới nhất/lần nộp hiện tại |
+| SponsoredProvisionalResult | hbtt_ket_qua_du_kien | Kết quả dự kiến append/version; FK root/comparison/user; lần nộp trong JSON căn cứ, không FK submission |
+| Precheck (native projection) | hbtt_ho_so | Nullable số lần nộp/note/actor/time đủ hồ sơ; tận dụng revision/rowversion V135 |
+| Receipt (DTO) | hb_nhat_ky | Filtered unique actor/key cho hbtt_review_command; không bảng receipt mới |
+
+`tong_da_nhan_nam_hoc` NULL, căn cứ NOT_ASSESSED cho tới T11.11, chưa tạo sổ học bổng đã nhận.
+Root và mọi ghi/audit/receipt cùng caller TX; không gọi storage/provider mạng trong TX.
+Các Entity mới mapping-only, SQL ở ReviewRepository; schema validate cùng các Entity form/notice/application.
+[Contract và giới hạn](hoc-bong-sponsored-review.md).
+
 ## HBTT bổ sung hồ sơ — V135
 
 | Entity/projection | Bảng | Thay đổi |

@@ -25,6 +25,7 @@ async function open(mode='normal',viewport={width:1440,height:1000}){
   const data=headers['content-type']?.includes('application/json')?req.postDataJSON():null;server.calls.push({method,path:u.pathname,body:data,key:headers['idempotency-key'],etag:headers['if-match']});
   if(mode==='denied')return fail(403,'PERMISSION_DENIED');
   if(method==='GET'){
+   if(u.pathname===BASE+'/so-duyet/77'&&server.application)return reply({applicationId:'77',submissionNumber:1,stage:server.application.status==='DA_RUT'?'DA_RUT':'CHUA_SO_DUYET',appointments:[]},200,'application/vnd.ctsv.hocbong.sponsored-review-1+json');
    if(u.pathname===BASE+'/ho-so/77/bo-sung'&&server.application)return reply({application:server.application,requests:[],submissions:[{id:'88',number:1,requestId:null,submittedAt:server.application.submittedAt}],canRequest:false},200,'application/vnd.ctsv.hocbong.sponsored-supplements-1+json',{ETag:server.application.etag});
    if(u.pathname===BASE+'/thong-bao')return reply({items:[{...notice,accepting:mode!=='expired',form:null}],page:0,size:20,totalElements:1},200,NOTICE);
    if(u.pathname===BASE+'/thong-bao/1'&&mode==='upload-slow'&&server.lost)await new Promise(r=>setTimeout(r,700));
@@ -59,6 +60,27 @@ async function select(p){await p.getByRole('button',{name:'Xem thông báo HB Qu
 async function submit(p){await p.getByRole('button',{name:'Nộp hồ sơ',exact:true}).click();await p.getByRole('dialog',{name:'Nộp hồ sơ Tài trợ',exact:true}).getByRole('button',{name:'Xác nhận nộp',exact:true}).click();}
 async function run(name,fn){try{await fn();assert.deepEqual(errors,[]);passed++;console.log(name+' PASS');}catch(e){console.error(JSON.stringify({case:name,errors,body:await page.locator('body').innerText(),calls:server.calls},null,2));throw e;}finally{await context?.close();}}
 try{
+ for(const [name,viewport] of [['S23-personal-tabs-keep-frame-desktop',{width:1366,height:768}],['S24-personal-tabs-keep-frame-mobile',{width:390,height:844}]])await run(name,async()=>{
+  const p=await open('shell',viewport),tabs=p.getByRole('tablist',{name:'Loại học bổng',exact:true}),frame=p.locator('[data-hb-viewport]');
+  await expect(p.getByRole('button',{name:'Xem thông báo HB Quỹ ABC',exact:true})).toBeVisible();
+  const before=await tabs.boundingBox(),background=await frame.evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.ok(before&&before.x>0&&before.y>0,'Scholarship tabs must have content insets');
+  for(let cycle=0;cycle<2;cycle++){
+   await p.getByRole('tab',{name:'Kết quả KKHT đã công bố',exact:true}).click();
+   await expect(p.getByRole('heading',{name:'Kết quả KKHT đã công bố',exact:true})).toBeVisible();
+   await expect(p.getByText('Chưa có kết quả KKHT được công bố.',{exact:true})).toBeVisible();
+   await expect(frame).toHaveCount(1);
+   const after=await tabs.boundingBox();
+   for(const axis of ['x','y','width','height'])assert.ok(Math.abs(after[axis]-before[axis])<=1,'Tab bar must keep '+axis+' on KKHT');
+   assert.equal(await frame.evaluate(el=>getComputedStyle(el).backgroundColor),background);
+   await p.getByRole('tab',{name:'Học bổng Tài trợ',exact:true}).click();
+   await expect(p.getByRole('button',{name:'Xem thông báo HB Quỹ ABC',exact:true})).toBeVisible();
+   const back=await tabs.boundingBox();
+   for(const axis of ['x','y','width','height'])assert.ok(Math.abs(back[axis]-before[axis])<=1,'Tab bar must keep '+axis+' on returning to TT');
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  assert.equal(server.calls.filter(c=>c.method!=='GET').length,0);
+ });
  await run('S01-personal-entry-keeps-KKHT-and-renders-exact-form',async()=>{const p=await open();await expect(p.getByRole('tab',{name:'Kết quả KKHT đã công bố',exact:true})).toBeVisible();await select(p);await expect(p.getByRole('heading',{name:'Đăng ký học bổng',exact:true})).toBeVisible();assert.ok(server.calls.every(c=>c.path.includes('/ca-nhan/')));});
  await run('S02-submit-and-withdraw-retains-answers-profile-and-reason',async()=>{const p=await open();await select(p);await p.getByLabel('Họ tên *',{exact:true}).fill('Nguyễn A');await submit(p);await expect(p.getByRole('status').filter({hasText:'Đã nộp'})).toContainText('Đã nộp');await expect(p.getByText('10223001 · Nguyễn A',{exact:true})).toBeVisible();await expect(p.getByText('23T_DT',{exact:true})).toBeVisible();await p.getByRole('button',{name:'Rút hồ sơ',exact:true}).click();await p.getByLabel('Lý do rút').fill('Không tham gia');await p.getByRole('button',{name:'Xác nhận rút',exact:true}).click();await expect(p.getByRole('status').filter({hasText:'Đã rút'})).toContainText('Đã rút');await expect(p.getByLabel('Họ tên *',{exact:true})).toHaveValue('Nguyễn A');assert.equal(server.application.reason,'Không tham gia');});
  await run('S03-required-fields-block-submit-before-network',async()=>{const p=await open();await select(p);await submit(p);await expect(p.getByText('Cần nhập Họ tên.',{exact:true})).toBeVisible();assert.equal(server.calls.filter(c=>c.method==='POST').length,0);});

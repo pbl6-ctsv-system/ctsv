@@ -40,3 +40,8 @@ export function parsePending(v,owner,id){
 export function readPending(storage,owner,id){const raw=storage.getItem(key(owner,id));return raw===null?null:parsePending(JSON.parse(raw),owner,id);}
 export function storePending(storage,v){parsePending(v,v.owner,v.targetId);const raw=JSON.stringify(v),k=key(v.owner,v.targetId);storage.setItem(k,raw);if(storage.getItem(k)!==raw)throw new Error('Không lưu được thông tin phục hồi. Chưa gửi thao tác.');}
 export function clearPending(storage,owner,id){const k=key(owner,id);storage.removeItem(k);if(storage.getItem(k)!==null)throw new Error('Chưa xóa được thông tin phục hồi.');}
+
+export function parseScholarshipPage(v,page){
+ if(!object(v)||!Array.isArray(v.items)||v.page!==page||!Number.isInteger(v.size)||v.size<1||v.size>50||!Number.isSafeInteger(v.totalElements)||v.totalElements<v.items.length||v.items.length>v.size)bad();
+ const ids=new Set();for(const r of v.items){if(!object(r)||!formId(r.id)||ids.has(r.id)||!text(r.title,200)||typeof r.academicYear!=='string'||!/^\d{4}-\d{4}$/.test(r.academicYear))bad();ids.add(r.id);}return v;
+}

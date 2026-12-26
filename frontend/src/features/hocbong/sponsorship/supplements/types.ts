@@ -7,3 +7,6 @@ export type ManagedPage={items:{application:ApplicationItem;profile:ApplicationD
 export type SupplementDraft={values:Record<string,unknown>;uploaded:Link[]};
 export type Pending={owner:string;targetId:string;key:string;operation:'request'|'supplement'|'upload';requestId?:string;etag:string;body:Record<string,unknown>;draft?:SupplementDraft;fieldCode?:string;fileMeta?:{name:string;size:number;sha256:string}};
 export type {Evidence};
+
+export type ScholarshipOption={id:string;title:string;academicYear:string};
+export type ScholarshipPage={items:ScholarshipOption[];page:number;size:number;totalElements:number};

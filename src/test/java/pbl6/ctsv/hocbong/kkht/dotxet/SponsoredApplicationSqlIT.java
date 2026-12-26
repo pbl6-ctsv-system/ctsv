@@ -38,7 +38,7 @@ class SponsoredApplicationSqlIT {
         if(!Boolean.getBoolean("hocbong.applications.test.enabled"))throw new IllegalStateException("Explicit applications TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(133,135);
+        assertThat(version).isBetween(133,136);
         historyVersion=version;
         tables=jdbc.queryForList("""
             SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -48,7 +48,7 @@ class SponsoredApplicationSqlIT {
             """,String.class);
         for(String table:tables)oldColumns.put(table,jdbc.queryForList("SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(?) ORDER BY column_id",String.class,"dbo."+table));
         baseline=fingerprints();history=history();
-        if(version<135){
+        if(version<136){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
             String backup=Path.of(folder,"hb-applications-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
@@ -58,7 +58,7 @@ class SponsoredApplicationSqlIT {
             }
             System.out.println("APPLICATIONS_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("135").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("136").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -81,7 +81,7 @@ class SponsoredApplicationSqlIT {
         context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class,pbl6.ctsv.hocbong.sponsorship.application.ApplicationConfiguration.class,pbl6.ctsv.hocbong.files.TepHocBongConfiguration.class,pbl6.ctsv.foundation.repository.StudentClassRepository.class);context.refresh();
         service=context.getBean(pbl6.ctsv.hocbong.sponsorship.notice.NoticeService.class);formService=context.getBean(FormService.class);applications=context.getBean(pbl6.ctsv.hocbong.sponsorship.application.ApplicationService.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("APPLICATIONS_TEST_READY=135 PRESERVED="+tables.size());
+        System.out.println("APPLICATIONS_TEST_READY=136 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();
@@ -133,7 +133,7 @@ class SponsoredApplicationSqlIT {
         return new pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.Submit(n.formId(),answers,links);
     }
     @Test void upgrade134ValidatesSevenEntitiesAndRegistersStudentInteraction(){
-        assertThat(context.getBean(EntityManagerFactory.class).getMetamodel().getEntities()).hasSize(8);
+        assertThat(context.getBean(EntityManagerFactory.class).getMetamodel().getEntities()).hasSize(10);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='134' AND success=1",Integer.class)).isEqualTo(1);
     }
     @Test void firstCommandWithNoPriorSqlBeginsBeforeTransactionApplock(){
@@ -192,7 +192,7 @@ class SponsoredApplicationSqlIT {
     static class Persistence {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source){
             var factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(source);
-            factory.setPackagesToScan(FormVersion.class.getPackageName(),NhatKyHocBong.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.notice.entity.Sponsor.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.application.entity.SponsoredApplication.class.getPackageName());
+            factory.setPackagesToScan(FormVersion.class.getPackageName(),NhatKyHocBong.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.notice.entity.Sponsor.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.application.entity.SponsoredApplication.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.review.entity.OriginalDocumentCheck.class.getPackageName());
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate","hibernate.jdbc.time_zone","UTC"));return factory;
         }

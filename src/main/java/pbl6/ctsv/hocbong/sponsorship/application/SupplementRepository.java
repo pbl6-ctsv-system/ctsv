@@ -26,8 +26,17 @@ public class SupplementRepository {
     public List<ApplicationSubmission> submissions(long root){tx();return em.createQuery("SELECT s FROM ApplicationSubmission s WHERE s.applicationId=:a ORDER BY s.number DESC",ApplicationSubmission.class).setParameter("a",root).getResultList();}
     public ApplicationSubmission submission(long root,int number){tx();return em.createQuery("SELECT s FROM ApplicationSubmission s WHERE s.applicationId=:a AND s.number=:n",ApplicationSubmission.class).setParameter("a",root).setParameter("n",number).getResultStream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
     public boolean hasFile(long root,long file){tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_tep_ho_so f JOIN dbo.hbtt_lan_nop_ho_so s ON s.id=f.lan_nop_id WHERE s.ho_so_tt_id=? AND f.tep_id=?",Long.class,root,file)>0;}
-    public List<SponsoredApplication> list(String q,int page,int size){tx();return em.createQuery("SELECT a FROM SponsoredApplication a WHERE LOCATE(:q,a.studentCode)>0 OR LOCATE(:q,a.title)>0 ORDER BY a.id DESC",SponsoredApplication.class).setParameter("q",q==null?"":q).setFirstResult(Math.multiplyExact(page,size)).setMaxResults(size).getResultList();}
-    public long count(String q){tx();return em.createQuery("SELECT COUNT(a) FROM SponsoredApplication a WHERE LOCATE(:q,a.studentCode)>0 OR LOCATE(:q,a.title)>0",Long.class).setParameter("q",q==null?"":q).getSingleResult();}
+    private String where(String q,Long noticeId){return " WHERE 1=1"+(noticeId==null?"":" AND a.noticeId=:noticeId")+(q==null||q.isBlank()?"":" AND (LOCATE(:q,a.studentCode)>0 OR LOCATE(:q,a.title)>0)");}
+    public List<SponsoredApplication> list(String q,Long noticeId,int page,int size){
+        tx();var query=em.createQuery("SELECT a FROM SponsoredApplication a"+where(q,noticeId)+" ORDER BY a.id DESC",SponsoredApplication.class);
+        if(noticeId!=null)query.setParameter("noticeId",noticeId);if(q!=null&&!q.isBlank())query.setParameter("q",q);
+        return query.setFirstResult(Math.multiplyExact(page,size)).setMaxResults(size).getResultList();
+    }
+    public long count(String q,Long noticeId){
+        tx();var query=em.createQuery("SELECT COUNT(a) FROM SponsoredApplication a"+where(q,noticeId),Long.class);
+        if(noticeId!=null)query.setParameter("noticeId",noticeId);if(q!=null&&!q.isBlank())query.setParameter("q",q);
+        return query.getSingleResult();
+    }
     public CommandRecord receipt(long actor,UUID key){
         tx();var rows=jdbc.queryForList("SELECT du_lieu_sau FROM dbo.hb_nhat_ky WHERE nguoi_dung_id=? AND correlation_id=? AND loai_doi_tuong=N'hbtt_supplement_command'",String.class,actor,key);
         if(rows.isEmpty())return null;if(rows.size()!=1)throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");

@@ -91,6 +91,8 @@ public class HocBongErrors {
                 return problem(409,"APPLICATION_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
             if(cause instanceof SQLException sql&&sql.getErrorCode()==52135)
                 return problem(409,"APPLICATION_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
+            if(cause instanceof SQLException sql&&sql.getErrorCode()==52136)
+                return problem(409,"REVIEW_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
             // Older scope triggers also use 51962; only the fund CAS marker represents a stale ETag.
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51962
                     && sql.getMessage()!=null && sql.getMessage().contains("FUND_VERSION_CONFLICT")) {
@@ -125,6 +127,7 @@ public class HocBongErrors {
         }
         String constraint = message.toLowerCase(Locale.ROOT);
         if(constraint.contains("uq_hbtt_supplement_pending"))return "SUPPLEMENT_PENDING";
+        if(constraint.contains("uq_hbtt_provisional_version"))return "REVIEW_STATE_CONFLICT";
         if(constraint.contains("uq_hbtt_submission_request"))return "SUPPLEMENT_CLOSED";
         if(constraint.contains("uq_hbtt_application_student")||constraint.contains("uq_hbtt_application_code"))return "APPLICATION_EXISTS";
         if(constraint.contains("uq_hb_final_effective_student_semester"))return "RESULT_ALREADY_EFFECTIVE";
