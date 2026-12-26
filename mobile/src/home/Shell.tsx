@@ -2,6 +2,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {useRead} from '../useRead';
 import {scheduleAccess} from '../shcn/access';
 import {ScheduleScreen} from '../shcn/ScheduleScreen';
+import {MghpScreen} from '../mghp/MghpScreen';
 import {BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {client} from '../auth/client';
 import type {Rights} from '../auth/rights';
@@ -71,6 +72,7 @@ export function Shell({client,rights,username,logout}:Props){
   if(route==='personal')return <Personal client={client} rights={rights} back={back} initialId={ballot}/>;
   if(route==='class')return <ClassesScreen client={client} rights={rights} back={back}/>;
   if(route==='shcn')return <ScheduleScreen client={client} rights={rights} back={back}/>;
+  if(route==='mghp')return <MghpScreen client={client} rights={rights} back={back}/>;
   if(current)return <View style={ui.page}>
     <Button title="‹  Trang chủ" onPress={back} secondary/>
     <Text style={ui.h1}>{current.title}</Text>
