@@ -1,7 +1,8 @@
 import type {Destination} from './model';
 
 export type Route = 'home' | 'profile' | Destination;
-export function visibleRoute(route:Route, items:readonly {id:Destination}[]):Route {
+export function visibleRoute(route:Route, items:readonly {id:Destination}[], checkingSchedule=false):Route {
+  if(route==='shcn'&&checkingSchedule)return route;
   return route==='profile' || items.some(item=>item.id===route) ? route : 'home';
 }
 export function backTarget(route:Route) {

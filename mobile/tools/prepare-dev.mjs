@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
 import {devOrigins, publicCertificate} from './dev-config.mjs';
+import {prepareDemo} from './demo.mjs';
 
 const root = resolve(import.meta.dirname,'../..');
 const id = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,12).toUpperCase();
@@ -20,5 +21,8 @@ for (const dir of ['raw','xml']) mkdirSync(join(debug,'res',dir),{recursive:true
 writeFileSync(join(debug,'res/raw/ctsv_dev.cer'),der);
 copyFileSync(join(import.meta.dirname,'network-security.xml'),join(debug,'res/xml/ctsv_network.xml'));
 writeFileSync(manifest,xml);
-writeFileSync(join(root,'mobile','.env.development.local'),'EXPO_PUBLIC_CTSV_API='+api+'\nEXPO_PUBLIC_CTSV_ORIGIN='+origin+'\n');
-console.log('Đã cấu hình HTTPS riêng cho Android debug',api);
+const demo=process.argv[2]==='demo';
+if(demo)prepareDemo();
+const envFile=demo?join(process.cwd(),'.env.production.local'):join(root,'mobile','.env.development.local');
+writeFileSync(envFile,'EXPO_PUBLIC_CTSV_API='+api+'\nEXPO_PUBLIC_CTSV_ORIGIN='+origin+'\n');
+console.log('Đã cấu hình HTTPS Android',demo?'demo':'debug',api);

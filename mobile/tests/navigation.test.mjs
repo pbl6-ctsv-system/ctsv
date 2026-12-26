@@ -21,3 +21,8 @@ test('không lộ lỗi gốc, phân biệt mất kết nối, phiên hết hạ
   assert.match(authMessage({status:0},'logout'),/máy chủ/);
   assert.doesNotMatch(authMessage(new Error('private'),'login'),/private/);
 });
+test('giữ màn lịch trong lúc kiểm lại quyền, đóng khi có kết quả từ chối',()=>{
+  assert.equal(visibleRoute('shcn',[],true),'shcn');
+  assert.equal(visibleRoute('shcn',[],false),'home');
+  assert.equal(visibleRoute('class',[],true),'home');
+});

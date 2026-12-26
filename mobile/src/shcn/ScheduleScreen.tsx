@@ -5,14 +5,15 @@ import {Button,Loading,Notice,colors,ui} from '../ui';
 import {useRead} from '../useRead';
 import {schedule,validTerm} from './schedule';
 
-export function ScheduleScreen({client,rights,back}:ScreenProps){
+export function ScheduleScreen({client,rights,back,checking}:ScreenProps&{checking:boolean}){
   const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
   const [draft,type]=useState('');
   const [term,filter]=useState('');
   const [page,setPage]=useState(0);
   const valid=validTerm(draft.trim());
   const {value,failed,denied,retry}=useRead(useCallback(
-    ()=>schedule(client.session,term,page),[client,rights,term,page]));
+    async()=>checking?undefined:schedule(client.session,term,page),[checking,client,rights,term,page]));
+  if(checking)return <View style={ui.page}><Loading label="Đang kiểm tra quyền xem lịch…"/></View>;
   function go(next:number){
     setPage(next);
     scroll.current?.scrollTo({y:0,animated:false});

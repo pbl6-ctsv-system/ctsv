@@ -50,7 +50,8 @@ export function Shell({client,rights,username,logout}:Props){
   const [refreshing,setRefreshing]=useState(false);
   const schedule=useRead(useCallback(()=>scheduleAccess(client.session,rights),[client,rights]));
   const links=destinations(rights,schedule.value===true);
-  const route=visibleRoute(requested,links);
+  const checkingSchedule=schedule.value===undefined&&!schedule.failed;
+  const route=visibleRoute(requested,links,checkingSchedule);
   const leader=links.some(item=>item.id==='class'&&!item.history);
   const degraded=rights.degradedModules.map(code=>moduleLabels[code]).filter(Boolean);
   const back=()=>{setBallot(undefined);open('home')};
@@ -71,7 +72,7 @@ export function Shell({client,rights,username,logout}:Props){
 
   if(route==='personal')return <Personal client={client} rights={rights} back={back} initialId={ballot}/>;
   if(route==='class')return <ClassesScreen client={client} rights={rights} back={back}/>;
-  if(route==='shcn')return <ScheduleScreen client={client} rights={rights} back={back}/>;
+  if(route==='shcn')return <ScheduleScreen client={client} rights={rights} back={back} checking={checkingSchedule}/>;
   if(route==='mghp')return <MghpScreen client={client} rights={rights} back={back}/>;
   if(route==='scholarship')return <Scholarships client={client} rights={rights} back={back}/>;
   return <>

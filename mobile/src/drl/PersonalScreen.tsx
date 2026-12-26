@@ -9,9 +9,10 @@ import {Ballot} from './BallotScreen';
 
 import {Result} from './Result';
 
-function Section({client,life,open,version}:{client:ScreenProps['client'];life:Lifecycle;open:(id:string)=>void;version:number}){
+function Section({client,rights,life,open,version}:Pick<ScreenProps,'client'|'rights'>&{life:Lifecycle;open:(id:string)=>void;version:number}){
   const [attempt,retry]=useState(0);
-  const [items,set]=useState<PersonalItem[]|null>();
+  const [result,set]=useState<{rights:ScreenProps['rights'];items:PersonalItem[]|null}>();
+  const items=result?.rights===rights?result.items:undefined;
   const [year,setYear]=useState('');
   const [half,setHalf]=useState('');
   const [page,setPage]=useState(0);
@@ -29,11 +30,11 @@ function Section({client,life,open,version}:{client:ScreenProps['client'];life:L
         rows.push(...data.items);
         if(++page>=data.page.totalPages)break;
       }while(valid);
-      if(valid)set(rows);
+      if(valid)set({rights,items:rows});
     }
-    void load().catch(()=>{if(valid)set(null)});
+    void load().catch(()=>{if(valid)set({rights,items:null})});
     return ()=>{valid=false};
-  },[attempt,client,life,version]);
+  },[attempt,client,rights,life,version]);
   const years=[...new Set(items?.map(item=>semester(item.semesterCode).year))].sort().reverse();
   const selected=years.includes(year)?year:'';
   const matching=(items??[]).filter(item=>(!half||semester(item.semesterCode).half===half)&&
@@ -95,7 +96,7 @@ export function Personal(props:ScreenProps & {initialId?:string}){
   const id=history&&selection?.life==='ACTIVE'?undefined:selection?.id;
   useEffect(()=>{if(history&&selection?.life==='ACTIVE')open(undefined)},[history,selection]);
   if(!history&&mode!=='ACTIVE')return <Notice>Không còn quyền xem phiếu.</Notice>;
-  const section=(life:Lifecycle)=><Section client={props.client} life={life} open={id=>open({id,life})} version={version}/>;
+  const section=(life:Lifecycle)=><Section client={props.client} rights={props.rights} life={life} open={id=>open({id,life})} version={version}/>;
   return <>
     <ScrollView ref={scroll} style={{display:id?'none':'flex'}} contentContainerStyle={ui.page}
       onScroll={e=>{if(!id)position.current=e.nativeEvent.contentOffset.y}} scrollEventThrottle={100}>

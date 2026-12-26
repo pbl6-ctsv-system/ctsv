@@ -21,7 +21,7 @@ test('reject keys, wrong fingerprint and invalid PEM before generating debug res
 test('Android TLS trust is debug-only, without a system-wide cleartext exception', () => {
   const xml=readFileSync(new URL('../tools/network-security.xml',import.meta.url),'utf8');
   assert.match(xml,/<debug-overrides>[\s\S]*@raw\/ctsv_dev[\s\S]*<\/debug-overrides>/);
-  const metro = '<domain-config cleartextTrafficPermitted="true"><domain>localhost</domain><domain>127.0.0.1</domain></domain-config>';
+  const metro = '<domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">localhost</domain><domain includeSubdomains="false">127.0.0.1</domain></domain-config>';
   const compact = xml.replace(/>\s+</g,'><');
   assert.ok(compact.includes(metro));
   assert.doesNotMatch(compact.replace(metro,''),/cleartextTrafficPermitted="true"|src="user"/);
