@@ -39,6 +39,15 @@ export class SessionError extends Error {
   }
 }
 
+async function pdfBytes(response:Response){
+  const size=Number(response.headers.get('Content-Length'));
+  if(response.status!==200||response.headers.get('Content-Type')?.split(';')[0].trim()!=='application/pdf'
+    ||!Number.isSafeInteger(size)||size<5||size>32*1024*1024)throw new SessionError(502,'INVALID_PDF');
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes.length!==size||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw new SessionError(502,'INVALID_PDF');
+  return bytes;
+}
+
 export class Session {
   onResponse?: (event: ResponseEvent) => void;
   onInvalidated?: () => void;
@@ -66,7 +75,7 @@ export class Session {
   get accountId() { return this.token?.accountId ?? null; }
   get refreshExpiresAt() { return this.token?.refreshExpiresAt ?? null; }
 
-  private async request(path: string, options: RequestInit) {
+  private async request(path: string, options: RequestInit, pdf=false) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);
     try {
@@ -74,7 +83,7 @@ export class Session {
         ...options, redirect: 'error', cache: 'no-store', signal: controller.signal,
       });
       // Expo fetch resolves at the headers. Keep the timer through body consumption.
-      const value = response.status === 204 ? null : await response.json().catch(() => {
+      const value = response.ok&&pdf ? await pdfBytes(response) : response.status === 204 ? null : await response.json().catch(() => {
         if (response.ok && options.credentials !== 'include') {
           throw new SessionError(502, 'INVALID_RESPONSE');
         }
@@ -224,8 +233,18 @@ export class Session {
     return (await this.read<T>(path)).value;
   }
 
-  async read<T>(path: string): Promise<Result<T>> {
-    return this.authorized<T>(path, 'GET', {});
+  async read<T>(path: string, accept?:string): Promise<Result<T>> {
+    if(accept!==undefined&&(!path.startsWith('/api/ctsv/hoc-bong/ca-nhan/')||
+      !/^application\/vnd\.ctsv\.hocbong\.(?:sponsored-(?:notices|applications|supplements|review)|awards-signing)-1\+json$/.test(accept))){
+      throw new SessionError(400,'INVALID_HEADER');
+    }
+    return this.authorized<T>(path, 'GET', accept?{Accept:accept}:{});
+  }
+
+  async publishedPdf(id:string){
+    if(!/^[1-9]\d{0,18}$/.test(id))throw new SessionError(400,'INVALID_API_PATH');
+    const path='/api/ctsv/hoc-bong/ca-nhan/kkht/ket-qua-cong-bo/'+id+'/noi-dung';
+    return (await this.authorized<Uint8Array>(path,'GET',{Accept:'application/pdf'})).value;
   }
 
   async write<T>(path: string, method: WriteMethod, body: unknown, headers: Record<string, string> = {}): Promise<Result<T>> {
@@ -268,7 +287,7 @@ export class Session {
         const response = await this.request(path, {
           method, body, credentials: 'omit',
           headers: { ...headers, Authorization: 'Bearer ' + sent.accessToken },
-        });
+        },headers.Accept==='application/pdf');
         if (method === 'GET' && response.status === 204) throw new SessionError(502, 'INVALID_RESPONSE');
         this.check(generation);
         if (sent === this.token) {

@@ -11,6 +11,37 @@ const logout = '/api/xac-thuc/dang-xuat';
 const account = '00000000-0000-4000-8000-000000000001';
 const deadline = '2030-01-01T10:00:00Z';
 
+test('scholarship GET only accepts registered JSON types and never forwards arbitrary headers', async()=>{
+  const path='/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so';
+  const accept='application/vnd.ctsv.hocbong.sponsored-applications-1+json';
+  const {session,calls}=fixture(p=>p===login?token('test'):Response.json({items:[]}));
+  await session.login('sv','test');
+  await session.read(path,accept);
+  assert.equal(calls[1].headers.Accept,accept);
+  for(const bad of [accept+'\r\nX-Test: 1','application/pdf','text/html','']){
+    await assert.rejects(session.read(path,bad),{code:'INVALID_HEADER'});
+  }
+  assert.equal(calls.length,2);
+});
+
+test('download only exact published PDF, check length and type, suppress stale response',async()=>{
+  const bytes=new TextEncoder().encode('%PDF-1.7\n%%EOF');
+  const pdf=(data=bytes,type='application/pdf',n=bytes.length)=>new Response(data,{headers:{'Content-Length':String(n),'Content-Type':type}});
+  const pending=Promise.withResolvers();
+  const queue=[pdf(),pdf(bytes,'text/html'),pdf(bytes,undefined,2),pdf(new Uint8Array(bytes.length)),pending.promise];
+  const {session,calls}=fixture(p=>p===login?token('test'):queue.shift());
+  await session.login('sv','test');
+  await assert.rejects(session.publishedPdf('../1'));
+  assert.deepEqual(await session.publishedPdf('7'),bytes);
+  assert.equal(calls[1].path,'/api/ctsv/hoc-bong/ca-nhan/kkht/ket-qua-cong-bo/7/noi-dung');
+  assert.equal(calls[1].headers.Accept,'application/pdf');
+  for(let i=0;i<3;i++)await assert.rejects(session.publishedPdf('7'),{code:'INVALID_PDF'});
+  const late=session.publishedPdf('7');
+  await session.login('sv','test');
+  pending.resolve(pdf());
+  await assert.rejects(late,{code:'SESSION_CHANGED'});
+});
+
 test('late write cannot block or publish into a new login on the same path', async () => {
   const events = [];
   const first = Promise.withResolvers();

@@ -3,6 +3,7 @@ import {useRead} from '../useRead';
 import {scheduleAccess} from '../shcn/access';
 import {ScheduleScreen} from '../shcn/ScheduleScreen';
 import {MghpScreen} from '../mghp/MghpScreen';
+import {Scholarships} from '../hb/Scholarships';
 import {BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {client} from '../auth/client';
 import type {Rights} from '../auth/rights';
@@ -50,7 +51,6 @@ export function Shell({client,rights,username,logout}:Props){
   const schedule=useRead(useCallback(()=>scheduleAccess(client.session,rights),[client,rights]));
   const links=destinations(rights,schedule.value===true);
   const route=visibleRoute(requested,links);
-  const current=links.find(item=>item.id===route);
   const leader=links.some(item=>item.id==='class'&&!item.history);
   const degraded=rights.degradedModules.map(code=>moduleLabels[code]).filter(Boolean);
   const back=()=>{setBallot(undefined);open('home')};
@@ -73,11 +73,7 @@ export function Shell({client,rights,username,logout}:Props){
   if(route==='class')return <ClassesScreen client={client} rights={rights} back={back}/>;
   if(route==='shcn')return <ScheduleScreen client={client} rights={rights} back={back}/>;
   if(route==='mghp')return <MghpScreen client={client} rights={rights} back={back}/>;
-  if(current)return <View style={ui.page}>
-    <Button title="‹  Trang chủ" onPress={back} secondary/>
-    <Text style={ui.h1}>{current.title}</Text>
-    <Notice>Chức năng này chưa có trong bản thử nghiệm.</Notice>
-  </View>;
+  if(route==='scholarship')return <Scholarships client={client} rights={rights} back={back}/>;
   return <>
     <ScrollView key={route} style={ui.grow} contentContainerStyle={ui.page}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.blue]}/>}>
