@@ -3,7 +3,7 @@ import type {Session} from '../auth/session';
 
 export type Destination = 'personal' | 'class' | 'shcn' | 'mghp' | 'scholarship';
 
-export function destinations(rights: Rights) {
+export function destinations(rights: Rights, schedule?:boolean) {
   const links: {id: Destination; title: string; history: boolean}[] = [];
   function add(id: Destination, title: string, ...modes: ReturnType<typeof access>[]) {
     if (modes.includes('ACTIVE')) links.push({id,title,history:false});
@@ -11,7 +11,8 @@ export function destinations(rights: Rights) {
   }
   add('personal','Điểm rèn luyện',access(rights,'DRL','CA_NHAN','drl.self.read'));
   add('class','Lớp phụ trách',access(rights,'DRL','LOP','drl.class.read'));
-  add('shcn','Sinh hoạt chủ nhiệm',access(rights,'SHCN','CA_NHAN','shcn.lichHop.readOwn'));
+  if(schedule===undefined)add('shcn','Sinh hoạt chủ nhiệm',access(rights,'SHCN','CA_NHAN','shcn.lichHop.readOwn'));
+  else if(schedule&&rights.identity.studentId&&!rights.degradedModules.includes('SHCN'))add('shcn','Sinh hoạt chủ nhiệm','ACTIVE');
   add('mghp','Miễn giảm học phí',access(rights,'MGHP','CA_NHAN','mghp.self.read'));
   add('scholarship','Học bổng',access(rights,'HOC_BONG','CA_NHAN','hocbong.kkht.result.read'),
     access(rights,'HOC_BONG','CA_NHAN','hocbong.taitro.self.read'));

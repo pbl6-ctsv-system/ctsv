@@ -1,4 +1,7 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
+import {useRead} from '../useRead';
+import {scheduleAccess} from '../shcn/access';
+import {ScheduleScreen} from '../shcn/ScheduleScreen';
 import {BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {client} from '../auth/client';
 import type {Rights} from '../auth/rights';
@@ -43,7 +46,8 @@ export function Shell({client,rights,username,logout}:Props){
   const [requested,open]=useState<Route>('home');
   const [ballot,setBallot]=useState<string>();
   const [refreshing,setRefreshing]=useState(false);
-  const links=destinations(rights);
+  const schedule=useRead(useCallback(()=>scheduleAccess(client.session,rights),[client,rights]));
+  const links=destinations(rights,schedule.value===true);
   const route=visibleRoute(requested,links);
   const current=links.find(item=>item.id===route);
   const leader=links.some(item=>item.id==='class'&&!item.history);
@@ -66,6 +70,7 @@ export function Shell({client,rights,username,logout}:Props){
 
   if(route==='personal')return <Personal client={client} rights={rights} back={back} initialId={ballot}/>;
   if(route==='class')return <ClassesScreen client={client} rights={rights} back={back}/>;
+  if(route==='shcn')return <ScheduleScreen client={client} rights={rights} back={back}/>;
   if(current)return <View style={ui.page}>
     <Button title="‹  Trang chủ" onPress={back} secondary/>
     <Text style={ui.h1}>{current.title}</Text>
@@ -87,7 +92,9 @@ export function Shell({client,rights,username,logout}:Props){
         </View>
         {degraded.length>0&&<Notice retry={refresh}>Chưa tải được quyền truy cập {degraded.join(', ')}.</Notice>}
         <Text style={ui.h2}>Dịch vụ sinh viên</Text>
-        {links.length===0&&!degraded.length&&<Notice retry={refresh}>Tài khoản chưa có dịch vụ khả dụng.</Notice>}
+        {schedule.failed?<Notice retry={schedule.retry}>Chưa kiểm tra được quyền xem lịch sinh hoạt.</Notice>
+          :schedule.value===undefined?<Loading label="Đang kiểm tra quyền xem lịch…"/>
+          :links.length===0&&!degraded.length&&<Notice retry={refresh}>Tài khoản chưa có dịch vụ khả dụng.</Notice>}
         <View style={s.grid}>
           {links.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.id)}
             style={({pressed})=>[s.tile,pressed&&ui.pressed]}>
