@@ -3,7 +3,7 @@
   "info": {
     "title": "CTSV sponsored scholarship review",
     "version": "review-1",
-    "description": "T11.9/T11.10. record.manage; student own read only. Annual ledger NOT_ASSESSED until T11.11. See companion Markdown for lifecycle/conditional notes/strict query rules."
+    "description": "T11.9–T11.12: sơ duyệt, đối chiếu, dự kiến, số đếm tiến độ và tổng năm HBTT; snapshot mới ASSESSED, lịch sử/receipt cũ giữ NOT_ASSESSED/null. Ghi sổ chính thức thuộc T11.15."
   },
   "paths": {
     "/api/ctsv/hoc-bong/quan-ly/tai-tro/so-duyet": {
@@ -1468,6 +1468,307 @@
           }
         }
       }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/so-duyet/{id}/tong-nam": {
+      "get": {
+        "operationId": "hbttCurrentAnnualLedger",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "application/vnd.ctsv.hocbong.sponsored-review-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tổng theo ma_sv/năm của latest submission; giữ shared ledger fence trước cutoff, strong ETag root, no-store. Không ghi khoản cấp.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "const": "Accept"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "$ref": "#/components/schemas/Etag"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-review-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnualLedger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Đọc tổng năm hiện tại và các khoản đã ghi sổ của đúng hồ sơ/lần nộp"
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/so-duyet/so-da-nhan": {
+      "get": {
+        "operationId": "hbttAwardLedgerBook",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Mã sinh viên hoặc tên học bổng; trim/rỗng là tất cả, tìm literal."
+          },
+          {
+            "name": "academicYear",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{4}$"
+            },
+            "description": "Hai năm liên tiếp; bỏ tham số để xem mọi năm."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page các khoản đã ghi sổ trước asOf; count cùng filter, không cộng tiền của riêng một trang hoặc thay căn cứ xét hồ sơ.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "const": "Accept"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-review-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerBookPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Tra cứu chỉ đọc sổ học bổng Tài trợ đã nhận"
+      }
     }
   },
   "components": {
@@ -1722,7 +2023,10 @@
           },
           "ledgerStatus": {
             "type": "string",
-            "const": "NOT_ASSESSED"
+            "enum": [
+              "NOT_ASSESSED",
+              "ASSESSED"
+            ]
           },
           "note": {
             "anyOf": [
@@ -1742,6 +2046,32 @@
           },
           "basis": {
             "$ref": "#/components/schemas/Basis"
+          },
+          "ledgerScope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerScope"
+              },
+              {
+                "$ref": "#/components/schemas/LegacyLedgerScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ledgerBasis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerBasis"
+              },
+              {
+                "$ref": "#/components/schemas/LegacyLedgerBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1758,6 +2088,41 @@
           "createdBy",
           "createdAt",
           "basis"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "ledgerStatus": {
+                  "const": "ASSESSED"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "ledgerScope",
+                "ledgerBasis"
+              ],
+              "properties": {
+                "receivedYearTotal": {
+                  "$ref": "#/components/schemas/Money"
+                },
+                "ledgerScope": {
+                  "$ref": "#/components/schemas/LedgerScope"
+                },
+                "ledgerBasis": {
+                  "$ref": "#/components/schemas/LedgerBasis"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "receivedYearTotal": {
+                  "type": "null"
+                }
+              }
+            }
+          }
         ]
       },
       "Capabilities": {
@@ -1830,7 +2195,7 @@
           },
           "duplicateCheckAvailable": {
             "type": "boolean",
-            "const": false
+            "description": "Khả năng đọc sổ hiện có; receipt cũ có thể false, không đổi hoặc tính lại lịch sử."
           }
         },
         "required": [
@@ -1945,13 +2310,17 @@
           "totalElements": {
             "type": "integer",
             "minimum": 0
+          },
+          "stageCounts": {
+            "$ref": "#/components/schemas/StageCounts"
           }
         },
         "required": [
           "items",
           "page",
           "size",
-          "totalElements"
+          "totalElements",
+          "stageCounts"
         ]
       },
       "Receipt": {
@@ -2143,6 +2512,401 @@
       },
       "Problem": {
         "$ref": "./hoc-bong-sponsored-supplements.openapi.json#/components/schemas/Problem"
+      },
+      "StageCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ALL": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_RUT": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CAN_BO_SUNG": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CHUA_SO_DUYET": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CAN_SO_DUYET_LAI": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DU_HO_SO": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_HEN": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_DOI_CHIEU": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CO_KET_QUA_DU_KIEN": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "ALL",
+          "DA_RUT",
+          "CAN_BO_SUNG",
+          "CHUA_SO_DUYET",
+          "CAN_SO_DUYET_LAI",
+          "DU_HO_SO",
+          "DA_HEN",
+          "DA_DOI_CHIEU",
+          "CO_KET_QUA_DU_KIEN"
+        ],
+        "description": "Cùng q/noticeId, không lọc stage hay phân trang; ALL bằng tổng tám stage."
+      },
+      "LedgerEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "noticeId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]{1,19}$"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "sourceKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "recordedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "confirmedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "adjustmentForId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adjustmentReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fileId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "noticeId",
+          "title",
+          "amount",
+          "receivedOn",
+          "source",
+          "sourceKey",
+          "recordedAt",
+          "confirmedAt",
+          "confirmedBy",
+          "adjustmentForId",
+          "adjustmentReason",
+          "fileId"
+        ]
+      },
+      "LedgerBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "studentCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "asOf": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntry"
+            }
+          },
+          "status": {
+            "const": "ASSESSED"
+          },
+          "schemaVersion": {
+            "const": 1
+          }
+        },
+        "required": [
+          "studentCode",
+          "academicYear",
+          "asOf",
+          "total",
+          "entries",
+          "status",
+          "schemaVersion"
+        ]
+      },
+      "LedgerScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "studentCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "capturedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "source": {
+            "const": "hbtt_hoc_bong_da_nhan"
+          },
+          "operatingHistory": {
+            "const": "STARTED_EMPTY"
+          },
+          "excludedApplicationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "status": {
+            "const": "ASSESSED"
+          }
+        },
+        "required": [
+          "studentCode",
+          "academicYear",
+          "capturedAt",
+          "source",
+          "operatingHistory",
+          "excludedApplicationId",
+          "status"
+        ]
+      },
+      "LegacyLedgerBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "NOT_ASSESSED"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "LegacyLedgerScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "studentId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "capturedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "status": {
+            "const": "NOT_ASSESSED"
+          }
+        },
+        "required": [
+          "studentId",
+          "academicYear",
+          "capturedAt",
+          "status"
+        ]
+      },
+      "AnnualLedger": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "applicationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "etag": {
+            "$ref": "#/components/schemas/Etag"
+          },
+          "submissionNumber": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "studentCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "asOf": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntry"
+            }
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reachesThreshold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applicationId",
+          "etag",
+          "submissionNumber",
+          "studentCode",
+          "academicYear",
+          "asOf",
+          "total",
+          "entries",
+          "threshold",
+          "reachesThreshold"
+        ]
+      },
+      "LedgerBookItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "studentCode",
+          "academicYear",
+          "entry"
+        ],
+        "properties": {
+          "studentCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/LedgerEntry"
+          }
+        }
+      },
+      "LedgerBookPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "asOf"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/LedgerBookItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "asOf": {
+            "$ref": "#/components/schemas/Time"
+          }
+        }
       }
     }
   }

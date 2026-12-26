@@ -1,0 +1,13 @@
+package pbl6.ctsv.hocbong.sponsorship.council;
+import com.fasterxml.jackson.databind.ObjectMapper;import jakarta.servlet.http.HttpServletRequest;import java.util.*;import org.springframework.http.*;import org.springframework.web.bind.annotation.*;
+import pbl6.ctsv.auth.AuthAccess;import pbl6.ctsv.hocbong.kkht.kysobienban.*;import pbl6.ctsv.hocbong.web.HocBongHttp;import pbl6.ctsv.hocbong.validation.HocBongRequestValidator;import pbl6.ctsv.hocbong.exception.HocBongFailure;
+/** Same signing HTTP protocol, separate namespace/media and a TT-only PDF upload boundary. */
+public abstract class SponsoredSigningController extends KyBienBanController {
+ final SponsoredSigningService tt;final AuthAccess auth;final String media;final HocBongHttp http;
+ protected SponsoredSigningController(SponsoredSigningService s,AuthAccess auth,ObjectMapper json,String media){super(s,auth,json,media,2);tt=s;this.auth=auth;this.media=media;http=new HocBongHttp(json);}
+ private SponsoredSigningService.Upload parse(String id,HttpServletRequest r,boolean upload){if(!Collections.list(r.getHeaders("Accept")).equals(List.of(media)))throw HocBongFailure.invalid("Accept");if(r.getQueryString()!=null)throw HocBongFailure.invalid("query");if(!upload)KyBienBanDtos.empty(http.body(r));return new SponsoredSigningService.Upload(HocBongRequestValidator.id("reviewId",id),HocBongHttp.requestId(r),HocBongHttp.ifMatch(r),upload?pbl6.ctsv.hocbong.files.TepHocBongService.multipartRequest(r):null);}
+ @PostMapping("/{reviewId}/tai-pdf") public ResponseEntity<?> upload(@PathVariable String reviewId,HttpServletRequest r)throws java.io.IOException{var d=tt.upload(HocBongHttp.caller(r,auth),()->parse(reviewId,r,true));return result(d);}
+ @GetMapping("/{reviewId}/tai-pdf") public ResponseEntity<?> capability(@PathVariable String reviewId,HttpServletRequest r){var v=tt.capability(HocBongHttp.caller(r,auth),()->{if(!Collections.list(r.getHeaders("Accept")).equals(List.of(media)))throw HocBongFailure.invalid("Accept");HocBongHttp.getQuery(r);return HocBongRequestValidator.id("reviewId",reviewId);});return ResponseEntity.ok().contentType(MediaType.parseMediaType(media)).cacheControl(CacheControl.noStore()).body(v);}
+ @PostMapping("/{reviewId}/gan-tep") public ResponseEntity<?> bind(@PathVariable String reviewId,HttpServletRequest r){return result(tt.bind(HocBongHttp.caller(r,auth),()->parse(reviewId,r,false)));}
+ private ResponseEntity<?> result(KyBienBanDtos.Detail d){return ResponseEntity.ok().contentType(MediaType.parseMediaType(media)).cacheControl(CacheControl.noStore()).varyBy("Accept").eTag(d.etag()).body(d);}
+}

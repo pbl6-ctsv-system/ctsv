@@ -88,7 +88,7 @@ public class NoticeService implements ThongBaoTaiTroAccess {
     @Override public void kiemTraDuocRut(long id){if(repo.notice(id,true).getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");}
     @Override public boolean daKhoaRut(long id){return repo.notice(id,false).getWithdrawalLockedAt()!=null;}
     @Override public void khoaRut(long id,Actor a){
-        require(a,MANAGE);var row=repo.notice(id,true);if(row.getWithdrawalLockedAt()!=null)return;
+        if(!authz.checkManagement(a.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,MANAGE).allowed())require(a,"hocbong.taitro.decision.manage");var row=repo.notice(id,true);if(row.getWithdrawalLockedAt()!=null)return;
         var before=detail(row);row.setWithdrawalLockedAt(now());row.setWithdrawalLocker(a.userId());row.setUpdatedAt(now());repo.save(row);
         long role=roles.findActiveGlobalRole(a.userId(),"HOC_BONG","cv_ctsv").orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE")).roleId();
         audit.ghi(new NhatKyHocBongWriter.SuKien(a.userId(),role,"hbtt_thong_bao",id,"HOC_BONG","withdrawal.lock",before,Map.of("lockedAt",time(row.getWithdrawalLockedAt())),now(),UUID.randomUUID()));

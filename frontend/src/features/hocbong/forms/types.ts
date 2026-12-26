@@ -7,5 +7,5 @@ export type FormItem=Pick<FormDetail,'id'|'code'|'kind'|'name'|'version'|'status
 export type FormPage={items:FormItem[];page:number;size:number;totalElements:number};
 export type FormIssue={field:string;code:string;message:string};
 export type FormValidation={valid:boolean;issues:FormIssue[]};
-export type FormOperation='create'|'update'|'release'|'inherit';
+export type FormOperation='create'|'update'|'release'|'inherit'|'delete';
 export type FormPending={owner:string;key:string;kind:FormKind;operation:FormOperation;targetId:string|null;etag:string|null;body:Record<string,unknown>};

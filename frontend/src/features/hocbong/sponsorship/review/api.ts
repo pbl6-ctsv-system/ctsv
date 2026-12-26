@@ -1,9 +1,13 @@
 import type {AuthClient} from '../../../../shared/types/api';
-import type {Intent,Review,ReviewPage,StudentReview} from './types';
-import {REVIEW_MEDIA,parseReview,parseReviewPage,parseStudentReview,validateWritten} from './review-model.mjs';
+import type {Intent,Review,ReviewPage,StudentReview,AnnualLedger,LedgerBookPage} from './types';
+import {REVIEW_MEDIA,parseLedgerBook,parseAnnualLedger,parseReview,parseReviewPage,parseStudentReview,validateWritten} from './review-model.mjs';
 const base='/api/ctsv/hoc-bong/quan-ly/tai-tro/so-duyet';
 export async function reviewList(client:AuthClient,q:string,page:number,signal?:AbortSignal,noticeId='',stage=''):Promise<ReviewPage>{const r=await client.request(`${base}?q=${encodeURIComponent(q)}&page=${page}&size=20${noticeId?'&noticeId='+encodeURIComponent(noticeId):''}${stage?'&stage='+encodeURIComponent(stage):''}`,{headers:{Accept:REVIEW_MEDIA},signal});return parseReviewPage(await r.json(),page);}
 export async function getReview(client:AuthClient,id:string,signal?:AbortSignal):Promise<Review>{const r=await client.request(base+'/'+id,{headers:{Accept:REVIEW_MEDIA},signal});return parseReview(await r.json(),id,r.headers.get('ETag'));}
 export async function getStudentReview(client:AuthClient,id:string,signal?:AbortSignal):Promise<StudentReview>{const r=await client.request('/api/ctsv/hoc-bong/ca-nhan/tai-tro/so-duyet/'+id,{headers:{Accept:REVIEW_MEDIA},signal});return parseStudentReview(await r.json(),id);}
 export async function writeReview(client:AuthClient,p:Intent):Promise<Review>{const suffix={complete:'du-ho-so',schedule:'hen-doi-chieu',compare:'doi-chieu/'+p.appointmentId,propose:'ket-qua-du-kien'}[p.operation];const r=await client.request(`${base}/${p.targetId}/${suffix}`,{method:'POST',headers:{Accept:REVIEW_MEDIA,'Content-Type':'application/json','If-Match':p.etag,'Idempotency-Key':p.key},body:JSON.stringify(p.body)});return validateWritten(await r.json(),p,r.headers.get('ETag'));}
 export async function lookupReview(client:AuthClient,p:Intent):Promise<Review>{const r=await client.request(base+'/lenh/'+p.key,{headers:{Accept:REVIEW_MEDIA}}),v=await r.json();if(v.operation!==p.operation||v.targetId!==p.targetId)throw new Error('Biên nhận không khớp thao tác sơ duyệt.');return validateWritten(v.view,p);}
+
+export async function getAnnualLedger(client:AuthClient,id:string,signal?:AbortSignal):Promise<AnnualLedger>{const r=await client.request(base+'/'+id+'/tong-nam',{headers:{Accept:REVIEW_MEDIA},signal});return parseAnnualLedger(await r.json(),id,r.headers.get('ETag'));}
+
+export async function getLedgerBook(client:AuthClient,q:string,year:string,page:number,signal?:AbortSignal):Promise<LedgerBookPage>{const r=await client.request(base+'/so-da-nhan?q='+encodeURIComponent(q)+'&page='+page+'&size=20'+(year?'&academicYear='+encodeURIComponent(year):''),{headers:{Accept:REVIEW_MEDIA},signal});return parseLedgerBook(await r.json(),page);}

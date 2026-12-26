@@ -4,7 +4,7 @@ Contract `forms-1`, implementation scope 25/12/2026: định nghĩa biểu mẫu
 
 ## Lifecycle và dữ liệu
 
-Một bảng `hb_form_phien_ban` (V132), một dòng cho một phiên bản. `code` là mã họ biểu mẫu; `kind` là `TAI_TRO_HO_SO` hoặc `DU_HOC_THONG_BAO`. Phiên đầu số 1, phiên kế thừa dùng số tiếp theo trong cùng họ. Mã/loại/nguồn kế thừa/số phiên bất biến. Chỉ một bản NHAP cho mỗi mã; phiên PHAT_HANH được giữ nguyên vĩnh viễn, kể cả chưa có hồ sơ dùng. Bản phát hành cũ vẫn được đọc và kiểm câu trả lời theo đúng ID, không thay bằng bản mới nhất. Không xóa phiên.
+Một bảng `hb_form_phien_ban` (V132), một dòng cho một phiên bản. `code` là mã họ biểu mẫu; `kind` là `TAI_TRO_HO_SO` hoặc `DU_HOC_THONG_BAO`. Phiên đầu số 1, phiên kế thừa dùng số tiếp theo trong cùng họ. Mã/loại/nguồn kế thừa/số phiên bất biến. Chỉ một bản NHAP cho mỗi mã; phiên PHAT_HANH được giữ nguyên vĩnh viễn, kể cả chưa có hồ sơ dùng. Bản phát hành cũ vẫn được đọc và kiểm câu trả lời theo đúng ID, không thay bằng bản mới nhất. Cho phép xóa bản NHAP chưa được tham chiếu; không xóa phiên PHAT_HANH (bổ sung owner26/12, V139).
 
 **Tự sinh mã (owner25/12):** backend sinh mã họ `bm_<UUIDhex>` khi tạo mới và mã trường `f_<UUIDhex>` khi lưu trường mới; không suy từ tên/nhãn/thứ tự. UI không nhập/hiển thị các mã kỹ thuật. Đổi tên, sắp lại trường hoặc kế thừa giữ mã đã lưu; trường mới dùng mã mới. Việc gửi lại cùng actor/key trả nguyên mã của receipt. Không migration mới, không đổi dữ liệu/phiên cũ.
 
@@ -36,12 +36,13 @@ Accept: `application/vnd.ctsv.hocbong.forms-1+json`; body `application/json`; no
 | GET `/{id}` | exact ID | detail: id/code/kind/name/version/status/parentId/fields/createdAt/updatedAt/releasedAt/etag |
 | POST `/` | kind/name/fields; mã được backend sinh, code cũ chỉ tương thích payload trước | 201 detail, Location/ETag, key bắt buộc |
 | PUT `/{id}` | name/fields | 200 detail, key + If-Match; chỉ NHAP |
+| DELETE `/{id}` | không body/query; key + If-Match | 200 snapshot cuối của nháp đã xóa; không Location; không GET lại ID sau thành công |
 | POST `/{id}/ke-thua` | `{}` | 201 bản NHAP sao chép exact phiên PHAT_HANH; key + If-Match |
 | POST `/{id}/phat-hanh` | `{}` | 200 PHAT_HANH, key + If-Match |
 | GET `/lenh/{key}` | kind bắt buộc | receipt `{operation,targetId,detail}` của chính actor hoặc 404; không thực hiện lại lệnh |
 | POST `/xem-truoc` | kind/fields/answers | `{valid,issues:[{field,code,message}]}`, không lưu; cho kiểm định nghĩa chưa lưu |
 
-400 VALIDATION_ERROR (field), 401/403 theo shared AUTHZ; 404 NOT_FOUND; 409 FORM_IMMUTABLE/FORM_DRAFT_EXISTS/FORM_CODE_EXISTS/KEY_REUSED; 412 VERSION_CONFLICT; 428 PRECONDITION_REQUIRED; 503 DEPENDENCY_UNAVAILABLE. Điều kiện giá trị thiếu/sai ở xem trước trả 200 valid=false; schema/định nghĩa không hợp lệ trả 400.
+400 VALIDATION_ERROR (field), 401/403 theo shared AUTHZ; 404 NOT_FOUND; 409 FORM_IMMUTABLE/FORM_DRAFT_EXISTS/FORM_CODE_EXISTS/FORM_IN_USE/KEY_REUSED; 412 VERSION_CONFLICT; 428 PRECONDITION_REQUIRED; 503 DEPENDENCY_UNAVAILABLE. Điều kiện giá trị thiếu/sai ở xem trước trả 200 valid=false; schema/định nghĩa không hợp lệ trả 400.
 
 ## Menu/UI
 
@@ -50,3 +51,14 @@ Một subsystem HOC_BONG; các menu KKHT hiện có nằm nhóm **Khuyến khíc
 Shared navigation chỉ thêm metadata nhóm tùy chọn và renderer nhóm trong dropdown; descriptor không khai báo nhóm giữ hành vi cũ. Home/search/flatten vẫn dùng danh sách link phẳng và cùng guard. Menu không cấp quyền và không sửa route module khác.
 
 T11.2 không có ô Mã biểu mẫu/Mã trường. Chuyên viên nhập tên/nhãn/kiểu/giới hạn; việc cấp mã và giữ mã thuộc hệ thống. T11.2 gồm list/lọc loại/chi tiết, thêm/sắp thứ tự/xóa trường nháp, lựa chọn/giới hạn, lưu nháp, kế thừa, phát hành, preview/render và cảnh báo chưa lưu/stale/unknown. Preview là chức năng cấu hình, không tạo hồ sơ hoặc suy diễn đủ điều kiện học bổng. Không có button ký/công bố TT trong slice này.
+
+
+Cập nhật T11.12 ngày26/12: menu **Sổ học bổng đã nhận** đã được mở trong nhóm Tài trợ cho
+record.manage. Chỉ tra cứu các khoản đã ghi sổ theo SV/năm, không nhập bù/xác nhận ngân hàng.
+Căn cứ tổng năm tại mốc/hiện tại cũng hiện trong chi tiết hồ sơ. Ký/công bố TT vẫn thuộc task sau.
+
+## Bổ sung xóa nháp và UI ngày 26/12/2026
+
+Xóa cả bản nháp có hộp xác nhận riêng trong modal biểu mẫu, cảnh báo khi còn sửa chưa lưu. Backend kiểm quyền theo loại, ETag, trạng thái NHAP và tham chiếu trước khi xóa. Row và audit `form.delete` cùng transaction; audit giữ snapshot cuối đã lưu, không xóa receipt cũ. Replay update/delete và lookup vẫn hoạt động khi row không còn. UI giữ nguyên command khi chưa rõ kết quả, đối chiếu bằng key rồi đóng và cập nhật danh sách, không GET lại row đã xóa.
+
+V139 chỉ sửa `tr_hb_form_immutable` để cho phép DELETE NHAP; giữ bảo vệ metadata, parent và PHAT_HANH. Không thêm bảng/quyền. V1–V138 giữ nguyên. Menu ký HBTT hiện tách **Ký biên bản HBTT** và **Ký danh sách HBTT**, dùng chung `hocbong.taitro.signing.sign`; công bố HBTT còn ở T11.15/T11.16. Ô chọn **Biểu mẫu đăng ký** của thông báo chỉ hiển thị tên, vẫn gắn chính xác ID phiên phát hành, không tự đổi sang phiên mới.

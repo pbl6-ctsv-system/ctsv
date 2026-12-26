@@ -71,6 +71,10 @@ public class FormController {
         });
         return written(result,HttpStatus.OK);
     }
+    @DeleteMapping("/{id}") public ResponseEntity<?> delete(@PathVariable String id,HttpServletRequest request) {
+        var result=run(request,actor->{HocBongHttp.getQuery(request);return service.delete(HocBongRequestValidator.id("id",id),HocBongHttp.requestId(request),HocBongHttp.ifMatch(request),actor);});
+        return response(HttpStatus.OK).eTag(result.detail().etag()).header("Idempotency-Replayed",String.valueOf(result.replayed())).body(result.detail());
+    }
     @PostMapping("/{id}/phat-hanh") public ResponseEntity<?> release(@PathVariable String id,HttpServletRequest request) {
         return written(run(request,actor -> {
             FormSchema.only(http.body(request),"body");

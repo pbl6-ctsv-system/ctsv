@@ -1,3 +1,17 @@
+## HBTT sổ tổng năm — V137 (T11.11/T11.12)
+
+`SponsoredAwardLedgerEntry`/`hbtt_hoc_bong_da_nhan` là bảng mới duy nhất, khởi tạo rỗng, không backfill.
+Append-only, unique nguồn/khóa, tiền decimal19 signed cho delta; FK notice/file/user/self hiện có,
+parent chỉ khoản gốc cùng ma_sv/năm/thông báo. Window balance kiểm không âm tại mọi cutoff.
+Reader callerTX/shared applock SV/năm trước clock cutoff + HOLDLOCK range; không mạng hoặc ghi cấp.
+Phiên dự kiến mới chụp total/entries/scope ASSESSED, giữ rowversion/receipt cũ; phiên cũ NULL/NOT_ASSESSED
+vẫn bất biến. Threshold dùng căn cứ thông báo của latest submission; giữ manual outcome và bật flag Chờ HĐ.
+Current ledger là DTO quản lý, không bảng mới. FK design-only hb_hoc_bong/publicationTT chưa có nên
+không tạo giả; T11.15 mới nối writer/FK công bố nguyên tử. Không thay Entity/schema Foundation.
+[Contract/API/UI](hoc-bong-sponsored-review.md).
+
+---
+
 # Entity, Repository và migration CTSV
 
 ## HBTT sơ duyệt — V136 (T11.9/T11.10)
@@ -5,7 +19,7 @@
 Hai bảng `hbtt_doi_chieu_ban_goc` và `hbtt_ket_qua_du_kien` giữ lịch/đối chiếu và phiên dự kiến;
 metadata đủ hồ sơ nullable trên root, giữ revision/rowversion V135. Lịch hẹn append, kết quả đối chiếu
 xác nhận một lần; dự kiến append/version. Căn cứ bám lần nộp mới nhất, không FK submission ở kết quả.
-Annual total NULL/NOT_ASSESSED cho tới T11.11, chưa tạo sổ hoặc ghi cấp chính thức.
+Tại V136, annual total NULL/NOT_ASSESSED; V137 thêm sổ/reader, giữ nguyên các phiên cũ.
 Command → notice → root → review rows; business/CAS/audit/receipt cùng callerTX, không mạng/storage
 trongTX. Audit hb_nhat_ky có sẵn, filtered unique actor/key; không receipt table/quyền mới.
 Không sửa V1–V135. [Chi tiết và contract](hoc-bong-sponsored-review.md).
@@ -168,3 +182,17 @@ Writer giữ command fence actor/UUID → family applock → row lock/CAS; JPA f
 
 
 **Tự sinh mã, follow-up25/12/2026:** Không có DDL/migration mới. Backend cấp mã `bm_<UUIDhex>` cho họ biểu mẫu và `f_<UUIDhex>` cho trường mới sau kiểm receipt của actor/key. `clientId` tạm của editor không lưu vào JSON định nghĩa hoặc detail/receipt. Sửa nhãn/sắp thứ tự/kế thừa giữ mã đã lưu; payload/receipt cũ vẫn replay theo hash cũ, không viết lại lịch sử. Hai ô mã và mã trong danh sách đã bỏ khỏi UI.
+# HBTT Hội đồng và ký — V138
+
+V138 không tạo bảng mới. `hb_phien_ket_qua_hoi_dong`, `hb_ket_qua_cuoi` và `hb_tai_lieu_nghiep_vu` mở rộng nguồn XOR KKHT/TT; khóa ngoại TT trỏ thông báo, hồ sơ và phiên dự kiến. Căn cứ lần nộp lấy từ JSON bất biến của phiên dự kiến, không thêm FK lần nộp vào kết quả. Lưu phiên, xác nhận và receipt/audit nằm cùng transaction; số tiền CAP lấy thông báo đã chốt, không nhận tiền từ client.
+
+Đọc Hội đồng lấy Shared notice fence, ghi dùng Exclusive cùng fence với nộp/rút/bổ sung. ETag bao gồm rowversion thông báo, các hồ sơ và phiên Hội đồng; không đọc nội dung cũ rồi gắn token mới. Lưu thay đổi tạo phiên niêm phong mới; xác nhận chỉ phiên mới nhất, sau xác nhận không sửa. Các guard KKHT giữ nguyên thân và được tách nguồn, có guard chống liên kết chéo nguồn và câu lệnh trộn TT/KKHT.
+
+TT dùng `van_ban`, `phien_ban_van_ban`, `tep_dinh_kem` và các bảng `yeu_cau_ky` / `buoc_ky` / `lan_goi_dich_vu_ky` / `bien_nhan_ky` / `tep_ket_qua_ky`. Adapter `ctsv-hbtt-minutes-v1` và `ctsv-hbtt-awards-v1` phân biệt hai kế hoạch hai bước. Upload/CA/storage ở ngoài SQL transaction; ghi intent trước network, lease/receipt/verified output và rebind theo exact actor/key/ETag. V138 không ghi khoản cấp chính thức hoặc công bố TT; T11.15/16 nối sau. [Contract và vận hành](hoc-bong-sponsored-council-signing.md).
+
+
+## Học bổng — xóa biểu mẫu chưa phát hành, V139
+
+V139 chỉ ALTER `tr_hb_form_immutable`: cho xóa NHAP, giữ chặn xóa/sửa PHAT_HANH và bảo vệ metadata/parent. Không thêm Entity/bảng/cột/quyền. Service kiểm tham chiếu, CAS, khóa họ và command; xóa row cùng audit `form.delete` trong một transaction. Receipt trong `hb_nhat_ky` giữ snapshot đã lưu, không xóa theo row; replay/lookup vẫn đọc được sau xóa. [Contract](hoc-bong-forms.md).
+
+Upgrade138→139 trên đúng TEST NCTDT07 đã backup/VERIFYONLY, Flyway validate139; rerun4SQL đạt, Hibernate validate và đối chiếu62bảng/history gốc không đổi. V1–138 giữ checksum. FreshV1→139 và HTTP/UAT DEV chưa kiểm; không migrate DEV.

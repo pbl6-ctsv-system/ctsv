@@ -17,4 +17,8 @@ class ReviewRulesTest {
   for(String o:new String[]{"KHONG_TRUNG_TUYEN","CHO_HOI_DONG"})assertThatThrownBy(()->ReviewRules.propose(body("{\"submissionNumber\":1,\"comparisonId\":\"99\",\"outcome\":\""+o+"\"}"))).hasMessage("VALIDATION_ERROR");
   assertThat(ReviewRules.propose(body("{\"submissionNumber\":1,\"comparisonId\":\"99\",\"outcome\":\"TRUNG_TUYEN\"}")).comparisonId()).isEqualTo(99);
  }
+ @Test void legacyCandidateWithoutLedgerFieldsRemainsUnassessed()throws Exception{
+  var candidate=json.readValue("{\"id\":\"1\",\"version\":1,\"comparisonId\":\"2\",\"outcome\":\"TRUNG_TUYEN\",\"amount\":\"7000000\",\"receivedYearTotal\":null,\"threshold\":\"5000000\",\"waitingCouncil\":false,\"ledgerStatus\":\"NOT_ASSESSED\",\"note\":null,\"createdBy\":\"3\",\"createdAt\":\"2026-12-25T00:00:00Z\",\"basis\":{\"submissionNumber\":1}}",ReviewDtos.Candidate.class);
+  assertThat(candidate.receivedYearTotal()).isNull();assertThat(candidate.ledgerStatus()).isEqualTo("NOT_ASSESSED");assertThat(candidate.ledgerBasis()).isNull();assertThat(candidate.ledgerScope()).isNull();assertThat(candidate.waitingCouncil()).isFalse();
+ }
 }

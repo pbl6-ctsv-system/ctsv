@@ -14,7 +14,8 @@ export async function readForm(client:AuthClient,id:string,signal?:AbortSignal):
 }
 export async function writeForm(client:AuthClient,pending:FormPending):Promise<FormDetail>{
  const suffix=pending.operation==='create'?'':`/${pending.targetId}${pending.operation==='release'?'/phat-hanh':pending.operation==='inherit'?'/ke-thua':''}`;
- const r=await client.request(BASE+suffix,{method:pending.operation==='update'?'PUT':'POST',headers:{...headers,'Content-Type':'application/json','Idempotency-Key':pending.key,...(pending.etag?{'If-Match':pending.etag}:{})},body:JSON.stringify(pending.body)});
+ const deleting=pending.operation==='delete';
+ const r=await client.request(BASE+suffix,{method:deleting?'DELETE':pending.operation==='update'?'PUT':'POST',headers:{...headers,...(deleting?{}:{'Content-Type':'application/json'}),'Idempotency-Key':pending.key,...(pending.etag?{'If-Match':pending.etag}:{})},...(deleting?{}:{body:JSON.stringify(pending.body)})});
  const detail=parseDetail(await r.json(),undefined,r.headers.get('ETag'));
  if(detail.kind!==pending.kind)throw new Error('Phiên biểu mẫu phản hồi không đúng loại.');
  return detail;

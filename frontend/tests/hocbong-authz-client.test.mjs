@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import {createHocBongClient} from '../src/features/hocbong/api/authz-client.mjs';
 import {apiJson,downloadBlob,setDefaultAuthzHooks} from '../src/shared/api/http.ts';
 import {ApiError} from '../src/shared/auth/auth-client.mjs';
+
+test('HBTT multipart permits only the two exact signing upload routes and preserves file/key/ETag',async()=>{
+ for(const kind of ['ky-bien-ban','ky-danh-sach']){
+  const calls=[],form=new FormData();form.append('file',new Blob(['SYN PDF'],{type:'application/pdf'}),'syn.pdf');
+  const wrapped=createHocBongClient({request:async(path,init)=>{calls.push({path,init});return Response.json({ok:true},{headers:{ETag:'"tt1"'}});}},transport);
+  const path='/api/ctsv/hoc-bong/quan-ly/tai-tro/'+kind+'/8/tai-pdf';
+  await wrapped.request(path,{method:'POST',headers:{Accept:'application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json','If-Match':'"tt0"','Idempotency-Key':'f1380000-1213-4000-8000-000000000001'},body:form});
+  assert.equal(calls[0].path,path);assert.equal(calls[0].init.body,form);assert.equal(calls[0].init.headers['If-Match'],'"tt0"');
+  for(const [wrong,method] of [[path,'GET'],[path.replace('/tai-pdf','/gan-tep'),'POST']])await assert.rejects(()=>wrapped.request(wrong,{method,body:form}));
+  assert.equal(calls.length,1);
+ }
+});
 const transport={apiJson,downloadBlob};
 const legacy='/api/ctsv/hoc-bong/kkht/dot-xet';
 const canonical='/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet';

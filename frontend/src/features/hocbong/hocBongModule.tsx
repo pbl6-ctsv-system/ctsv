@@ -14,6 +14,15 @@ function HocBongAreaPage({client,scope,area,managementPermissions,activeSubMenu,
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(scope==='CA_NHAN'&&area?.navPermissions.some(p=>['hocbong.kkht.result.read','hocbong.taitro.self.read'].includes(p)))return <StudentScholarshipsPage key={area.navPermissions.join('|')} client={transport} permissions={area.navPermissions}/>;
  if(scope!=='QUAN_LY')return <Alert>Bạn chưa có quyền xem kết quả Học bổng đã công bố.</Alert>;
+ if(['tai-tro-ky','tai-tro-ky-bien-ban','tai-tro-ky-danh-sach'].includes(activeSubMenu?.slug??'')||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.signing.sign')&&!managementPermissions.includes('hocbong.kkht.signing.sign')&&!managementPermissions.includes('hocbong.taitro.record.manage')){
+  if(!managementPermissions.includes('hocbong.taitro.signing.sign'))return <Alert>Bạn chưa có quyền ký HB Tài trợ.</Alert>;
+  const view=activeSubMenu?.slug==='tai-tro-ky-danh-sach'?'sponsored-awards-signing':activeSubMenu?.slug==='tai-tro-ky-bien-ban'?'sponsored-minutes-signing':'sponsored-signing';
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view={view}/></HocBongPermissions.Provider>;
+ }
+ if(activeSubMenu?.slug==='tai-tro-so-da-nhan'){
+  if(!managementPermissions.includes('hocbong.taitro.record.manage'))return <Alert>Bạn chưa có quyền tra cứu sổ HB Tài trợ.</Alert>;
+  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="sponsored-ledger"/></HocBongPermissions.Provider>;
+ }
  if(activeSubMenu?.slug==='tai-tro-ho-so'||!activeSubMenu&&managementPermissions.includes('hocbong.taitro.record.manage')&&!managementPermissions.some(p=>p.startsWith('hocbong.kkht.')||p==='hocbong.taitro.notice.manage')){
   if(!managementPermissions.includes('hocbong.taitro.record.manage'))return <Alert>Bạn chưa có quyền quản lý hồ sơ HB Tài trợ.</Alert>;
   return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace key={managementPermissions.join('|')} client={transport} view="sponsored-applications"/></HocBongPermissions.Provider>;
@@ -50,6 +59,10 @@ export const hocBongModule:SubsystemModulePlugin={
  ].map(menu=>({...menu,navigationGroup:{id:'kkht',label:'Khuyến khích học tập'}})),
   {id:'hocbong-taitro-notices',slug:'tai-tro-thong-bao',label:'Nhà tài trợ và thông báo',description:'Danh mục nhà tài trợ, soạn và đăng thông báo học bổng Tài trợ',requiredPermissions:['hocbong.taitro.notice.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-taitro-applications',slug:'tai-tro-ho-so',label:'Hồ sơ và xét duyệt',description:'Yêu cầu bổ sung và lịch sử hồ sơ học bổng Tài trợ',requiredPermissions:['hocbong.taitro.record.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-minutes-signing',slug:'tai-tro-ky-bien-ban',label:'Ký biên bản HBTT',description:'Ký biên bản cuộc họp Hội đồng: Chuyên viên → Phó Hiệu trưởng',requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-awards-signing',slug:'tai-tro-ky-danh-sach',label:'Ký danh sách HBTT',description:'Tải PDF danh sách nhận học bổng và ký: Phó phòng → Phó Hiệu trưởng',requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-signing-legacy',slug:'tai-tro-ky',label:'Ký HBTT',description:'Liên kết ký HBTT trước khi tách hai màn hình',hideFromNavigation:true,requiredPermissions:['hocbong.taitro.signing.sign'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
+  {id:'hocbong-taitro-ledger',slug:'tai-tro-so-da-nhan',label:'Sổ học bổng đã nhận',description:'Tra cứu khoản tài trợ đã ghi sổ theo sinh viên và năm học',requiredPermissions:['hocbong.taitro.record.manage'],navigationGroup:{id:'taitro',label:'Tài trợ'}},
   {id:'hocbong-forms',slug:'bieu-mau',label:'Cấu hình biểu mẫu',description:'Biểu mẫu hồ sơ Tài trợ và thông báo Du học',requiredPermissions:['hocbong.taitro.notice.manage','hocbong.duhoc.notice.manage']},
  ],AreaPage:HocBongAreaPage,
 };

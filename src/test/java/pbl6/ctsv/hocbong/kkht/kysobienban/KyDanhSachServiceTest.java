@@ -38,7 +38,7 @@ class KyDanhSachServiceTest {
         assertThat(f.events.stream().filter(e->e.hanhDong().equals("awards-signing.completed"))).hasSize(2);
     }
     @Test void noPdfMeansNoPreparationAndNoSelectableInput(){
-        when(f.repo.source(8)).thenReturn(new KyBienBanRepository.Source(f.source.review(),2,"Round",0));
+        when(f.repo.source(8)).thenReturn(new KyBienBanRepository.Source(f.source.review(),2,"Round",0,f.source.context()));
         var v=f.read(11);assertThat(v.original()).isNull();assertThat(v.input()).isNull();assertThat(v.canPrepare()).isFalse();assertThat(v.canSign()).isFalse();
         assertThatThrownBy(f::prepare).hasMessage("LIST_PDF_REQUIRED");
     }
