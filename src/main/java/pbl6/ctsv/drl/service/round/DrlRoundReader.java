@@ -22,6 +22,7 @@ import pbl6.ctsv.drl.dto.round.DrlRoundResponse.Meta;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.RoundDetail;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.RoundItem;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.Scope;
+import pbl6.ctsv.drl.dto.round.DrlRoundResponse.Totals;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.SemesterItem;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.WireSchedule;
 import pbl6.ctsv.drl.exception.DrlProblem;
@@ -69,12 +70,14 @@ public final class DrlRoundReader {
             var result = repository.rounds(permissions, semesterId, calendar.selected(),
                     academicYear != null || semesterHalf != null, status, page, size);
             var rows = result.rows();
-            var counts = permissions.manage() ? repository.scopes(rows.stream().map(RoundRow::roundId).toList())
+            var published = repository.publicationTimes(rows);
+            var counts = permissions.full() ? repository.scopes(rows.stream().map(RoundRow::roundId).toList())
                     : Map.<Long, Scope>of();
             DrlRoundAccess.requireUnchanged(authz, actor, permissions);
             var items = rows.stream()
                     .map(row -> roundItem(row, calendar.terms().get(row.semesterId()), permissions.full(),
-                            permissions.manage() ? counts.getOrDefault(row.roundId(), Scope.EMPTY) : null, false))
+                            permissions.manage(), counts.getOrDefault(row.roundId(), Scope.EMPTY), false,
+                            published.get(row.roundId())))
                     .toList();
             return new Collection<>(items, DrlPaging.of(page, size, result.total()),
                     permissions.manage() ? CREATE : NO_ACTIONS, new Meta("DRL", "QUAN_LY", null, calendar.years()));
@@ -210,9 +213,10 @@ public final class DrlRoundReader {
     RenderedRound renderRound(RoundRow row, boolean full, boolean manage) {
         SemesterIdentity semester = safeMap(students.semesterIdentities(Set.of(row.semesterId())))
                 .get(row.semesterId());
-        Scope scope = manage ? repository.scopes(List.of(row.roundId())).getOrDefault(row.roundId(), Scope.EMPTY) : null;
+        Scope scope = full ? repository.scopes(List.of(row.roundId())).getOrDefault(row.roundId(), Scope.EMPTY) : null;
         boolean deletable = manage && scope.studentCount() == 0 && canDelete(row);
-        RoundItem item = roundItem(row, semester, full, scope, deletable);
+        Instant publishedAt = repository.publicationTimes(List.of(row)).get(row.roundId());
+        RoundItem item = roundItem(row, semester, full, manage, scope, deletable, publishedAt);
         boolean editable = manage && DrlRoundPolicy.canUpdateSchedule(row.status());
         var response = DrlView.render(mapper, new RoundDetail(item, editable ? scheduleTag(row) : null),
                 "round", row.roundId(), row.version(), editable);
@@ -247,8 +251,8 @@ public final class DrlRoundReader {
     }
 
     private static RoundItem roundItem(RoundRow row, SemesterIdentity semester, boolean full,
-                                       Scope scope, boolean deletable) {
-        var actions = scope != null && DrlRoundPolicy.canUpdateSchedule(row.status()) ? UPDATE : NO_ACTIONS;
+                                       boolean manage, Scope scope, boolean deletable, Instant publishedAt) {
+        var actions = manage && DrlRoundPolicy.canUpdateSchedule(row.status()) ? UPDATE : NO_ACTIONS;
         if (deletable) {
             actions = List.of("update", "delete");
         }
@@ -257,8 +261,10 @@ public final class DrlRoundReader {
                 wire(window.classStartAt()), wire(window.classDeadline())) : null;
         return new RoundItem(id(row.roundId()), row.roundCode(), row.title(), id(row.semesterId()),
                 semester == null ? null : semester.code(), semester == null ? null : semester.name(),
-                id(row.formVersionId()), row.formCode(), row.formVersion(), row.formTitle(), row.status(), actions,
-                schedule, scope);
+                id(row.formVersionId()), row.formCode(), row.formVersion(), row.formTitle(), row.status(),
+                wire(publishedAt), actions,
+                schedule, manage ? scope : null, full && !manage
+                        ? new Totals(scope.studentCount(), scope.classCount(), scope.facultyCount()) : null);
     }
 
     private static <K, V> Map<K, V> safeMap(Map<K, V> map) {

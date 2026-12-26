@@ -52,7 +52,7 @@ public final class DrlRoundRepository {
               AND (:full = 1 OR EXISTS (
                   SELECT 1 FROM dbo.RLKhoaDot AS k JOIN dbo.RLLopDot AS l ON l.KhoaDotID = k.ID
                   WHERE k.DotID = d.ID
-                    AND ((:review = 1 AND l.NgayKhoaKy IS NOT NULL) OR (:approve = 1 AND l.NgayXNCTSV IS NOT NULL))
+                    AND (:review = 1 OR :approve = 1) AND l.NgayKhoaKy IS NOT NULL
               ))
             """;
 
@@ -99,6 +99,25 @@ public final class DrlRoundRepository {
         String order = "CASE WHEN d.TrangThai = 2 THEN 1 ELSE 0 END, t.termCode DESC, d.ID DESC";
         return readPage(ROUND_COLUMNS, from + filter, order, params, page, size,
                 (row, index) -> mapRound(row, null));
+    }
+
+    public Map<Long, Instant> publicationTimes(List<RoundRow> rows) {
+        var ids = rows.stream().filter(row -> row.status() == RoundStatus.PUBLISHED)
+                .map(row -> Long.toString(row.roundId())).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        // One audit event per published round. Leave ambiguous or missing history undated.
+        var times = new HashMap<Long, Instant>();
+        namedJdbc.query("""
+                SELECT doi_tuong_id, MAX(thoi_diem_tao) AS published_at
+                FROM dbo.nhat_ky_thao_tac
+                WHERE hanh_dong = N'RL_CONG_BO' AND loai_doi_tuong = N'RLDot' AND doi_tuong_id IN (:ids)
+                GROUP BY doi_tuong_id HAVING COUNT_BIG(*) = 1
+                """, Map.of("ids", ids), row -> {
+            times.put(row.getLong("doi_tuong_id"), instant(row, "published_at"));
+        });
+        return times;
     }
 
     public Set<Long> occupiedSemesterIds() {

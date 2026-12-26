@@ -15,7 +15,7 @@ public final class DrlPersonalResponse {
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Item(String ballotId, String roundId, String semesterId, String roundCode, String roundName,
-                       String semesterName, boolean extendedDeadline, String selfTotal, String classTotal,
+                       String semesterName, String semesterCode, boolean extendedDeadline, String selfTotal, String classTotal,
                        String lockedClassTotal, String lockedClassScoreSource, RoundStatus roundStatus,
                        String selfStartAt, String effectiveSelfDeadline, boolean selfConfirmed, String selfConfirmedAt,
                        String classLockedAt, String draftState, String officeTotal, String finalScore,

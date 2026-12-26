@@ -48,6 +48,12 @@ public final class DrlWebRequests {
                 .userId();
     }
 
+    public static long requireSavedReader(HttpServletRequest request, FoundationAuthzPort authz) {
+        long actorId = actor(request);
+        DrlAccess.requireSavedReader(authz, actorId);
+        return actorId;
+    }
+
     public static long requireManager(HttpServletRequest request, FoundationAuthzPort authz) {
         long actorId = actor(request);
         DrlAccess.requireManage(authz, actorId);

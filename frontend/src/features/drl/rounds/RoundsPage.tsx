@@ -29,12 +29,12 @@ function buildRoundUrl(roundId: string, tab: WorkspaceTab = 'lich'): string {
   return `${BASE_PATH}?${params}`;
 }
 
-function parseTab(raw: string | null, canManage: boolean, canReview: boolean, canAdjust: boolean, canSeeProgress: boolean): WorkspaceTab {
+function parseTab(raw: string | null, canViewSaved: boolean, canReview: boolean, canAdjust: boolean, canSeeProgress: boolean): WorkspaceTab {
   if (canSeeProgress && raw === 'cong-bo') return raw;
   if (canAdjust && raw === 'dieu-chinh') return raw;
   if (canReview && raw === 'ban-giao') return raw;
-  if (canManage && raw === 'phan-cong') return raw;
-  if (canManage && (raw === 'chon-sinh-vien' || raw === 'danh-sach-xet')) return 'danh-sach-xet';
+  if (canViewSaved && raw === 'phan-cong') return raw;
+  if (canViewSaved && (raw === 'chon-sinh-vien' || raw === 'danh-sach-xet')) return 'danh-sach-xet';
   return 'lich';
 }
 
@@ -57,7 +57,8 @@ export function RoundsPage({ client, currentUrl, canManage, canReview = false, c
         key={roundId}
         client={client}
         roundId={roundId}
-        tab={parseTab(rawTab, canManage, canReview, canAdjust, canReadRound || canApprove)}
+        defaultTab={!rawTab}
+        tab={parseTab(rawTab, canManage || (canReadRound && canApprove), canReview || canApprove, canAdjust || canApprove, canReadRound || canApprove)}
         checkOnEntry={canManage && params.get('check') === '1'}
         editOnEntry={canManage && rawTab === 'chon-sinh-vien'}
         canManage={canManage}
@@ -66,7 +67,7 @@ export function RoundsPage({ client, currentUrl, canManage, canReview = false, c
         canApprove={canApprove}
         canReadRound={canReadRound}
         basePath={returnTo}
-        buildRoundUrl={buildRoundUrl}
+        buildRoundUrl={(id, tab) => tab === 'lich' ? buildRoundUrl(id) + '&tab=lich' : buildRoundUrl(id,tab)}
         initialNotice={showCreated ? 'Đã tạo đợt. Chọn sinh viên theo Khoa, lớp hoặc toàn trường.' : undefined}
         onConsumeInitialNotice={forgetCreated}
         onNavigate={onNavigate}
@@ -97,6 +98,8 @@ export function RoundsPage({ client, currentUrl, canManage, canReview = false, c
         client={client}
         params={params}
         canManage={canManage}
+        canApprove={canApprove}
+        canReadRound={canReadRound}
         createPath={createPath}
         scrollPosition={scroll}
         buildRoundUrl={buildRoundUrl}

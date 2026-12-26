@@ -620,6 +620,19 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
           allowedActions: [], meta: { moduleCode: 'DRL', scope: 'CA_NHAN' },
         } });
       }
+      const drl = state.bootstrapBody.managementPermissions?.DRL ?? [];
+      if (route.request().method() === 'GET' && (
+        (pathname === '/api/ctsv/drl/don-vi/dot' && state.bootstrapBody.contextualAreas?.DRL?.DON_VI?.navPermissions.includes('drl.unit.read')) ||
+        (pathname === '/api/ctsv/drl/quan-ly/ket-qua/hoc-ky' && drl.includes('drl.round.read')) ||
+        (pathname === '/api/ctsv/drl/quan-ly/doi-soat' && drl.includes('drl.signing.reconcile')))) {
+        const query = new URL(route.request().url()).searchParams;
+        return route.fulfill({json: {
+          items: [], allowedActions: [],
+          page: {number: 0, size: Number(query.get('size') ?? 20), totalElements: 0, totalPages: 0},
+          meta: pathname.endsWith('/doi-soat') ? {rounds: [], faculties: []}
+            : {moduleCode: 'DRL', scope: pathname.endsWith('/dot') ? 'DON_VI' : 'QUAN_LY'},
+        }});
+      }
       if (pathname === '/api/ctsv/drl/lop/lop-dot' && route.request().method() === 'GET'
           && state.bootstrapBody.contextualAreas?.DRL?.LOP?.navPermissions?.includes('drl.class.read')) {
         const query = new URL(route.request().url()).searchParams;
@@ -707,15 +720,16 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       assert.ok(!apiCalls.some((p) => p.startsWith('/api/ctsv/drl/')), 'Login must not prefetch personal ballots');
       assert.equal(await page.getByText('Chưa có khu vực được cấp quyền', { exact: true }).count(), 0);
       await page.goto(origin + '/ca-nhan/drl?roundLifecycle=ACTIVE');
-      await waitVisible(page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }));
       assert.equal(
         await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
         'editorial',
         'DrlAreaPage must render under isolated editorial skin',
       );
-      assert.equal(await page.locator('main').getByRole('tab').count(), 2);
+      await waitVisible(page.getByText('Chưa có phiếu đánh giá',{exact:true}));
+      assert.equal(await page.locator('main').getByRole('tab').count(), 0);
       assert.ok(apiCalls.includes('/api/ctsv/drl/ca-nhan/phieu'));
-      assert.deepEqual(personalLifecycles, ['ACTIVE']);
+      assert.deepEqual(personalLifecycles.sort(), ['ACTIVE','HISTORY']);
       await assertNoHorizontalOverflow(page);
       if (screenshotDir) {
         await page.screenshot({ path: join(screenshotDir, 'drl101-personal-1920x1080.png') });
@@ -745,11 +759,11 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     async ({ page, apiCalls, personalLifecycles, login }) => {
       await login();
       await page.goto(origin + '/ca-nhan/drl?roundLifecycle=ACTIVE');
-      await waitVisible(page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }));
       await waitVisible(page.locator('main').getByText('Chỉ xem lịch sử', { exact: true }));
       await assertOnlyPersonalDrlNavigation(page);
-      await waitVisible(page.getByRole('tab', { name: 'Lịch sử', exact: true, selected: true }));
-      assert.equal(await page.getByRole('tab', { name: 'Hiện hành', exact: true }).isEnabled(), false);
+      await waitVisible(page.getByText('Chưa có phiếu đánh giá',{exact:true}));
+      assert.equal(await page.locator('main').getByRole('tab').count(),0);
       assert.ok(apiCalls.includes('/api/ctsv/drl/ca-nhan/phieu'));
       assert.deepEqual(personalLifecycles, ['HISTORY']);
       await assertNoHorizontalOverflow(page);
@@ -805,11 +819,13 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await waitVisible(nav.getByRole('button', { name: 'Quản trị hệ thống', exact: true }));
       await waitVisible(nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true }));
-      const unreleased = page.locator(
-        'a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/bieu-mau"]):not([href="/quan-ly/drl/dot"]), '
-        + 'a[href^="/don-vi/drl"]',
-      );
-      assert.equal(await unreleased.count(), 0);
+      async function checkDrlLinks() {
+        const paths = await page.locator('a[href^="/quan-ly/drl"],a[href^="/don-vi/drl"]').evaluateAll(
+          links => [...new Set(links.map(link => link.pathname))].sort());
+        assert.deepEqual(paths, ['/don-vi/drl', '/quan-ly/drl/bieu-mau', '/quan-ly/drl/doi-soat',
+          '/quan-ly/drl/dot', '/quan-ly/drl/ket-qua']);
+      }
+      await checkDrlLinks();
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-desktop-home.png`, fullPage: false });
       }
@@ -819,15 +835,15 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       assert.equal(await page.getByRole('tab').count(), 2);
       assert.ok(await page.locator('a[href^="/lop/drl"]').count() > 0);
       for (const [route, heading] of [
-        ['/don-vi/drl', 'Quản lý Điểm rèn luyện cấp Khoa'],
+        ['/don-vi/drl', 'Chưa có đợt đánh giá'],
         ['/quan-ly/drl', 'Quản lý Điểm rèn luyện toàn trường'],
-        ['/quan-ly/drl/ket-qua', 'Kết quả & Thống kê'],
+        ['/quan-ly/drl/ket-qua', 'Thống kê'],
         ['/quan-ly/drl/doi-soat', 'Đối soát ký số'],
       ]) {
         await page.goto(origin + route);
         await waitVisible(page.getByRole('heading', { name: heading, exact: true }));
-        await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
-        assert.equal(await unreleased.count(), 0);
+        assert.equal(await page.getByRole('heading', { name: 'Chưa mở', exact: true }).count(), route === '/quan-ly/drl' ? 1 : 0);
+        await checkDrlLinks();
       }
       assert.equal(await page.locator('main code').count(), 0, 'The status page must not expose raw permission codes');
       if (screenshotDir) {
@@ -838,7 +854,8 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
         await waitVisible(page.getByRole('heading', { name: 'Không tìm thấy trang', exact: true }));
       }
       assert.deepEqual([...new Set(apiCalls.filter((p) => p.startsWith('/api/ctsv/drl/')))],
-        ['/api/ctsv/drl/lop/lop-dot'], 'Only the class list opened above may load DRL data');
+        ['/api/ctsv/drl/lop/lop-dot', '/api/ctsv/drl/don-vi/dot', '/api/ctsv/drl/quan-ly/ket-qua/hoc-ky',
+          '/api/ctsv/drl/quan-ly/doi-soat'], 'Only the DRL lists opened above may load data');
 
       // Open/close notification bell popover via click + Esc (focus returns to bell button, 0 backend probe)
       const notifyBtn = page.getByRole('button', { name: 'Thông báo', exact: true });
@@ -888,12 +905,12 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await page.goto(origin + '/quan-ly/drl/bieu-mau');
       await waitVisible(page.getByRole('heading', { name: 'Biểu mẫu tiêu chí', exact: true }));
       await waitVisible(page.getByRole('button', { name: 'Tạo biểu mẫu', exact: true }));
-      assert.equal(await unreleased.count(), 0);
+      await checkDrlLinks();
       assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/bieu-mau'));
       await page.goto(origin + '/quan-ly/drl/dot');
       await waitVisible(page.getByRole('heading', { name: 'Đợt đánh giá', exact: true }));
       await waitVisible(page.getByRole('button', { name: 'Tạo đợt', exact: true }));
-      assert.equal(await unreleased.count(), 0);
+      await checkDrlLinks();
       assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/dot'));
     },
   );
@@ -1002,9 +1019,9 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       });
       await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
       await waitDetached(page.getByText('Phân hệ Điểm rèn luyện tạm thời gián đoạn', { exact: true }));
-      await waitVisible(page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }));
       await page.waitForFunction(() => document.activeElement?.matches('main h1')
-        && document.activeElement.textContent.trim() === 'Danh sách phiếu cá nhân');
+        && document.activeElement.textContent.trim() === 'Điểm rèn luyện');
       await assertOnlyPersonalDrlNavigation(page);
     },
   );
@@ -1028,7 +1045,7 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await page.goto(origin + '/quan-ly/drl/doi-soat');
       await waitForUrl(page, /\/quan-ly\/drl\/doi-soat$/);
       await waitVisible(page.getByRole('heading', { name: 'Đối soát ký số', exact: true }));
-      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
+      assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/doi-soat'));
 
       // Admin unticks drl.signing.reconcile mid-session -> visibilitychange hot-syncs WITHOUT logout
       // With /quan-ly/drl/dot released and drl.round.read retained, fallback lands on the surviving sibling /quan-ly/drl/dot.
@@ -1045,7 +1062,7 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       assert.equal(await page.getByRole('button', { name: 'Tạo đợt', exact: true }).count(), 0);
       assert.equal(
         await page.locator(
-          'a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/dot"]), '
+          'a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/dot"]):not([href="/quan-ly/drl/ket-qua"]), '
           + 'a[href^="/ca-nhan/drl"], a[href^="/lop/drl"], a[href^="/don-vi/drl"]',
         ).count(),
         0,
@@ -1076,7 +1093,7 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     async ({ page, login }) => {
       await login();
       await page.goto(origin + '/ca-nhan/drl?roundLifecycle=HISTORY');
-      await waitVisible(page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }));
       await assertNoHorizontalOverflow(page);
       if (screenshotDir) {
         await page.screenshot({ path: join(screenshotDir, 'drl101-history-390x844.png') });

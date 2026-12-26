@@ -1,8 +1,9 @@
+import { BackArrow } from '../shared/BackArrow';
+import type { Progress } from '../api/results';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { Icon } from '../../../shared/ui/Icon';
 import { EditorialTabs, ModalDialog, NoticeBanner, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import {
   getAssignmentOverview, openRound, type AssignmentClassroom, type AssignmentFaculty,
@@ -10,28 +11,33 @@ import {
 } from '../api/assignments';
 import { getRound, type TaggedRound, type RoundDetail } from '../api/rounds';
 import type { RosterReceipt } from '../api/roster';
-import { countAssignmentIssues } from '../assignments/assignmentView';
+import { countAssignmentIssues, replaceScope } from '../assignments/assignmentView';
 import { AssignmentsTab } from '../assignments/AssignmentsTab';
 import { OpenRoundDialog } from '../assignments/OpenRoundDialog';
 import { RosterTab } from '../roster/RosterTab';
+import { rosterSavedMessage } from '../roster/draftReview';
 import { assignmentErrorMessage } from '../shared/assignmentErrors';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
-import { RoundStatusBadge } from '../shared/roundStatus';
-import { formatVnDateTime } from '../shared/roundTime';
+import { WorkspaceHeader } from './WorkspaceHeader';
+import { OpeningIssuesDialog } from './OpeningIssuesDialog';
+import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 import { normalizeNetworkError } from '../shared/useDrlRead';
 import { SchedulePanel } from './SchedulePanel';
+import { semesterLabel } from '../shared/semester';
 import { ReviewTab } from './ReviewTab';
 import { ProgressPanel } from '../results/ProgressPanel';
-import { PublicationTab } from './PublicationTab';
-import { AdjustmentTab } from './AdjustmentTab';
+import { RoundProgress } from '../progress/RoundProgress';
+import { PublicationAction, Conditions, usePublication } from './Publication';
+import type { Stage } from '../progress/progressView';
+import { ScoreLookup } from './ScoreLookup';
 import type { WorkspaceTab } from './RoundsPage';
-import { afterRosterSave, canConfirmOpening, openingIssues, type DirtyTabs, type OpeningIssue } from './roundWorkflow';
-import drl from '../shared/DrlChrome.module.css';
+import { afterRosterSave, canConfirmOpening, openingIssues, workspaceLabels, canViewAssignments, workspaceTabs, type DirtyTabs, type OpeningIssue } from './roundWorkflow';
 import styles from './RoundsPage.module.css';
 
 interface Props {
   client: AuthClient;
   roundId: string;
+  defaultTab?: boolean;
   tab: WorkspaceTab;
   canManage: boolean;
   canReview?: boolean;
@@ -49,35 +55,12 @@ interface Props {
   editOnEntry: boolean;
 }
 
-const labels = {
-  lich: 'Thông tin & Lịch', 'danh-sach-xet': 'Danh sách xét', 'phan-cong': 'Phân công',
-  'ban-giao': 'Hồ sơ bàn giao', 'dieu-chinh': 'Điều chỉnh điểm', 'cong-bo': 'Tiến độ công bố',
-};
 const cleanTabs: DirtyTabs = { lich: false, 'danh-sach-xet': false, 'phan-cong': false, 'ban-giao': false, 'dieu-chinh': false, 'cong-bo': false };
-const tabIds = Object.keys(labels) as WorkspaceTab[];
 const id = 'drl-round-workspace';
 type Notice = { tone: 'warn' | 'ok' | 'err'; text: string };
 
-function NextMilestone({ round }: { round: RoundDetail }) {
-  const [now, setNow] = useState(Date.now);
-  const s = round.schedule;
-  const next = s && [
-    ['SV bắt đầu', s.selfStartAt], ['SV kết thúc', s.commonSelfDeadline],
-    ['Lớp bắt đầu', s.classStartAt], ['Lớp kết thúc', s.classDeadline],
-  ].find(([, time]) => Date.parse(time) > now);
-  const at = next?.[1];
-  useEffect(() => {
-    if (!at) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2147483647, Date.parse(at) - Date.now() + 1));
-    return () => window.clearTimeout(timer);
-  }, [at, now]);
-  return <span className={styles.milestone}>
-    <Icon name="calendar" size={15} />{next ? `${next[0]} · ${formatVnDateTime(next[1])}` : 'Đã hết khung lớp'}
-  </span>;
-}
-
 export function RoundWorkspaceView({
-  client, roundId, tab, canManage, canReview = false, canAdjust = false, canReadRound = false, canApprove = false, basePath, buildRoundUrl, initialNotice, onConsumeInitialNotice,
+  client, roundId, defaultTab, tab: requestedTab, canManage, canReview = false, canAdjust = false, canReadRound = false, canApprove = false, basePath, buildRoundUrl, initialNotice, onConsumeInitialNotice,
   onNavigate, onRefreshAuthz, onDeleted, checkOnEntry, editOnEntry,
 }: Props) {
   const [tagged, setTagged] = useState<TaggedRound>();
@@ -89,6 +72,9 @@ export function RoundWorkspaceView({
   const [rosterRevision, setRosterRevision] = useState(0);
   const [beginEdit, setBeginEdit] = useState(editOnEntry ? 1 : 0);
   const [focusIssues, setFocusIssues] = useState(0);
+  const [assignmentClass, setAssignmentClass] = useState<string>();
+  const clearAssignmentClass = useCallback(() => setAssignmentClass(undefined), []);
+  const [reviewTarget, setReviewTarget] = useState<{target:string; rows:Progress[]}>();
   const [dirty, setDirty] = useState<DirtyTabs>(cleanTabs);
   const [internalMove, setInternalMove] = useState(false);
   const [exit, setExit] = useState(false);
@@ -99,7 +85,6 @@ export function RoundWorkspaceView({
   const [problems, setProblems] = useState<OpeningIssue[]>([]);
   const [confirmation, setConfirmation] = useState<TaggedAssignmentOverview>();
   const [opening, setOpening] = useState(false);
-  const [rosterVisited, setRosterVisited] = useState(tab === 'danh-sach-xet');
   const [scopeChanged, setScopeChanged] = useState(false);
   const read = useRef<AbortController | null>(null);
   const overviewRead = useRef<AbortController | null>(null);
@@ -107,11 +92,31 @@ export function RoundWorkspaceView({
   const initialCheck = useRef(checkOnEntry);
   const writing = useRef(false);
   const detail = tagged?.detail;
+  const rights = { canManage, canReview, canAdjust, canReadRound, canApprove };
+  const available = workspaceTabs(detail?.status ?? 'OPEN', rights);
+  const archived = detail?.status === 'PUBLISHED';
+  const tab = (defaultTab && (archived || canApprove || (canReadRound && !canManage))) || !available.includes(requestedTab)
+    ? available[0] : requestedTab;
+  const publication = usePublication(client, roundId, canApprove && detail?.status === 'OPEN', tab === 'cong-bo');
+  const accessError = publication.error && 'status' in publication.error &&
+    [403, 404].includes(Number(publication.error.status)) ? publication.error : undefined;
+  useEffect(() => {
+    if (accessError) onRefreshAuthz?.();
+  }, [accessError, onRefreshAuthz]);
+  const [jump, setJump] = useState<{stage: Stage}>();
+  const [scoreClass, setScoreClass] = useState<{id: string}>();
+  useEffect(() => {
+    if (tab !== 'ban-giao' || !(canReview || canApprove)) setReviewTarget(undefined);
+  }, [tab, canReview, canApprove]);
+  const denied = readError && 'status' in readError && [403, 404].includes(Number(readError.status));
+  const navigation = useWorkspaceNavigation(tab, !!detail && !denied && !accessError);
   const anyDirty = Object.values(dirty).some(Boolean);
+  const deputy = canReadRound && canApprove && !canManage;
+  const canViewSaved = canViewAssignments(rights);
   const readonly = !canManage || detail?.status === 'PUBLISHED';
   const overview = assignments?.detail;
   const missing = overview ? countAssignmentIssues(overview) : detail?.scope?.missingCount ?? 0;
-  const count = overview?.ballotCount ?? detail?.scope?.studentCount;
+  const count = overview?.ballotCount ?? detail?.scope?.studentCount ?? detail?.totals?.studentCount;
   const blocked = busy || opening || checking;
   useDirtyGuard(!internalMove && (anyDirty || busy || opening));
   useDocumentTitle(detail ? `${detail.title} · Điểm rèn luyện` : 'Đợt đánh giá · Điểm rèn luyện');
@@ -122,25 +127,32 @@ export function RoundWorkspaceView({
 
   function navigate(url: string) {
     // The shared guard covers leaving this round (including Back). A tab switch keeps edits mounted.
-    if (anyDirty || busy) flushSync(() => setInternalMove(true));
+    if (anyDirty || busy || writing.current) flushSync(() => setInternalMove(true));
     onNavigate(url, true);
     setInternalMove(false);
   }
   function go(next: WorkspaceTab) {
+    if (next !== tab) navigation.remember();
     navigate(buildRoundUrl(roundId, next));
   }
   function resolveIssue(issue: OpeningIssue) {
     setProblems([]);
     if (issue.tab === 'phan-cong' && !dirty['phan-cong']) setFocusIssues(n => n + 1);
     if (issue.tab === 'danh-sach-xet' && !count && !dirty['danh-sach-xet']) setBeginEdit(n => n + 1);
-    setNotice({ tone: 'warn', text: issue.message });
+    // Keep a server expiry warning when the workstation clock is behind.
+    const shownInSettings = issue.tab === 'lich' && (dirty.lich ||
+      (detail?.schedule && Date.parse(detail.schedule.commonSelfDeadline) <= Date.now()));
+    setNotice(shownInSettings ? undefined : { tone: 'warn', text: issue.message });
+    navigation.resetPosition(issue.tab);
     go(issue.tab);
-  }
-  function showProblems(issues: OpeningIssue[]) {
-    if (issues.length === 1) resolveIssue(issues[0]);
-    else setProblems(issues);
+    if (issue.tab === 'lich' && !dirty.lich) {
+      requestAnimationFrame(() => navigation.workspace.current
+        ?.querySelector<HTMLInputElement>('[role="tabpanel"]:not([hidden]) input[name="schedule.commonSelfDeadline"]')?.focus());
+    }
   }
 
+  const rosterQuery = useRef('');
+  const previousStatus = useRef<string | undefined>(undefined);
   const reload = useCallback(async () => {
     read.current?.abort();
     setScopeChanged(false);
@@ -150,6 +162,12 @@ export function RoundWorkspaceView({
     try {
       const result = await getRound(client, roundId, request.signal);
       if (!request.signal.aborted) {
+        if (result.detail.status === 'PUBLISHED' && previousStatus.current === 'OPEN') {
+          clearOverview();
+          setDirty(cleanTabs);
+          if (!canApprove) setNotice({tone:'ok',text:'Đợt đánh giá đã được công bố. Bạn có thể tiếp tục tra cứu kết quả.'});
+        }
+        previousStatus.current = result.detail.status;
         setTagged(result);
         return result;
       }
@@ -159,7 +177,7 @@ export function RoundWorkspaceView({
         setChecking(false);
       }
     }
-  }, [client, roundId]);
+  }, [client, roundId, canApprove]);
 
   useEffect(() => {
     alive.current = true;
@@ -183,9 +201,8 @@ export function RoundWorkspaceView({
     if (tab === 'lich' && scopeChanged) void reload();
   }, [tab, scopeChanged, reload]);
   useLayoutEffect(() => {
-    setInspection(false);
-    if (tab === 'danh-sach-xet') setRosterVisited(true);
-  }, [tab]);
+    if (detail && tab !== requestedTab) onNavigate(buildRoundUrl(roundId, tab), true);
+  }, [tab, requestedTab, detail, onNavigate, buildRoundUrl, roundId]);
 
   const loadOverview = useCallback(async () => {
     overviewRead.current?.abort();
@@ -197,6 +214,10 @@ export function RoundWorkspaceView({
       const result = await getAssignmentOverview(client, roundId, request.signal);
       if (request.signal.aborted) return;
       setAssignments(result);
+      if (result.detail.status === 'PUBLISHED' && detail?.status !== 'PUBLISHED') {
+        setAssignmentClass(undefined);
+        void reload();
+      }
       return result;
     } catch (error) {
       if (!request.signal.aborted) {
@@ -206,13 +227,13 @@ export function RoundWorkspaceView({
     } finally {
       if (!request.signal.aborted) setAssignmentLoading(false);
     }
-  }, [client, roundId]);
+  }, [client, roundId, detail?.status, reload]);
 
   useEffect(() => {
-    if (!detail || !canManage || checking || initialCheck.current || tab !== 'phan-cong'
+    if (!detail || !canViewSaved || checking || initialCheck.current || tab !== 'phan-cong'
       || count === 0 || assignments || assignmentLoading || assignmentError) return;
     void loadOverview();
-  }, [detail, canManage, checking, tab, count, assignments, assignmentLoading, assignmentError, loadOverview]);
+  }, [detail, canViewSaved, checking, tab, count, assignments, assignmentLoading, assignmentError, loadOverview]);
 
   function clearOverview() {
     overviewRead.current?.abort();
@@ -258,7 +279,7 @@ export function RoundWorkspaceView({
     if (anyDirty || count === 0) {
       const expired = !!detail.schedule && Date.parse(detail.schedule.commonSelfDeadline) <= Date.now();
       setChecking(false);
-      showProblems(openingIssues(dirty, count ?? 1, expired, missing));
+      setProblems(openingIssues(dirty, count ?? 1, expired, missing));
       return;
     }
     setChecking(true);
@@ -276,7 +297,7 @@ export function RoundWorkspaceView({
       return;
     }
     const issues = openingIssues(dirty, data.ballotCount, Boolean(data.opening?.expired), countAssignmentIssues(data));
-    if (issues.length) showProblems(issues);
+    if (issues.length) setProblems(issues);
     else if (canConfirmOpening(current)) setConfirmation(current);
     else setNotice({ tone: 'warn', text: 'Chưa đủ điều kiện mở đợt. Hãy kiểm tra lại phân công và lịch.' });
   }
@@ -301,7 +322,10 @@ export function RoundWorkspaceView({
       setConfirmation(undefined);
       clearOverview();
       setRosterRevision(n => n + 1);
-      setNotice({ tone: 'ok', text: 'Đã mở đợt đánh giá.' });
+      setNotice({ tone: 'ok', text: 'Đã mở đợt đánh giá thành công.' });
+      const landing = canReadRound ? 'cong-bo' : 'danh-sach-xet';
+      navigation.resetPosition(landing);
+      go(landing);
       onRefreshAuthz?.();
     } catch (error) {
       if (!alive.current) return;
@@ -315,12 +339,9 @@ export function RoundWorkspaceView({
     }
   }
 
-  function rosterSaved(receipt: RosterReceipt, replayed: boolean) {
+  function rosterSaved(receipt: RosterReceipt, replayed: boolean, cleared = false) {
     if (!detail || receipt.roundId !== roundId || !alive.current) return;
-    const added = receipt.addedCount.toLocaleString('vi-VN');
-    const removed = (receipt.removedCount ?? 0).toLocaleString('vi-VN');
-    const message = receipt.removedCount ? `Đã thêm ${added} và gỡ ${removed} sinh viên.`
-      : `Đã lưu danh sách xét. Thêm ${added} sinh viên.`;
+    const message = rosterSavedMessage(receipt, cleared);
     setNotice({ tone: receipt.skippedCount ? 'warn' : 'ok',
       text: message + (receipt.skippedCount ? ` Bỏ qua ${receipt.skippedCount} sinh viên.` : '')
         + (replayed ? ' Đã đối chiếu biên nhận.' : '') });
@@ -335,18 +356,14 @@ export function RoundWorkspaceView({
     if (next !== tab) go(next);
   }
 
-  function assignmentSaved(saved: AssignmentClassroom | AssignmentFaculty) {
+  function assignmentSaved(saved: AssignmentClassroom | AssignmentFaculty, message?: string) {
     if (!alive.current) return;
     if (detail?.status === 'DRAFT') setScopeChanged(true);
     setAssignments(previous => {
       if (!previous) return;
-      const current = previous.detail;
-      const updated = 'classRoundId' in saved
-        ? { ...current, classScopes: current.classScopes.map(c => c.classRoundId === saved.classRoundId ? saved : c) }
-        : { ...current, facultyScopes: current.facultyScopes.map(f => f.facultyRoundId === saved.facultyRoundId ? saved : f) };
-      return { detail: updated, etag: null };
+      return { detail: replaceScope(previous.detail, saved), etag: null };
     });
-    setNotice({ tone: 'ok', text: 'Đã lưu phân công.' });
+    setNotice({ tone: 'ok', text: message ?? 'Đã lưu phân công.' });
     if (detail?.status === 'OPEN') onRefreshAuthz?.();
   }
 
@@ -356,105 +373,133 @@ export function RoundWorkspaceView({
     if (busy || opening) return;
     if (anyDirty) setExit(true);
     else onNavigate(basePath, true);
-  }}><Icon name="chevron-left" size={16} />Đợt đánh giá</a>;
+  }}><BackArrow />Đợt đánh giá</a>;
 
-  if (!tagged || !detail || (readError && 'status' in readError && [403, 404].includes(Number(readError.status)))) {
+  if (!tagged || !detail || denied || accessError) {
     return <div className={styles.workspace}>{back}
-      {readError ? <StatePanel error={readError} onRetry={reload} /> : <StatePanel loading />}
+      {accessError ? <StatePanel error={accessError} onRetry={publication.retry}/> : readError ? <StatePanel error={readError} onRetry={reload} /> : <StatePanel loading />}
     </div>;
   }
-  const tabs = tabIds.filter(key => {
-    if (key === 'cong-bo') return canApprove || canReadRound;
-    if (key === 'ban-giao') return canReview;
-    if (key === 'dieu-chinh') return canAdjust;
-    return key === 'lich' || canManage;
-  }).map(key => ({
-    id: key, label: labels[key] + (key !== 'ban-giao' && dirty[key] ? ' •' : ''),
-    count: key === 'phan-cong' && missing ? missing : undefined,
-    title: dirty[key] ? 'Có thay đổi chưa lưu' : undefined,
+  const labels = workspaceLabels(detail.status, rights);
+  const tabs = available.map(key => ({
+    id: key, label: labels[key], title: dirty[key] ? 'Có thay đổi chưa lưu' : undefined,
   }));
   function panel(key: WorkspaceTab, content: ReactNode) {
-    return <div role="tabpanel" id={`${id}-panel-${key}`} aria-labelledby={`${id}-tab-${key}`}
+    return <div role="tabpanel" id={`${id}-panel-${key}`} aria-label={available.length === 1 ? labels[key] : undefined} aria-labelledby={available.length > 1 ? `${id}-tab-${key}` : undefined}
       className={styles.tabPanel} hidden={key !== tab} inert={checking || opening}>{content}</div>;
   }
   const isEmpty = count === 0;
+  const showProgress = detail.status === 'OPEN' && canReadRound;
+  function published() {
+    if (detail?.status === 'PUBLISHED' || !detail) return;
+    if (canApprove) {
+      navigation.resetPosition('dieu-chinh');
+      setScoreClass(undefined);
+      setNotice({tone:'ok', text:'Đã công bố kết quả toàn đợt.'});
+      setDirty(cleanTabs);
+      go('dieu-chinh');
+    }
+    setTagged({ detail: { ...detail, status: 'PUBLISHED', allowedActions: [], scheduleTag: undefined }, etag: null });
+    clearOverview();
+    void reload();
+    onRefreshAuthz?.();
+  }
   return (
-    <section className={styles.workspace}>
+    <section ref={navigation.workspace} className={styles.workspace}>
       <div className={styles.workspaceTop} inert={inspection && overlay}>
         {back}
-        <div className={drl.pageHeader}>
-          <div className={styles.workspaceTitleRow}>
-            <h1 className={drl.pageTitle}>{detail.title}</h1>
-            <RoundStatusBadge status={detail.status} />
-          </div>
-          {!readonly && detail.status === 'DRAFT' && (
-            <button type="button" disabled={blocked || assignmentLoading}
-              className={`${kit.btn} ${!missing && count && !anyDirty ? kit.btnPrimary : kit.btnSecondary}`}
-              onClick={() => void check()}>
-              <Icon name="check" size={16} />{checking ? 'Đang kiểm tra…' : 'Kiểm tra và mở đợt'}
-            </button>
-          )}
-          {detail.status === 'OPEN' && detail.schedule && <NextMilestone round={detail} />}
-        </div>
+        <WorkspaceHeader showInfo={deputy} detail={detail} canManage={canManage}
+          ready={!!count && !missing && !anyDirty && !assignmentError && !readError}
+          blocked={blocked || assignmentLoading} checking={checking} opening={opening} onCheck={() => void check()}>
+          {canApprove && detail.status === 'OPEN' && <PublicationAction client={client} detail={detail}
+            status={publication} blocked={blocked || anyDirty || !!readError} onBusy={setBusy}
+            onDenied={denyWorkspace} onPublished={published}
+            inspect={canReadRound ? stage => { setJump({stage}); go('cong-bo'); } : undefined}/>}
+          {archived && canReadRound && <a className={kit.btn + ' ' + kit.btnSecondary}
+            href={'/quan-ly/drl/ket-qua?semesterId='+detail.semesterId+'&roundId='+roundId}>Xem thống kê</a>}
+        </WorkspaceHeader>
         {notice && <NoticeBanner tone={notice.tone} action={
           <button type="button" className={`${kit.btn} ${kit.btnCompact}`} onClick={() => setNotice(undefined)}>Đóng</button>
         }>{notice.text}</NoticeBanner>}
         {readError && tab !== 'lich' && <NoticeBanner tone="err" action={<button type="button" className={kit.btn} onClick={reload}>Tải lại</button>}>
           Chưa cập nhật được thông tin đợt. Hãy tải lại trước khi tiếp tục.
         </NoticeBanner>}
-        <EditorialTabs baseId={id} ariaLabel="Quản lý đợt đánh giá" activeTab={tab} tabs={tabs}
-          onSelect={next => { if (!blocked && next !== tab) { setNotice(undefined); go(next); } }} />
       </div>
+      {available.length > 1 && <div className={styles.tabs}
+        inert={(inspection && overlay) || blocked}>
+        <EditorialTabs baseId={id} ariaLabel="Quản lý đợt đánh giá" activeTab={tab} tabs={tabs}
+          onSelect={next => {
+            if (blocked) return;
+            if (next !== tab) { setNotice(undefined); go(next); }
+            else if (next === 'danh-sach-xet' && detail.status === 'DRAFT') navigation.resetPosition(next);
+          }} />
+      </div>}
 
-      {panel('lich', (tab === 'lich' || dirty.lich) && (
+      {available.includes('lich') && panel('lich', (dirty.lich || (detail.status === 'DRAFT' ? navigation.visited('lich') : tab === 'lich')) && (
         <SchedulePanel client={client} tagged={tagged} canManage={canManage} refreshFailed={!!readError}
           canDelete={!dirty['danh-sach-xet'] && !dirty['phan-cong']}
-          onDirtyChange={scheduleDirty} onBusyChange={setBusy}
+          onRoster={() => go('danh-sach-xet')} onDirtyChange={scheduleDirty} onBusyChange={setBusy}
           onSaved={result => {
             read.current?.abort();
             setReadError(undefined);
             setTagged(result);
-            setNotice({ tone: 'ok', text: 'Đã lưu thông tin và lịch.' });
+            setNotice({ tone: 'ok', text: result.detail.status === 'OPEN' ? 'Đã cập nhật lịch đánh giá.' : 'Đã lưu thông tin và lịch.' });
           }}
           onDeleted={onDeleted} onReload={reload} />
       ))}
-      {canManage && panel('danh-sach-xet', (tab === 'danh-sach-xet' || rosterVisited) && (
-        <RosterTab overlay={overlay} client={client} round={detail} active={tab === 'danh-sach-xet'} refreshTick={rosterRevision}
+      {available.includes('danh-sach-xet') && panel('danh-sach-xet', navigation.visited('danh-sach-xet') && (
+        <RosterTab readOnly={!canManage} onSearchChange={value=>{rosterQuery.current=value;}} overlay={overlay} client={client} round={detail} active={tab === 'danh-sach-xet'} refreshTick={rosterRevision}
           beginEdit={beginEdit} onDirtyChange={selectionDirty} onBusyChange={setBusy}
           blockedReason={dirty['phan-cong'] ? 'Hãy lưu hoặc hủy phân công đang chỉnh sửa trước khi lưu danh sách.' : undefined}
           onInspectorOpenChange={setInspection} onReloadRound={() => void reloadRosterRound()} onCommitted={rosterSaved} />
       ))}
-      {canManage && panel('phan-cong', isEmpty ? (
-        <StatePanel empty emptyTitle="Chưa có danh sách xét"
-          emptyMessage="Phân công sẽ xuất hiện sau khi lưu danh sách xét."
+      {canViewSaved && navigation.visited('phan-cong') && panel('phan-cong', isEmpty ? (
+        <StatePanel empty emptyTitle={dirty['danh-sach-xet'] ? 'Chưa lưu danh sách xét' : 'Chưa có danh sách xét'}
+          emptyMessage="Phân công sẽ được tạo khi lưu danh sách xét."
           emptyAction={!readonly ? <button className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => go('danh-sach-xet')}>
-            {dirty['danh-sach-xet'] ? 'Xem lựa chọn' : 'Chọn sinh viên'}</button> : undefined} />
+            {dirty['danh-sach-xet'] ? 'Về danh sách xét' : 'Chọn sinh viên'}</button> : undefined} />
       ) : assignmentError ? <StatePanel error={assignmentError} onRetry={loadOverview} /> : overview ? (
-        <AssignmentsTab overlay={overlay} client={client} overview={overview} active={tab === 'phan-cong'} focusIssues={focusIssues}
+        <>
+        {detail.status === 'DRAFT' && dirty['danh-sach-xet'] && <NoticeBanner tone="info"
+          action={<button type="button" className={kit.btn} onClick={() => go('danh-sach-xet')}>Về danh sách xét</button>}>
+          Phân công đang áp dụng cho danh sách xét đã lưu.
+        </NoticeBanner>}
+        <AssignmentsTab readOnly={!canManage} focusClass={assignmentClass} onClassFocused={clearAssignmentClass}
+          overlay={overlay} client={client} overview={overview} active={tab === 'phan-cong'} focusIssues={focusIssues}
           onDirtyChange={assignmentDirty} onBusyChange={setBusy} onInspectorOpenChange={setInspection}
           onUpdated={assignmentSaved} onReload={loadOverview} onForbidden={denyWorkspace} />
+        </>
       ) : tab === 'phan-cong' && <StatePanel loading />)}
-      {(canApprove || canReadRound) && panel('cong-bo', tab === 'cong-bo' && (detail.status === 'DRAFT'
-        ? <NoticeBanner tone="info">Đợt chưa mở.</NoticeBanner>
-        : <><PublicationTab key={roundId} client={client} roundId={roundId} reloadRound={reload} canApprove={canApprove} onPublished={() => {
-            if (detail.status === 'PUBLISHED') return;
-            setTagged({ detail: { ...detail, status: 'PUBLISHED', allowedActions: [], scheduleTag: undefined }, etag: null });
-            clearOverview();
-            void reload();
-            onRefreshAuthz?.();
-          }} />
-          {canReadRound && <ProgressPanel key={'progress-' + roundId} client={client} round={roundId} />}</>))}
-      {canReview && panel('ban-giao', <ReviewTab client={client} roundId={roundId} reloadRound={reload} active={tab === 'ban-giao'} />)}
-      {canAdjust && panel('dieu-chinh', tab === 'dieu-chinh' && <AdjustmentTab client={client} roundId={roundId} reloadRound={reload} />)}
-      {problems.length > 0 && (
-        <ModalDialog title="Cần hoàn tất trước khi mở đợt" onClose={() => setProblems([])}
-          footer={<button className={`${kit.btn} ${kit.btnSecondary}`} onClick={() => setProblems([])}>Đóng</button>}>
-          {problems.map(issue => <div className={styles.issue} key={issue.tab}>
-            <div><strong>{labels[issue.tab]}</strong><p>{issue.message}</p></div>
-            <button className={kit.btn} onClick={() => resolveIssue(issue)}>Xử lý <Icon name="chevron" size={15} /></button>
-          </div>)}
-        </ModalDialog>
-      )}
+      {available.includes('cong-bo') && navigation.visited('cong-bo') && panel('cong-bo', showProgress ?
+        <RoundProgress client={client} publication={canApprove ? publication : undefined} jump={jump}
+          onScores={canApprove ? id => { navigation.resetPosition('dieu-chinh'); setScoreClass({id}); go('dieu-chinh'); } : undefined} detail={detail} active={tab === 'cong-bo'} overlay={overlay}
+          onAssignments={canViewSaved && available.includes('phan-cong') && !dirty['phan-cong'] ? classId => {
+            setAssignmentClass(classId);
+            navigation.resetPosition('phan-cong');
+            go('phan-cong');
+          } : undefined}
+          onInspector={setInspection} onPublished={published} onReview={canReview || canApprove ? (target, rows) => {
+            setReviewTarget({target, rows});
+            navigation.resetPosition('ban-giao');
+            go('ban-giao');
+          } : undefined} /> : <>
+        {canApprove && (publication.data ? <Conditions data={publication.data}/> :
+          <StatePanel loading={publication.loading} error={publication.error} onRetry={publication.retry}/>)}
+        {canReadRound && <ProgressPanel client={client} round={roundId} active={tab === 'cong-bo'} />}
+      </>)}
+      {available.includes('ban-giao') && navigation.visited('ban-giao') && panel('ban-giao',
+        <ReviewTab readOnly={!canReview} published={archived} root={navigation.workspace} semester={semesterLabel(detail)} key={archived ? 'archive' : reviewTarget?.target} initialTarget={archived ? undefined : reviewTarget?.target} source={archived ? undefined : reviewTarget?.rows}
+          canReadRound={canReadRound} onProgress={showProgress ? message => {
+            if (message) setNotice({tone:'ok', text:message});
+            go('cong-bo');
+          } : undefined} client={client} roundId={roundId}
+          reloadRound={reload} active={tab === 'ban-giao'} />)}
+      {available.includes('dieu-chinh') && navigation.visited('dieu-chinh') && panel('dieu-chinh',
+        <ScoreLookup key={canApprove && archived ? 'official' : 'scores'} readOnly={!canAdjust} target={scoreClass} initialQuery={archived && requestedTab === 'danh-sach-xet' ? rosterQuery.current : ''}
+          semesterId={canReadRound ? detail.semesterId : undefined} published={archived} client={client} roundId={roundId} active={tab === 'dieu-chinh'}
+          reloadRound={reload} progress={showProgress ? () => go('cong-bo') : undefined}/>)}
+      {problems.length > 0 && <OpeningIssuesDialog issues={problems} dirty={dirty} onResolve={resolveIssue}
+        onClose={() => setProblems([])} />}
       {confirmation && <OpenRoundDialog overview={confirmation.detail} busy={opening}
         onCancel={() => setConfirmation(undefined)} onConfirm={confirmOpen} />}
       {exit && <ModalDialog title="Rời đợt đánh giá?" onClose={() => setExit(false)} footer={<>

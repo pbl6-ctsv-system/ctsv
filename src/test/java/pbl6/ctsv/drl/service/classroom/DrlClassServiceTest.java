@@ -80,6 +80,8 @@ class DrlClassServiceTest {
     void beforeClassStartTheOverviewDoesNotReadScoresOrRevealClassProgress() {
         when(store.find(31)).thenReturn(Optional.of(classroom(NOW.plusSeconds(1), null)));
         var result = service.overview(LEADER, 31);
+        assertThat(result.readRoles()).containsExactly("lop_truong");
+        assertThat(result.handover()).isNull();
         assertThat(result.scoreVisible()).isFalse();
         assertThat(result.classScoredCount()).isNull();
         assertThat(result.blockerCount()).isNull();

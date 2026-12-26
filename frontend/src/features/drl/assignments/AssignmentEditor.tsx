@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
-import { SideInspector, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import { ModalDialog, SegmentedControl, SideInspector, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import {
   getAssignmentClass, getAssignmentFaculty, listAssignmentOptions, saveClassAssignment, saveFacultyAssignment,
   type AssignmentClassroom, type AssignmentFaculty, type AssignmentPerson, type TaggedAssignmentClassroom,
@@ -25,6 +25,7 @@ export interface EditTarget {
   scopeId: string;
   scopeName: string;
   department: string;
+  advisorConfirmed?: boolean;
   before: AssignmentPerson | null;
   status: RoundStatus;
 }
@@ -36,7 +37,10 @@ interface Props {
   active: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
-  onUpdated: (saved: AssignmentClassroom | AssignmentFaculty) => void;
+  canAdvance?: boolean;
+  facultyClasses?: number;
+  previousScope?: string;
+  onUpdated: (saved: AssignmentClassroom | AssignmentFaculty, advance: boolean) => void;
   onForbidden: (error: Error) => void;
   onClose: () => void;
   onReload: () => void;
@@ -47,17 +51,19 @@ function nameOf(person: AssignmentPerson) {
 }
 
 export function AssignmentEditor({
-  client, roundId, target, active, onDirtyChange, onBusyChange, onUpdated, onForbidden, onClose, onReload,
+  client, roundId, target, active, onDirtyChange, onBusyChange, onUpdated, onForbidden, onClose, onReload, canAdvance, previousScope, facultyClasses,
 }: Props) {
   const uid = useId();
   const { role, scopeId, scopeName, department, before, status } = target;
-  const title = (before ? 'Thay đổi ' : 'Phân công ') + roleNames[role];
   const open = status === 'OPEN';
+  const title = open ? 'Thay ' + ({ LEADER: 'lớp trưởng', ADVISOR: 'giáo viên chủ nhiệm',
+    REPRESENTATIVE: 'đại diện Khoa' })[role] : (before ? 'Thay đổi ' : 'Phân công ') + roleNames[role];
   const placeholder = role === 'LEADER' ? 'Tìm theo MSSV, họ tên' : 'Tìm theo mã cán bộ, họ tên';
   const [advisorScope, setAdvisorScope] = useState<AdvisorScope>('MANAGING_FACULTY');
   // undefined keeps the incumbent, null explicitly clears a draft assignment.
   const [pick, setPick] = useState<RosterOption | null>();
   const canClear = status === 'DRAFT' && !!before;
+  const [discard, setDiscard] = useState(false);
   const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<{ message: string; reload: boolean; reason?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -72,7 +78,7 @@ export function AssignmentEditor({
   const load = useCallback((signal: AbortSignal) => role === 'REPRESENTATIVE'
     ? getAssignmentFaculty(client, roundId, scopeId, signal)
     : getAssignmentClass(client, roundId, scopeId, signal), [client, role, roundId, scopeId]);
-  const query = useDrlRead<TaggedAssignmentClassroom | TaggedAssignmentFaculty>(load);
+  const query = useDrlRead<TaggedAssignmentClassroom | TaggedAssignmentFaculty>(load, active);
   const row = query.data?.detail;
   const etag = query.data?.etag;
   const position = row && ('representative' in row ? row.representative : role === 'LEADER' ? row.leader : row.advisor);
@@ -85,7 +91,7 @@ export function AssignmentEditor({
       : role === 'ADVISOR' ? { ...options, role, classRoundId: scopeId, advisorScope }
       : { ...options, role, classRoundId: scopeId }, signal);
   }, [client, roundId, role, scopeId, keyword, advisorScope, page]);
-  const choices = useDrlRead(loadOptions, active && !stale && !query.error && !loadingSearch);
+  const choices = useDrlRead(loadOptions, active && !!row && !stale && !query.error && !loadingSearch);
   const denied = [query.error, choices.error].find(error => error instanceof ApiError && error.status === 403);
 
   useLayoutEffect(() => {
@@ -108,7 +114,7 @@ export function AssignmentEditor({
     if (!failure?.reload) setFailure(undefined);
   }
 
-  async function save() {
+  async function save(advance = false) {
     if (!row || !etag || pick === undefined || (pick === null && !canClear)
       || pick?.id === before?.id || stale || sending.current || failure?.reload) return;
     const assignedId = pick?.id ?? null;
@@ -131,7 +137,7 @@ export function AssignmentEditor({
           advisorStaffId: role === 'ADVISOR' ? assignedId : row.advisor.assigned?.id ?? null,
           reason,
         });
-      if (mounted.current) onUpdated(saved.detail);
+      if (mounted.current) onUpdated(saved.detail, advance);
     } catch (error) {
       if (mounted.current) {
         if (error instanceof ApiError && error.status === 403) {
@@ -153,17 +159,22 @@ export function AssignmentEditor({
   }
 
   if (!active || denied) return null;
+  function requestClose() {
+    if (sending.current) return;
+    if ((pick !== undefined || !!reason.trim()) && !stale && !failure?.reload) setDiscard(true);
+    else onClose();
+  }
   const needsReload = stale || failure?.reload;
   const disabled = pick === undefined || !row || busy || !!needsReload || (open && !reason.trim());
-  return (
+  return <>
     <SideInspector ariaLabel={title} title={title} focusKey={target.key} loading={query.loading}
-      error={query.error} onRetry={query.retry} onClose={() => { if (!sending.current) onClose(); }}
+      error={query.error} onRetry={query.retry} onClose={requestClose}
       className={styles.editor}
       footer={row && <>
         {pick !== undefined && <div className={styles.picked} role="status">
-          {pick ? 'Đã chọn · ' + nameOf(pick) : 'Vị trí sẽ để trống sau khi lưu.'}
+          {pick ? 'Đã chọn · ' + nameOf(pick) + (open && pick.name && pick.code ? ' · ' + pick.code : '') : 'Vị trí sẽ để trống sau khi lưu.'}
         </div>}
-        {open && !stale && <label className={styles.reason}>
+        {open && (pick || reason) && !stale && <label className={styles.reason}>
           Lý do thay đổi *
           <textarea ref={reasonInput} value={reason} rows={2} placeholder="Nhập lý do" required maxLength={500}
             aria-invalid={failure?.reason} aria-describedby={failure?.reason ? uid + '-error' : undefined}
@@ -174,37 +185,46 @@ export function AssignmentEditor({
               setFailure(undefined);
             }} />
         </label>}
+        {open && pick && !needsReload && <small className={styles.impact}>{role === 'REPRESENTATIVE'
+          ? 'Thay đổi áp dụng cho toàn bộ ' + facultyClasses + ' lớp của Khoa trong đợt này.'
+          : 'Người cũ sẽ mất quyền phụ trách tại vị trí này sau khi lưu.'}</small>}
         {failure && <p id={uid + '-error'} className={styles.error} role="alert">{failure.message}</p>}
         <div className={styles.actions}>
-          <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} disabled={busy} onClick={onClose}>Hủy</button>
+          <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} disabled={busy} onClick={open ? requestClose : onClose}>Hủy</button>
           {needsReload ? (
             <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={onReload}>Tải lại phân công</button>
           ) : (
-            <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} disabled={disabled} onClick={() => void save()}>
-              {busy ? 'Đang lưu…' : before ? 'Lưu thay đổi' : 'Phân công'}
-            </button>
+            <>
+              <button type="button" className={`${kit.btn} ${pick === null ? kit.btnDanger : canAdvance ? kit.btnSecondary : kit.btnPrimary}`}
+                disabled={disabled} onClick={() => void save()}>
+                {busy ? 'Đang lưu…' : pick === null ? 'Gỡ phân công' : canAdvance ? 'Lưu' : before ? 'Lưu thay đổi' : 'Lưu phân công'}
+              </button>
+              {canAdvance && pick !== null && <button type="button" className={`${kit.btn} ${kit.btnPrimary}`}
+                disabled={disabled} onClick={() => void save(true)}>Lưu và tiếp tục <Icon name="arrow" size={15} /></button>}
+            </>
           )}
         </div>
       </>}>
       <div className={styles.context}>
         <div><strong>{scopeName}</strong>{department && ' · ' + department}</div>
-        {before && <div>Hiện tại · <strong>{nameOf(before)}</strong></div>}
-        {canClear && !stale && <label className={styles.choice}>
-          <input type="radio" name={uid} checked={pick === null} disabled={busy || needsReload}
-            onChange={() => select(null)} />
-          <span>Gỡ phân công</span>
-        </label>}
+        {previousScope && <div role="status" className={styles.complete}>Đã lưu phân công · {previousScope}</div>}
+        {before && <div className={styles.incumbent}>
+          <span>Đang phụ trách · <strong>{nameOf(before)}</strong>{before.name && before.code && ' · ' + before.code}</span>
+          {canClear && !stale && <button type="button" className={styles.remove} disabled={busy || needsReload}
+            onClick={() => select(pick === null ? undefined : null)}>{pick === null ? 'Hủy gỡ' : 'Gỡ phân công'}</button>}
+        </div>}
+        {pick === null && <div className={styles.error}>Cần phân công lại trước khi mở đợt.</div>}
         {stale ? <p role="alert" className={styles.error}>Vị trí đã thay đổi hoặc bị khóa. Hãy tải lại phân công.</p> : <>
           {role === 'ADVISOR' && (
-            <select aria-label="Phạm vi tìm GVCN" value={advisorScope} disabled={busy || needsReload}
-              onChange={event => {
+            <SegmentedControl ariaLabel="Phạm vi tìm GVCN" value={advisorScope}
+              options={[{ value: 'MANAGING_FACULTY', label: 'Khoa quản lý' },
+                { value: 'ALL_FACULTIES', label: 'Tất cả Khoa' }]}
+              onChange={value => {
+                if (busy || needsReload || value === advisorScope) return;
                 setPage(0);
-                setAdvisorScope(event.target.value === 'ALL_FACULTIES' ? 'ALL_FACULTIES' : 'MANAGING_FACULTY');
                 select();
-              }}>
-              <option value="MANAGING_FACULTY">Khoa quản lý và GVCN nguồn</option>
-              <option value="ALL_FACULTIES">Tất cả Khoa và GVCN nguồn</option>
-            </select>
+                setAdvisorScope(value === 'ALL_FACULTIES' ? 'ALL_FACULTIES' : 'MANAGING_FACULTY');
+              }} />
           )}
           <div className={styles.search}>
             <Icon name="search" size={16} />
@@ -216,7 +236,7 @@ export function AssignmentEditor({
       </div>
       {!stale && (choices.loading || loadingSearch ? <div role="status">Đang tải danh sách…</div>
         : choices.error ? <StatePanel error={new Error(assignmentErrorMessage(choices.error))} onRetry={choices.retry} />
-        : !choices.data?.items.length ? <p role="status">Không tìm thấy người phù hợp.</p> : (
+        : !choices.data?.items.length ? <p role="status">{keyword ? 'Không tìm thấy người phù hợp.' : 'Không có người đủ điều kiện phân công trong phạm vi này.'}</p> : (
           <div role="radiogroup" aria-label={`Danh sách ${roleNames[role]}`} className={styles.options}>
             {choices.data.items.map(option => {
               const incumbent = before?.id === option.id;
@@ -240,5 +260,9 @@ export function AssignmentEditor({
         setPage(next);
       }} />}
     </SideInspector>
-  );
+    {discard && <ModalDialog title="Bỏ thay đổi chưa lưu?" onClose={() => setDiscard(false)} footer={<>
+      <button type="button" className={kit.btn} onClick={() => setDiscard(false)}>Tiếp tục chỉnh sửa</button>
+      <button type="button" className={`${kit.btn} ${kit.btnDanger}`} onClick={onClose}>Bỏ thay đổi</button>
+    </>}>Thay đổi tại {scopeName} chưa được lưu.</ModalDialog>}
+  </>;
 }

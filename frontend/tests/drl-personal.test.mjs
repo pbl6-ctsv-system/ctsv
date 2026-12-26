@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-const resolver = registerTsExtensionHook();
-const model = await import('../src/features/drl/personal/personalModel.ts');
-const api = await import('../src/features/drl/api/personal.ts');
-resolver.deregister();
+import { importTs } from './drl-import.mjs';
+const scoring = await importTs('../src/features/drl/scoring/scoreModel.ts');
+const model = await importTs('../src/features/drl/personal/personalModel.ts');
+const api = await importTs('../src/features/drl/api/personal.ts');
 
 const form = {
   formVersionId: '9007199254740993', formCode: 'TEST', formVersion: 1, title: 'Phiếu thử', maxScore: '10.0',
@@ -28,20 +27,20 @@ const detail = { ...item, form, scores: [{ criterionId: '101', selfScore: null }
 
 for (const [raw, cap, expected] of [['2,35', '5.0', 24n], ['2.30', '5.0', 23n], ['00000000000000000000000000000002.35', '5.0', 24n], ['0', '5.0', 0n], ['4.95', '5.0', 50n]]) {
   test(`rounds ${raw} once HALF_UP and preserves the original string`, () => {
-    assert.deepEqual(model.parseScore(raw, cap), { tenths: expected });
+    assert.deepEqual(scoring.parseScore(raw, cap), { tenths: expected });
   });
 }
 for (const raw of ['2.300', '2,345', '-1', '1e0', ' 2', '2 ', '2.', ',2', '+2', '1,2.3']) {
-  test(`rejects invalid decimal ${JSON.stringify(raw)}`, () => assert.ok(model.parseScore(raw, '5.0').error));
+  test(`rejects invalid decimal ${JSON.stringify(raw)}`, () => assert.ok(scoring.parseScore(raw, '5.0').error));
 }
 test('rejects original value above the cap and rounded value above a legacy cap', () => {
-  assert.ok(model.parseScore('5.01', '5.0').error);
-  assert.ok(model.parseScore('2.35', '2.35').error);
-  assert.ok(model.parseScore('9999999999999999999999999', '5.0').error);
+  assert.ok(scoring.parseScore('5.01', '5.0').error);
+  assert.ok(scoring.parseScore('2.35', '2.35').error);
+  assert.ok(scoring.parseScore('9999999999999999999999999', '5.0').error);
 });
 test('adds normalized cells exactly, excludes guidance, and sends original strings with null blanks', () => {
   const scores = { 101: '2,35', 102: '2.35', 103: '999', 104: '' };
-  const result = model.evaluateScores(form, scores);
+  const result = scoring.evaluateScores(form, scores);
   assert.equal(result.total, 48n);
   assert.equal(result.groups['11'].count, 2);
   assert.equal(result.valid, true);
@@ -52,9 +51,9 @@ test('adds normalized cells exactly, excludes guidance, and sends original strin
 });
 test('group and ballot caps prevent submission of otherwise valid cells', () => {
   assert.equal(model.preparePersonal(form, { 101: '3', 102: '3' }).body, undefined);
-  assert.equal(model.evaluateScores(form, { 101: '3', 102: '3' }).errors[0].groupId, '11');
+  assert.equal(scoring.evaluateScores(form, { 101: '3', 102: '3' }).errors[0].groupId, '11');
   const low = { ...form, maxScore: '4.0' };
-  assert.deepEqual(model.evaluateScores(low, { 101: '3', 104: '2' }).errors, [{ message: 'Tổng điểm vượt trần toàn phiếu.' }]);
+  assert.deepEqual(scoring.evaluateScores(low, { 101: '3', 104: '2' }).errors, [{ message: 'Tổng điểm vượt trần toàn phiếu.' }]);
 });
 test('empty draft remains all-null and a saved zero remains visible', () => {
   assert.deepEqual(model.preparePersonal(form, {}).body.scores.map(row => row.selfScore), [null, null, null]);

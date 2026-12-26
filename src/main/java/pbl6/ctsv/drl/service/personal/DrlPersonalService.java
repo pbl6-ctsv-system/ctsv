@@ -65,7 +65,7 @@ public final class DrlPersonalService {
             Instant now = repository.serverTime();
             boolean writable = permission(WRITE);
             var items = result.rows().stream().map(row -> item(row,
-                    terms.containsKey(row.semesterId()) ? terms.get(row.semesterId()).name() : null, now, writable)).toList();
+                    terms.get(row.semesterId()), now, writable)).toList();
             requirePermission(READ);
             return new Collection(items, DrlPaging.of(page, size, result.total()), List.of(), new Meta("DRL", "CA_NHAN"));
         });
@@ -91,7 +91,7 @@ public final class DrlPersonalService {
             var student = identities.get(row.studentId());
             var classroom = classes.get(row.classId());
             var term = terms.get(row.semesterId());
-            var item = item(row, term == null ? null : term.name(), now, permission(WRITE));
+            var item = item(row, term, now, permission(WRITE));
             String draftTotal = hidden || row.detailCount() == 0 ? null : total(row);
             requirePermission(READ);
             return new Detail(item, form, scores, draftTotal, student == null ? null : student.fullName(),
@@ -169,7 +169,7 @@ public final class DrlPersonalService {
         }
     }
 
-    private static Item item(Row row, String semesterName, Instant now, boolean writePermission) {
+    private static Item item(Row row, StudentReferenceSource.SemesterIdentity term, Instant now, boolean writePermission) {
         boolean hidden = now.isBefore(row.selfStartAt());
         String state;
         if (hidden) {
@@ -193,7 +193,8 @@ public final class DrlPersonalService {
                 ? row.lockedClassTotal() : row.storedClassTotal();
         String finalScore = row.officeTotal() == null ? classTotal : row.officeTotal();
         return new Item(id(row.ballotId()), id(row.roundId()), id(row.semesterId()), row.roundCode(), row.roundName(),
-                semesterName, row.extendedSelfDeadline() != null && row.extendedSelfDeadline().isAfter(row.commonSelfDeadline()),
+                term == null ? null : term.name(), term == null ? null : term.code(),
+                row.extendedSelfDeadline() != null && row.extendedSelfDeadline().isAfter(row.commonSelfDeadline()),
                 selfTotal, classTotal, row.lockedClassTotal(), row.lockedClassScoreSource(), row.status(),
                 wire(row.selfStartAt()), wire(deadline(row)), row.selfConfirmed(),
                 wire(row.selfConfirmedAt()), wire(row.classLockedAt()), state,

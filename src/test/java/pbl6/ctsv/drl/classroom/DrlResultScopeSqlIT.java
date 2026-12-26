@@ -146,6 +146,25 @@ class DrlResultScopeSqlIT {
             publication.publish(actor.userId(), school.round());
             assertThat(store.published(before, 0, 50)).isEmpty();
             var page = results.semester(actor.userId(), school.term(), 2, 50);
+            var stats = results.statistics(actor.userId(), school.term());
+            var scoped = results.statistics(actor.userId(), school.term(), school.round());
+            assertThat(scoped.scopeTotal()).isEqualTo(120);
+            assertThat(scoped.catalog()).hasSize(3);
+            assertThat(scoped.distribution()).isEqualTo(stats.distribution());
+            assertThat(stats.faculties()).hasSize(2);
+            assertThat(stats.classes()).hasSize(3);
+            assertThat(stats.classes().stream().mapToLong(c -> c.total()).sum()).isEqualTo(120);
+            var group = stats.classes().getFirst();
+            var bucket = group.distribution().stream().filter(c -> c.count() > 0).findFirst().orElseThrow();
+            var query = new DrlResultService.Query(null, Long.valueOf(group.facultyId()), Long.valueOf(group.classId()),
+                    school.round(), bucket.label());
+            var subset = results.semester(actor.userId(), school.term(), 0, 20, query);
+            assertThat(subset.page().totalElements()).isEqualTo(bucket.count());
+            assertThat(subset.meta().get("semesterTotal")).isEqualTo(120L);
+            var code = page.items().getFirst().studentCode();
+            var match = results.semester(actor.userId(), school.term(), 0, 20,
+                    new DrlResultService.Query(code, null, null, null, null));
+            assertThat(match.items().getFirst().studentCode()).isEqualTo(code);
             assertThat(page.items()).hasSize(20);
             assertThat(page.page().totalElements()).isEqualTo(120);
             assertThat(page.meta()).isEqualTo(results.semester(actor.userId(), school.term(), 0, 50).meta());

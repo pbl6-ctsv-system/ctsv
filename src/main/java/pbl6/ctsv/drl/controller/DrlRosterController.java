@@ -63,7 +63,7 @@ public final class DrlRosterController {
     @GetMapping
     ResponseEntity<Collection<Ballot>> list(HttpServletRequest request,
                                                                  @PathVariable String roundId) {
-        long actorId = requireManager(request, authz);
+        long actorId = DrlWebRequests.requireSavedReader(request, authz);
         requireQuery(request, Set.of("page", "size", "facultyId", "evaluationClassId", "keyword", "studentOnly"));
         String studentOnly = request.getParameter("studentOnly");
         if (studentOnly != null && !"true".equals(studentOnly) && !"false".equals(studentOnly)) {
@@ -84,7 +84,7 @@ public final class DrlRosterController {
 
     @GetMapping("/tong-hop")
     ResponseEntity<DrlRosterIndex> savedSummary(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = requireManager(request, authz);
+        long actorId = DrlWebRequests.requireSavedReader(request, authz);
         requireQuery(request, Set.of());
         return headers(ResponseEntity.ok()).body(savedRoster.summary(actorId, id(roundId, "roundId")));
     }

@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../../shared/ui/Icon';
-import { SearchBox, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import { SearchBox, kitStyles as kit } from '../../../shared/ui/kit';
 import { foldVietnamese } from '../shared/drlUi';
-import { FILTERS, changeFilter, visibleIds, type Counts, type FacultyRow, type Filters } from './selection';
+import { FILTERS, type Counts, type FacultyRow, type Filters } from './selection';
 import styles from './RosterSections.module.css';
 
-export function RosterFilters({ filters, options, onChange }: {
+export function RosterFilters({ filters, options, onSelect, columns, single, className }: {
+  columns?: number[];
+  single?: boolean;
+  className?: string;
   filters: Filters;
   options: [string, string][][];
-  onChange: (filters: Filters) => void;
+  onSelect: (index: number, value?: string) => void;
 }) {
   const [menu, setMenu] = useState<number>();
   const [query, setQuery] = useState('');
@@ -50,14 +53,14 @@ export function RosterFilters({ filters, options, onChange }: {
   }, [menu]);
 
   function choose(index: number, value?: string) {
-    onChange(changeFilter(filters, index, value));
-    if (index === 0) {
+    onSelect(index, value);
+    if (single || index === 0) {
       trigger.current?.focus();
       setMenu(undefined);
     }
   }
 
-  return <div ref={container} className={styles.filters} onKeyDown={event => {
+  return <div ref={container} className={className ?? styles.filters} onKeyDown={event => {
     if (event.key === 'Escape' && menu != null) {
       event.stopPropagation();
       trigger.current?.focus();
@@ -65,6 +68,7 @@ export function RosterFilters({ filters, options, onChange }: {
     }
   }}>
     {FILTERS.map((label, index) => {
+      if (columns && !columns.includes(index)) return null;
       const selected = filters[index];
       const selectedLabel = selected.size === 1 ? options[index].find(([id]) => selected.has(id))?.[1] : undefined;
       const caption = selectedLabel ?? (selected.size ? `${label} (${selected.size})` : label);
@@ -82,7 +86,9 @@ export function RosterFilters({ filters, options, onChange }: {
           {index === 4 && <SearchBox label="Tìm lớp" placeholder="Tìm mã hoặc tên lớp" value={query} onChange={setQuery} />}
           <div className={styles.choices}>
             <button type="button" className={kit.btn} aria-pressed={!selected.size} onClick={() => choose(index)}>Tất cả</button>
-            {choices.map(([id, text]) => <label key={id}>
+            {choices.map(([id, text]) => single ?
+              <button type="button" key={id} className={kit.btn} aria-pressed={selected.has(id)}
+                onClick={() => choose(index, id)}>{text}</button> : <label key={id}>
               <input type={index ? 'checkbox' : 'radio'} checked={selected.has(id)} name={index ? undefined : 'classType'}
                 onChange={() => choose(index, id)} />{text}
             </label>)}
@@ -94,21 +100,19 @@ export function RosterFilters({ filters, options, onChange }: {
   </div>;
 }
 
-function Tick({ row, label, onChoose }: { row: Counts; label: string; onChoose: (select: boolean) => void }) {
+type CheckboxProps = { row: Counts; label: string; onChoose: (select: boolean) => void };
+
+export function SelectionCheckbox({ row, label, onChoose }: CheckboxProps) {
   const input = useRef<HTMLInputElement>(null);
   const mixed = !!row.selected && row.selected < row.count;
   useLayoutEffect(() => {
     if (input.current) input.current.indeterminate = mixed;
   });
-  return <td className={styles.checkbox}>
-    <input ref={input} type="checkbox" aria-label={label} checked={row.selected === row.count}
-      disabled={row.count === row.locked} onChange={() => onChoose(row.selected < row.count)} />
-  </td>;
+  return <input ref={input} type="checkbox" aria-label={label} checked={row.selected === row.count}
+    disabled={row.count === row.locked} onChange={() => onChoose(row.selected < row.count)} />;
 }
 
-const fmt = new Intl.NumberFormat('vi-VN');
-
-export function CandidateTable({ faculties, editing, expanded, current, onChoose, onShow, onToggle }: {
+export interface CandidateListProps {
   faculties: FacultyRow[];
   editing: boolean;
   expanded: ReadonlySet<string>;
@@ -116,50 +120,4 @@ export function CandidateTable({ faculties, editing, expanded, current, onChoose
   onChoose: (ids: Iterable<string>, select: boolean) => void;
   onShow: (id: string) => void;
   onToggle: (id: string) => void;
-}) {
-  if (!faculties.length) {
-    return <StatePanel empty emptyTitle="Không có lớp phù hợp" emptyMessage="Thử thay đổi bộ lọc để xem thêm lớp." />;
-  }
-  return <table className={styles.table} aria-label={editing ? 'Chọn sinh viên theo Khoa và lớp' : 'Danh sách xét theo Khoa và lớp'}>
-    <thead><tr>
-      {editing && <th scope="col" className={styles.checkbox} aria-label="Chọn" />}
-      <th scope="col">Khoa / Lớp đánh giá</th>
-      <th scope="col" className={styles.type}>Loại lớp</th>
-      <th scope="col" className={styles.number}>{editing ? 'SV phù hợp' : 'Số SV'}</th>
-      {editing && <th scope="col" className={styles.number}>Đã chọn</th>}
-      <th scope="col" className={styles.end}>Chi tiết</th>
-    </tr></thead>
-    {faculties.map(faculty => {
-      const open = expanded.has(faculty.id);
-      const prefix = /^khoa\s/iu.test(faculty.name) ? '' : 'Khoa ';
-      return <tbody key={faculty.id}>
-        <tr className={styles.faculty}>
-          {editing && <Tick row={faculty} label={'Chọn ' + prefix + faculty.name}
-            onChoose={select => onChoose(visibleIds([faculty]), select)} />}
-          <td colSpan={2}>
-            <button type="button" className={styles.expand} aria-expanded={open} onClick={() => onToggle(faculty.id)}>
-              <Icon name={open ? 'chevron-down' : 'chevron'} size={15} />
-              <span>{faculty.name}</span><small>· {faculty.classes.length} lớp</small>
-            </button>
-          </td>
-          <td className={styles.number}>{fmt.format(faculty.count)}</td>
-          {editing && <td className={styles.number}>{fmt.format(faculty.selected)}</td>}
-          <td className={styles.end} />
-        </tr>
-        {open && faculty.classes.map(row => <tr key={row.id}
-          className={`${styles.classRow} ${row.id === current ? styles.current : ''}`}>
-          {editing && <Tick row={row} label={'Chọn lớp ' + row.name} onChoose={select => onChoose(row.ids, select)} />}
-          <td className={styles.code}>{row.name}</td>
-          <td className={styles.type}>{row.type === 'Lớp ghép' ? <span className={styles.combined}>{row.type}</span>
-            : row.type === 'Lớp chính' ? 'Chính' : row.type}</td>
-          <td className={styles.number}>{fmt.format(row.count)}</td>
-          {editing && <td className={styles.number}>{fmt.format(row.selected)}</td>}
-          <td className={styles.end}><button type="button" className={styles.link}
-            aria-label={'Xem SV lớp ' + row.name} onClick={() => onShow(row.id)}>
-            Xem SV <Icon name="arrow" size={14} />
-          </button></td>
-        </tr>)}
-      </tbody>;
-    })}
-  </table>;
 }

@@ -1,79 +1,68 @@
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
-import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport, assertNoA11yViolations } from './drl-browser.mjs';
+import { test } from 'node:test';
+import { openDrlSession, drlSuite, checkViewports, assertBallotScroll, releasePreviousRead, capture, button, VIEWPORTS, assertCleanViewport, assertNoA11yViolations } from './drl-browser.mjs';
 import { loginToOverview } from '../admin-browser.mjs';
 import { personalFixture } from './personal-fixtures.mjs';
 
 const output = '../target/drl-ui-q1-q10/personal';
 const desktopViewports = VIEWPORTS.filter(viewport => viewport.width >= 960);
-let harness;
-before(async () => { harness = await startDrlBrowser(output); });
-after(async () => { await harness?.close(); });
+const harness = drlSuite(output);
 async function session(t, options = {}) {
   const fixture = options.fixture ?? personalFixture(options);
+  const mode = options.historyOnly ? 'HISTORY_ONLY' : 'ACTIVE';
   const profile = { username: 'sv.demo', accountId: '301', displayName: 'Nguyễn Minh An', functions: [] };
   const { page } = await openDrlSession(t, { ...harness, output, profile, permissions: [], viewport: options.viewport, handleApi: fixture.respond });
   await page.context().route('**/api/ctsv/nen-tang/toi/quyen-han', route => route.fulfill({ json: {
     authzRevision: 'c3-u1', identity: { userId: '301', studentId: '501', staffId: null }, authFunctions: ['ctsv.access'], platformPermissions: [], managementPermissions: {}, degradedModules: [],
-    contextualAreas: { DRL: { CA_NHAN: { mode: 'ACTIVE', roleAccess: [{ roleCode: 'sinh_vien', mode: 'ACTIVE' }], navPermissions: ['drl.self.read', 'drl.self.interact'] } } },
+    contextualAreas: { DRL: { CA_NHAN: { mode, roleAccess: [{ roleCode: 'sinh_vien', mode }], navPermissions: options.historyOnly ? ['drl.self.read'] : ['drl.self.read', 'drl.self.interact'] } } },
   } }));
   await loginToOverview(page, harness.origin, profile);
   await page.goto(harness.origin + '/ca-nhan/drl?roundLifecycle=ACTIVE');
-  await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }).waitFor();
   if (options.open === false) return { page, fixture };
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
+  await page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ }).first().click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
   return { page, fixture };
 }
 
-test('personal lifecycle tabs support keyboard navigation and label their active content', async t => {
+test('personal overview offers direct evaluation beside published history', async t => {
+  const {page} = await session(t,{open:false});
+  assert.equal(await page.getByRole('tab').count(),0);
+  await page.getByRole('link',{name:'Tự đánh giá',exact:true}).waitFor();
+  await page.getByRole('link',{name:'Đợt đã công bố'}).waitFor();
+});
+
+test('keyboard history filters preserve the selection when returning from a ballot', async t => {
   const { page, fixture } = await session(t, { open: false });
-  const active = page.getByRole('tab', { name: 'Hiện hành', exact: true });
-  const history = page.getByRole('tab', { name: 'Lịch sử', exact: true });
-  await active.focus();
-  await active.press('ArrowRight');
-  await page.getByRole('tab', { name: 'Lịch sử', selected: true, exact: true }).waitFor();
-  await page.getByText('Đợt đã công bố', { exact: true }).waitFor();
-  const panel = page.getByRole('tabpanel');
-  assert.equal(await history.getAttribute('aria-controls'), await panel.getAttribute('id'));
-  assert.equal(await panel.getAttribute('aria-labelledby'), await history.getAttribute('id'));
-  assert.equal(await active.getAttribute('tabindex'), '-1');
-  assert.equal(await history.evaluate(node => node === document.activeElement), true);
-  assert.equal(new URL(page.url()).searchParams.get('roundLifecycle'), 'HISTORY');
-  await history.press('Home');
-  await page.getByRole('tab', { name: 'Hiện hành', selected: true, exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('roundLifecycle'), 'ACTIVE');
-  assert.equal(await active.evaluate(node => node === document.activeElement), true);
-  assert.equal(fixture.writes.length, 0);
-  await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).focus();
-  for (const viewport of desktopViewports) {
+  const half = page.getByRole('combobox',{name:'Học kỳ'});
+  await half.selectOption('II');
+  await page.getByText('Không có đợt phù hợp với bộ lọc.').waitFor();
+  await half.focus();
+  await half.press('ArrowUp');
+  const past = page.getByRole('link',{name:'Đợt đã công bố'});
+  await past.press('Enter');
+  await page.getByRole('table',{name:'Bảng tự đánh giá'}).waitFor();
+  await page.getByRole('link',{name:'Điểm rèn luyện',exact:true}).last().click();
+  await past.waitFor();
+  assert.equal(await half.inputValue(),'I');
+  assert.equal(fixture.writes.length,0);
+  for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await assertCleanViewport(page);
-    await page.screenshot({ path: `${output}/personal-tabs-${viewport.width}x${viewport.height}.png` });
+    await capture(page, `${output}/personal-overview-${viewport.width}x${viewport.height}.png`, { intermediate: true });
   }
 });
 
-test('personal list uses a table for one active round with both saved totals and no paging controls', async t => {
-  const { page, fixture } = await session(t, { open: false, detail: { selfTotal: '2.4', classTotal: '0.0', officeTotal: '75.0', finalScore: '75.0', finalRating: 'Khá', adjustmentReason: 'Căn cứ tờ trình', adjustedAt: '2026-12-23T10:00:00Z' } });
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
-  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true });
-  assert.equal(await table.count(), 1);
-  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), [
-    'Đợt / Học kỳ', 'Trạng thái', 'Hạn xác nhận', 'Điểm cá nhân', 'Điểm lớp', 'Điểm cuối', 'Thao tác',
-  ]);
-  assert.equal(await table.locator('small:empty').count(), 0);
-  assert.equal(await table.getByText('2,4', { exact: true }).count(), 1);
-  assert.equal(await table.getByText('75,0 Khá', { exact: true }).count(), 1);
-  assert.equal(await table.getByText('Căn cứ tờ trình', { exact: true }).count(), 1);
-  assert.equal(await table.getByText('0,0', { exact: true }).count(), 1);
-  assert.equal(await table.getByText('Chưa chính thức', { exact: true }).count(), 1);
-  assert.equal(await table.getByRole('row').count(), 2);
-  assert.equal(await button(page, 'Trang trước').count(), 0);
-  assert.equal(await button(page, 'Trang sau').count(), 0);
-  assert.equal(await page.getByRole('combobox').count(), 0);
-  await table.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
-  await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
+test('personal list shows one active card with both saved totals and no paging controls', async t => {
+  const { page, fixture } = await session(t, { open: false, detail: { selfConfirmed:true, draftState:'CONFIRMED', allowedActions:[], selfTotal: '2.4', classTotal: '0.0', officeTotal: '75.0', finalScore: '75.0', finalRating: 'Khá', adjustmentReason: 'Căn cứ tờ trình', adjustedAt: '2026-12-23T10:00:00Z' } });
+  const card = page.getByRole('article');
+  await card.waitFor();
+  for (const label of ['2,4','75,0 · Khá','0,0','Chưa chính thức','CTSV đã điều chỉnh'])
+    assert.equal(await card.getByText(label,{exact:true}).count(),1,label);
+  assert.equal(await card.getByText('Căn cứ tờ trình').count(),0);
+  assert.equal(await button(page,'Trang sau').count(),0);
+  await card.getByRole('link').click();
+  await page.getByText('Căn cứ tờ trình').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('ballotId'), '701');
   assert.equal(fixture.writes.length, 0);
 });
@@ -81,27 +70,26 @@ test('personal list uses a table for one active round with both saved totals and
 test('personal list retains multiple active rounds without a needless size picker', async t => {
   const { page } = await session(t, { open: false, second: true });
   await page.getByText('Đợt bổ sung', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 2);
-  assert.equal(await page.getByRole('table').count(), 1);
-  assert.equal(await page.getByRole('combobox').count(), 0);
+  assert.equal(await page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ }).count(), 2);
+  await page.getByRole('table',{name:'Lịch sử đánh giá'}).waitFor();
+  assert.equal(await page.getByRole('combobox').count(), 2);
   assert.equal(await button(page, 'Trang sau').count(), 0);
 });
 
-test('personal list uses the same table for one history round and opens its read-only ballot', async t => {
+test('personal history groups one published round by year and opens its read-only ballot', async t => {
   const { page, fixture } = await session(t, { open: false });
-  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
-  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true });
+  const table = page.getByRole('table', { name: 'Lịch sử đánh giá', exact: true });
   await table.getByText('Đợt đã công bố', { exact: true }).waitFor();
-  assert.equal(await table.getByRole('row').count(), 2);
+  assert.equal(await table.getByRole('row').count(), 3);
   assert.equal(await table.getByText('8,0', { exact: true }).count(), 1);
   assert.equal(await table.getByText('Chưa chính thức', { exact: true }).count(), 0);
-  assert.equal(await page.getByRole('combobox').count(), 0);
+  assert.equal(await page.getByRole('combobox').count(), 2);
   for (const viewport of desktopViewports) {
     await page.setViewportSize(viewport);
     await assertCleanViewport(page, 'personal history');
-    await page.screenshot({ path: `${output}/history-${viewport.width}x${viewport.height}.png` });
+    await capture(page, `${output}/history-${viewport.width}x${viewport.height}.png`, { intermediate: true });
   }
-  await table.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await table.getByRole('link',{name:'Đợt đã công bố'}).click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
   assert.equal(await button(page, 'Lưu nháp').count(), 0);
   assert.equal(await button(page, 'Xác nhận').count(), 0);
@@ -111,11 +99,9 @@ test('personal list uses the same table for one history round and opens its read
 test('personal list distinguishes an empty lifecycle from a bookmarked page outside the collection', async t => {
   const { page, fixture } = await session(t, { open: false, empty: true });
   await page.getByRole('heading', { name: 'Chưa có phiếu đánh giá', exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ }).count(), 0);
   assert.equal(await button(page, 'Về trang đầu').count(), 0);
-  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
-  await page.getByRole('heading', { name: 'Chưa có phiếu đánh giá', exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('combobox').count(), 0);
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -124,7 +110,7 @@ test('personal list recovers when a bookmarked page no longer contains any round
   await page.goto(harness.origin + '/ca-nhan/drl?roundLifecycle=ACTIVE&page=4');
   await page.getByRole('heading', { name: 'Trang này không còn phiếu', exact: true }).waitFor();
   await button(page, 'Về trang đầu').click();
-  await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
+  await page.getByRole('table', { name: 'Lịch sử đánh giá', exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), null);
   assert.equal(fixture.writes.length, 0);
 });
@@ -142,6 +128,11 @@ test('student opens the pinned four-column form and saves original decimal input
   assert.equal(fixture.writes[0].headers['idempotency-key'], undefined);
   assert.equal(fixture.writes[0].headers['if-match'], undefined);
   assert.equal(await score.inputValue(), '2,4');
+  assert.equal(await button(page,'Lưu nháp').isDisabled(), true);
+  await button(page,'Thu gọn tất cả').click();
+  assert.equal(await page.getByRole('textbox').count(),0);
+  await button(page,'Mở rộng tất cả').click();
+  assert.equal(await score.inputValue(),'2,4');
 });
 
 test('blank draft is saved as null and direct confirmation fills zeros without requiring draft save', async t => {
@@ -159,7 +150,9 @@ test('blank draft is saved as null and direct confirmation fills zeros without r
   await direct.page.getByText('Đã xác nhận tự đánh giá.', { exact: true }).waitFor();
   assert.equal(direct.fixture.writes.length, 1);
   assert.equal(direct.fixture.writes[0].method, 'POST');
-  assert.equal(await direct.page.getByRole('textbox').first().inputValue(), '0,0');
+  assert.equal(await direct.page.getByRole('textbox').count(),0);
+  await button(direct.page,'Mở rộng tất cả').click();
+  assert.match(await direct.page.locator('#personal-total').innerText(),/0,0/);
   assert.equal(await button(direct.page, 'Lưu nháp').count(), 0);
 });
 
@@ -201,7 +194,7 @@ test('after 204 a read failure keeps success and permits read retry without anot
   assert.equal(await button(page, 'Lưu nháp').isDisabled(), true);
   fixture.recover();
   await button(page, 'Thử đọc lại').click();
-  await page.getByText('Điểm đang hiển thị là bản nháp đã lưu.', { exact: true }).waitFor();
+  await page.getByText('Bạn đã lưu nháp và chưa xác nhận tự đánh giá.', { exact: true }).waitFor();
   assert.equal(fixture.writes.length, 1);
   assert.equal(await page.getByRole('textbox').first().inputValue(), '2,0');
 });
@@ -328,17 +321,16 @@ test('a delayed response from a previous ballot cannot overwrite the selected ba
   const previousRead = page.waitForRequest(request => request.url().endsWith('/ca-nhan/phieu/701'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await previousRead;
-  await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
-  await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
-  await page.getByRole('row').filter({ hasText: 'Đợt bổ sung' }).getByRole('link', { name: 'Mở phiếu' }).click();
+  await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
+  await page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }).waitFor();
+  await page.getByRole('article').filter({ hasText: 'Đợt bổ sung' }).getByRole('link').click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
   await page.getByText('Đã lưu nháp', { exact: true }).waitFor();
-  release();
-  await page.waitForLoadState('networkidle');
-  assert.equal(await page.getByText('Đợt đánh giá', { exact: true }).locator('..').getByRole('definition').innerText(), 'Đợt bổ sung');
+  await releasePreviousRead(page, previousRead, release);
+  assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Đợt bổ sung');
   assert.equal(await page.getByRole('textbox').first().inputValue(), '4,0');
   assert.equal(await page.getByRole('textbox').nth(1).inputValue(), '');
-  assert.equal(await page.getByText('Điểm đang hiển thị là bản nháp đã lưu.', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('Bạn đã lưu nháp và chưa xác nhận tự đánh giá.', { exact: true }).count(), 1);
   assert.equal(new URL(page.url()).searchParams.get('ballotId'), '702');
   assert.equal(fixture.writes.length, 0);
 });
@@ -350,7 +342,7 @@ test('pending writes block duplicate activation and navigation until the respons
   await page.getByRole('textbox').first().fill('2');
   await button(page, 'Lưu nháp').click();
   await button(page, 'Lưu nháp').evaluate(node => { node.click(); node.click(); });
-  assert.equal(await page.getByRole('link', { name: 'Về danh sách', exact: true }).getAttribute('aria-disabled'), 'true');
+  assert.equal(await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).getAttribute('aria-disabled'), 'true');
   assert.equal(fixture.writes.length, 1);
   assert.match(page.url(), /ballotId=701/);
   release();
@@ -359,31 +351,32 @@ test('pending writes block duplicate activation and navigation until the respons
 
 test('list keeps the saved comparison total separate from a draft', async t => {
   const { page, fixture } = await session(t, { open: false, second: true, detail: { draftState: 'SAVED', draftTotal: '4.0', selfTotal: null } });
-  const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
+  const row = page.getByRole('article').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
-  assert.equal(await row.locator('td').nth(3).innerText(), '—');
-  assert.equal(await row.locator('td').nth(4).innerText(), '—');
+  assert.equal(await row.getByText('4,0').count(),0);
+  assert.equal(await row.locator('dd').count(),0);
+  await row.getByRole('link',{name:'Tiếp tục đánh giá'}).waitFor();
   assert.equal(fixture.writes.length, 0);
   await assertCleanViewport(page, 'personal list', `${output}/list-1920.png`);
 });
 
-for (const second of [false, true]) test(`student sees the class zero and snapshot source in the ${second ? 'multiple-round table' : 'single-round table'}`, async t => {
+for (const second of [false, true]) test(`student sees the class zero and snapshot source in the ${second ? 'multiple-round card' : 'single-round card'}`, async t => {
   const { page } = await session(t, { open: false, second, detail: { classTotal: '0.0', lockedClassTotal: '0.0', lockedClassScoreSource: 'KHONG_TU_DANH_GIA' } });
-  const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
+  const row = page.getByRole('article').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
-  const total = row.locator('td').nth(4);
+  const total = row.getByRole('region',{name:'Kết quả đánh giá'});
   await total.getByText('0,0', { exact: true }).waitFor();
   await total.getByText('Chưa chính thức', { exact: true }).waitFor();
   await total.getByText('Không tự đánh giá', { exact: true }).waitFor();
 });
 
-for (const second of [false, true]) test(`a student ${second ? 'multiple-round table' : 'single-round table'} reads the latest class total on focus without reloading`, async t => {
+for (const second of [false, true]) test(`a student ${second ? 'multiple-round card' : 'single-round card'} reads the latest class total on focus without reloading`, async t => {
   const { page, fixture } = await session(t, { open: false, second });
-  const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
+  const row = page.getByRole('article').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
   fixture.detail = { ...fixture.detail, classTotal: '3.0' };
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  const total = row.locator('td').nth(4);
+  const total = row.getByRole('region',{name:'Kết quả đánh giá'});
   await total.getByText('3,0', { exact: true }).waitFor();
   assert.equal(fixture.writes.length, 0);
 });
@@ -392,8 +385,8 @@ test('before the self window the pinned form is visible while every score is hid
   const { page } = await session(t, { detail: { selfStartAt: new Date(Date.now() + 86400000).toISOString(),
     effectiveSelfDeadline: new Date(Date.now() + 172800000).toISOString(), draftState: 'HIDDEN', allowedActions: [], selfTotal: null,
     scores: [{ criterionId: '101', selfScore: null }, { criterionId: '102', selfScore: null }], draftTotal: null } });
-  assert.equal(await page.getByRole('textbox').first().inputValue(), '');
-  assert.equal(await page.getByRole('textbox').first().getAttribute('readonly'), '');
+  assert.equal(await page.getByRole('textbox').count(),0);
+  assert.equal(await page.locator('tbody td:last-child').first().innerText(),'—');
   assert.equal(await button(page, 'Xác nhận').count(), 0);
   assert.match(await page.locator('#personal-total').innerText(), /—/);
 });
@@ -401,17 +394,16 @@ test('before the self window the pinned form is visible while every score is hid
 test('paging uses the collection total and history opens a read-only published ballot', async t => {
   const { page } = await session(t, { open: false, paged: true });
   await page.getByText('Hiển thị 1–20 / 21 bản ghi', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 20);
+  assert.equal(await page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ }).count(), 20);
   await button(page, 'Trang sau').click();
   await page.getByText('Hiển thị 21–21 / 21 bản ghi', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).count(), 1);
-  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 1);
-  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+  assert.equal(await page.getByRole('table', { name: 'Lịch sử đánh giá', exact: true }).count(), 1);
+  assert.equal(await page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ }).count(), 1);
   await page.getByText('Đợt đã công bố', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await page.getByRole('link',{name:'Đợt đã công bố'}).click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
   assert.equal(await button(page, 'Xác nhận').count(), 0);
-  await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
+  await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
   assert.match(page.url(), /roundLifecycle=HISTORY/);
 });
 
@@ -443,39 +435,21 @@ test('leaving a dirty form uses the approved modal and keeps input when cancelle
   const { page } = await session(t);
   const score = page.getByRole('textbox').first();
   await score.fill('3');
-  await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
+  await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Rời phiếu?' });
   await button(dialog, 'Tiếp tục chỉnh sửa').click();
   assert.equal(await score.inputValue(), '3,0');
-  await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
+  await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
   await button(page.getByRole('dialog'), 'Bỏ thay đổi và rời').click();
-  await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }).waitFor();
 });
 
-for (const viewport of desktopViewports) test(`wheel scrolling reaches the personal ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
   const { page, fixture } = await session(t, { viewport, fullForm: true });
-  const footer = button(page, 'Lưu nháp');
-  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
-  const point = await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).evaluate(element => {
-    const rect = element.getBoundingClientRect();
-    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
-  });
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, 12000);
-  await page.waitForFunction(() => {
-    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu nháp');
-    const rect = footer?.getBoundingClientRect();
-    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
-  });
-  assert.equal(fixture.writes.length, 0);
-  await assertCleanViewport(page);
-  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
-});
-
-for (const viewport of desktopViewports) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
-  const { page } = await session(t, { viewport, fullForm: true });
   await assertCleanViewport(page, 'personal ballot');
-  await page.screenshot({ path: `${output}/personal-${viewport.width}.png`, fullPage: true });
+  await capture(page, output + '/personal-' + viewport.width + '.png', { fullPage: true });
+  await assertBallotScroll(page, page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }),
+    button(page, 'Lưu nháp'), fixture, output);
   await assertNoA11yViolations(page, 'personal ballot', { include: 'main' });
   const wrapper = page.getByRole('region', { name: 'Bảng tiêu chí, có thể cuộn ngang' });
   await wrapper.evaluate(node => { node.scrollLeft = node.scrollWidth; });
@@ -488,41 +462,99 @@ for (const viewport of desktopViewports) test(`four-column form and confirmation
   await assertNoA11yViolations(page, 'confirmation', { include: 'dialog' });
   await page.keyboard.press('Escape');
   assert.equal(await dialog.count(), 0);
-  await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
+  await page.locator('main').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
   await button(page.getByRole('dialog'), 'Bỏ thay đổi và rời').click();
-  await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Điểm rèn luyện', exact: true }).waitFor();
   await assertCleanViewport(page, 'personal list', `${output}/list-${viewport.width}.png`);
-  await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
-  const link = page.getByRole('link', { name: 'Mở phiếu', exact: true });
+  await page.getByRole('table', { name: 'Lịch sử đánh giá', exact: true }).waitFor();
+  const link = page.getByRole('link', { name: /^(Tự đánh giá|Tiếp tục đánh giá|Xem phiếu)$/ });
   await link.scrollIntoViewIfNeeded();
   assert.equal(await link.evaluate(node => { const rect = node.getBoundingClientRect(); return rect.left >= 0 && rect.right <= window.innerWidth; }), true);
 });
 
-for (const viewport of VIEWPORTS) test(`DRL-117 personal ballot keeps zero and the adjustment time at ${viewport.width}`, async t => {
-  const { page, fixture } = await session(t, { viewport, open: false, detail: {
+test('DRL-117 personal ballot keeps zero and the adjustment time across viewports', async t => {
+  const { page, fixture } = await session(t, { open: false, detail: {
     selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED', allowedActions: [],
+    scores: [{ criterionId: '101', selfScore: '4.0' }, { criterionId: '102', selfScore: '4.0' }],
     classTotal: '7.5', lockedClassTotal: '7.5', lockedClassScoreSource: 'LT_CHAM', classRating: 'Khá',
     officeTotal: '0.0', finalScore: '0.0', finalRating: 'Kém', adjustmentReason: 'Căn cứ tờ trình',
     adjustedAt: '2026-12-23T18:05:00Z',
   } });
-  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân' });
-  await table.getByRole('link', { name: 'Mở phiếu' }).waitFor();
-  assert.equal(await table.getByText('01:05 24/12/26', { exact: true }).count(), 1);
-  await table.getByRole('link', { name: 'Mở phiếu' }).click();
+  const card = page.getByRole('article');
+  await card.getByRole('link',{name:'Xem phiếu'}).waitFor();
+  assert.equal(await card.getByText('01:05 24/12/26',{exact:true}).count(),0);
+  await card.getByRole('link').click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
   const result = page.getByRole('region', { name: 'Kết quả đánh giá', exact: true });
-  assert.equal(await result.count(), 1);
-  for (const text of ['Chưa chính thức', '7,5 · Khá', 'LT chấm', 'Điểm CTSV', '0,0', 'Điểm cuối', '0,0 · Kém',
-    'Căn cứ tờ trình', '01:05 24/12/26']) {
-    assert.equal(await result.getByText(text, { exact: true }).count(), 1, text);
-  }
-  await assertCleanViewport(page, 'personal adjustment', output + '/adjustment-' + viewport.width + '.png');
+  await checkViewports(page, async viewport => {
+    assert.equal(await result.count(), 1);
+    assert.match(await page.locator('#personal-total').innerText(), /8,0/);
+    assert.equal(await page.getByRole('textbox').count(), 0);
+    for (const text of ['Chưa chính thức', '7,5 · Khá', 'LT chấm', 'Điểm CTSV', '0,0', 'Điểm cuối', '0,0 · Kém',
+      'Căn cứ tờ trình', '01:05 24/12/26']) {
+      assert.equal(await result.getByText(text, { exact: true }).count(), 1, text);
+    }
+    await assertCleanViewport(page, 'personal adjustment', output + '/adjustment-' + viewport.width + '.png');
+  });
   await page.getByRole('link', { name: 'Về danh sách' }).click();
-  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
-  await table.getByText('Đợt đã công bố', { exact: true }).waitFor();
-  await table.getByRole('link', { name: 'Mở phiếu' }).click();
+  await page.getByRole('link',{name:'Đợt đã công bố'}).click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
-  assert.equal(await result.getByText('Đã công bố', { exact: true }).count(), 1);
+  assert.equal(await page.locator('main').getByText('Đã công bố', { exact: true }).count(), 1);
   assert.equal(await result.getByText('Chưa chính thức', { exact: true }).count(), 0);
   assert.equal(fixture.writes.length, 0);
+});
+
+test('expired draft stays separate from comparison zero', async t => {
+  const {page,fixture} = await session(t,{detail:{
+    draftState:'SAVED', selfTotal:'0.0', draftTotal:'4.0', allowedActions:[],
+    effectiveSelfDeadline:new Date(Date.now()-10000).toISOString(),
+    scores:[{criterionId:'101',selfScore:'4.0'},{criterionId:'102',selfScore:null}]
+  }});
+  await page.getByText('Tổng điểm nháp',{exact:true}).waitFor();
+  assert.match(await page.locator('#personal-total').innerText(),/4,0/);
+  assert.equal(await page.getByRole('region',{name:'Kết quả đánh giá'}).getByText('0,0').count(),1);
+  assert.equal(await page.getByRole('textbox').count(),0);
+  assert.equal(fixture.writes.length,0);
+});
+
+test('history failure leaves the current ballot available',async t => {
+  const fixture = personalFixture();
+  const respond = fixture.respond.bind(fixture);
+  fixture.respond = (route,url) => url.searchParams.get('roundLifecycle')==='HISTORY'
+    ? route.fulfill({status:500,json:{}}) : respond(route,url);
+  const {page} = await session(t,{fixture,open:false});
+  await page.getByText(/Không tải được lịch sử đánh giá/).waitFor();
+  await page.getByRole('link',{name:'Tự đánh giá',exact:true}).click();
+  await page.getByRole('textbox').first().waitFor();
+  assert.equal(fixture.writes.length,0);
+});
+
+test('history-only access never reads ACTIVE and tolerates a missing semester reference',async t => {
+  const fixture = personalFixture({detail:{semesterCode:null,semesterName:null}});
+  const requests = [];
+  const respond = fixture.respond.bind(fixture);
+  fixture.respond = (route,url) => {
+    requests.push(url.searchParams.get('roundLifecycle'));
+    return respond(route,url);
+  };
+  const {page} = await session(t,{fixture,open:false,historyOnly:true});
+  await page.getByText('Học kỳ khác',{exact:true}).waitFor();
+  assert.deepEqual(requests,['HISTORY']);
+  assert.equal(await page.getByRole('article').count(),0);
+  await page.getByRole('link',{name:'Đợt đã công bố'}).click();
+  await page.getByRole('table',{name:'Bảng tự đánh giá'}).waitFor();
+  assert.equal(await page.getByRole('textbox').count(),0);
+  assert.equal(await button(page,'Xác nhận').count(),0);
+});
+
+test('confirmed zero is distinct from missing confirmation and cannot be edited',async t => {
+  const {page} = await session(t,{detail:{
+    selfConfirmed:true, selfTotal:'0.0', draftState:'CONFIRMED', allowedActions:[],
+    scores:[{criterionId:'101',selfScore:'0.0'},{criterionId:'102',selfScore:'0.0'}]
+  }});
+  await page.getByText('Đã xác nhận',{exact:true}).waitFor();
+  assert.equal(await page.getByText(/chưa xác nhận trước hạn/).count(),0);
+  await button(page,'Mở rộng tất cả').click();
+  assert.equal(await page.getByRole('textbox').count(),0);
+  assert.equal(await page.getByRole('table').getByText('0,0',{exact:true}).count() >= 2,true);
 });

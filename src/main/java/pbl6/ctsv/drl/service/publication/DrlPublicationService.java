@@ -1,6 +1,7 @@
 package pbl6.ctsv.drl.service.publication;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -53,8 +54,8 @@ public final class DrlPublicationService {
         throw DrlAccess.denied(grant, read);
     }
 
-    private void requireVisible(long actor, long confirmed) {
-        if (confirmed > 0) {
+    private void requireVisible(long actor, long visibleClasses) {
+        if (visibleClasses > 0) {
             return;
         }
         var read = authz.checkManagement(actor, DRL, "drl.round.read");
@@ -66,7 +67,7 @@ public final class DrlPublicationService {
     public Progress progress(long actor, long round) {
         boolean approve = requirePermission(actor, false);
         var state = store.state(round);
-        requireVisible(actor, state.confirmed());
+        requireVisible(actor, state.signed());
         return new Progress(DrlWire.id(round), state.published(), state.classes(), state.sent(), state.signed(),
                 state.confirmed(), state.faculties(), state.completed(), state.ballots(), state.valid(),
                 approve && state.ready() ? List.of("publish") : List.of());
@@ -80,6 +81,12 @@ public final class DrlPublicationService {
             var rows = reviews.confirmedPage(round, page, size);
             var ids = rows.stream().map(DrlReviewRepository.Row::classId).collect(Collectors.toSet());
             var names = students.classIdentities(ids);
+            var units = students.unitIdentities(rows.stream().map(DrlReviewRepository.Row::unitId).collect(Collectors.toSet()));
+            var faculties = rows.stream().collect(Collectors.toMap(row -> DrlWire.id(row.id()), row -> {
+                var unit = units.get(row.unitId());
+                return Map.of("facultyRoundId", DrlWire.id(row.facultyRoundId()),
+                        "facultyName", unit == null ? "Khoa " + row.facultyRoundId() : unit.name());
+            }));
             var items = rows.stream().map(row -> {
                 var name = names.get(row.classId());
                 if (name == null) {
@@ -88,7 +95,8 @@ public final class DrlPublicationService {
                 return new DrlReviewResponse.ClassItem(DrlWire.id(round), DrlWire.id(row.id()), name.code(),
                         name.name(), row.signedAt(), row.confirmedAt(), row.confirmerId(), List.of());
             }).toList();
-            return new DrlReviewResponse.Collection(items, DrlPaging.of(page, size, count), List.of());
+            return new DrlReviewResponse.Collection(items, DrlPaging.of(page, size, count), List.of(),
+                    Map.of("moduleCode", "DRL", "scope", "QUAN_LY", "faculties", faculties));
         });
     }
 

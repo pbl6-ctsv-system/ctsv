@@ -35,6 +35,10 @@ public final class DrlRosterAccess {
         this.students = students;
     }
 
+    void requireSavedReader(long actor) {
+        DrlAccess.requireSavedReader(authz, actor);
+    }
+
     void requireManage(long actor) {
         DrlAccess.requireManage(authz, actor);
     }

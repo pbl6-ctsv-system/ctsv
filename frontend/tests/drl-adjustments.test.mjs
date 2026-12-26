@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { ApiError } from '../src/shared/auth/auth-client.mjs';
+import { importTs } from './drl-import.mjs';
 
-const hook = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/adjustments.ts');
-const { setDefaultAuthzHooks } = await import('../src/shared/api/http.ts');
-const { ApiError } = await import('../src/shared/auth/auth-client.mjs');
-hook.deregister();
+const api = await importTs('../src/features/drl/api/adjustments.ts');
+const { setDefaultAuthzHooks } = await importTs('../src/shared/api/http.ts');
 
 const signal = new AbortController().signal;
 const target = { roundId: '7', classRoundId: '8', ballotId: '9' };
@@ -101,4 +99,25 @@ test('proposal receipt requires a nonempty file name', async () => {
     const request = async () => Response.json({ ...uploaded, fileName });
     await assert.rejects(api.uploadProposal({ request }, target, proposal, 'key', signal));
   }
+});
+
+test('lookup ignores filters while searching and validates class IDs', async () => {
+  const data = collection(score);
+  const group = {classRoundId:'8',classCode:'A',className:'21A',facultyRoundId:'2',facultyName:'Khoa'};
+  Object.assign(data.meta,{published:false,classes:[group],eligibleCount:2,adjustedCount:1,maxScore:'100.0'});
+  const request = async path => {
+    const url = new URL(path,'https://test.local');
+    assert.ok(url.pathname.endsWith('/7/phieu-dieu-chinh'));
+    assert.equal(url.searchParams.get('keyword'),'DEMO');
+    assert.equal(url.searchParams.has('classRoundId'),false);
+    return Response.json(data);
+  };
+  const lookup = () => api.lookupScores({request},'7',{keyword:' DEMO ',classRoundId:'99',page:0,size:20},signal);
+  assert.equal((await lookup()).items[0].officeTotal,'0.0');
+  data.meta.published=true;
+  await assert.rejects(lookup());
+  data.items[0]={...score,published:true,allowedActions:[]};
+  assert.equal((await lookup()).items[0].finalScore,'0.0');
+  group.classRoundId='88';
+  await assert.rejects(lookup());
 });

@@ -1,18 +1,17 @@
 // Real Chrome and ephemeral Vite. Synthetic HTTP responses, no provider or database.
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import {
-  VIEWPORTS, assertCleanViewport, assertNoA11yViolations, button, openDrlSession, problem, startDrlBrowser,
+  VIEWPORTS, checkViewports, assertCleanViewport, assertNoA11yViolations, button, openDrlSession, problem, drlSuite,
 } from './drl-browser.mjs';
 
 const output = '../target/drl-113-ui/reconcile';
 const base = '/api/ctsv/drl/quan-ly/doi-soat';
-let harness;
-before(async () => { harness = await startDrlBrowser(output); });
-after(async () => { await harness?.close(); });
+const harness = drlSuite(output);
 
+const context = { roundId:'3',roundName:'Học kỳ I',roundCode:'RL3',classCode:'102',className:'21TCLC_Nhat2',facultyCode:'IT',facultyName:'K. Công nghệ Thông tin',documentType:'BIEN_BAN',signingRole:'gvcn' };
 const row = (id, phase = 'SAVE') => ({
-  attemptId: String(id), phase, state: phase === 'SAVE' ? 'PENDING_SAVE' : 'PENDING_RECONCILIATION',
+  context, attemptId: String(id), phase, state: phase === 'SAVE' ? 'PENDING_SAVE' : 'PENDING_RECONCILIATION',
   startedAt: '2026-12-23T08:10:00Z', updatedAt: '2026-12-23T08:11:00Z', anomaly: false, allowedActions: [],
 });
 
@@ -33,9 +32,14 @@ async function openQueue(t, viewport, rows) {
       const phase = url.searchParams.get('phase');
       const number = Number(url.searchParams.get('page'));
       const size = Number(url.searchParams.get('size'));
-      const items = state.rows.filter(item => !phase || item.phase === phase);
+      const keyword=url.searchParams.get('keyword');
+      state.params = url.searchParams;
+      const items = state.rows.filter(item => (!phase || item.phase === phase) && (!keyword || item.attemptId === keyword)
+        && (!state.params.has('roundId') || item.context.roundId === state.params.get('roundId'))
+        && (!state.params.has('facultyCode') || item.context.facultyCode === state.params.get('facultyCode')));
       return route.fulfill({ json: {
-        items: items.slice(number * size, (number + 1) * size), allowedActions: [], meta: {},
+        items: items.slice(number * size, (number + 1) * size), allowedActions: [], meta: {rounds: [...new Map(state.rows.map(({context:c})=>[c.roundId,{id:c.roundId,name:c.roundName}])).values()],
+          faculties: [...new Map(state.rows.map(({context:c})=>[c.facultyCode,{code:c.facultyCode,name:c.facultyName}])).values()]},
         page: { number, size, totalElements: items.length, totalPages: Math.ceil(items.length / size) },
       } });
     }
@@ -47,7 +51,7 @@ async function openQueue(t, viewport, rows) {
       SAVE: ['retrySave'],
     };
     return route.fulfill({ headers: { ETag: '"v' + state.version + '"' }, json: {
-      ...item, fence: state.version === 1 ? 'AAAAAAAAAAc' : 'AAAAAAAAAAg', allowedActions: state.waiting ? [] : actions[item.phase],
+      ...item, fence: state.version === 1 ? 'AAAAAAAAAAc' : 'AAAAAAAAAAg', allowedActions: state.waiting ? [] : state.close ? ['confirmNotExecuted'] : actions[item.phase],
       evidenceRef: state.waiting || item.phase === 'SAVE' ? null : `proof_${id}_${state.version}`,
       recoveryStatus: state.waiting && item.phase === 'SIGN' ? 'SUMMARY_ONLY' : null,
     } });
@@ -55,7 +59,7 @@ async function openQueue(t, viewport, rows) {
   const { page } = await openDrlSession(t, { ...harness, output, viewport, login: true,
     permissions: ['drl.signing.reconcile'], handleApi });
   await page.goto(harness.origin + '/quan-ly/drl/doi-soat');
-  await button(page, '#' + rows[0].attemptId).waitFor();
+  await button(page, 'Kiểm tra lượt #' + rows[0].attemptId).waitFor();
   return { state, page };
 }
 
@@ -68,15 +72,15 @@ const reason = page => page.getByLabel('Lý do quyết định');
 test('DRL-119 · thiếu căn cứ thì chỉ được đọc, có căn cứ dùng đúng mã máy chủ', async t => {
   const { state, page } = await openQueue(t, VIEWPORTS[0], [row(90, 'SIGN')]);
   state.waiting = true;
-  await button(page, '#90').click();
-  await page.getByRole('heading', { name: 'Chi tiết lượt #90' }).waitFor();
+  await button(page, 'Kiểm tra lượt #90').click();
+  await page.getByRole('heading', { name: 'Kiểm tra lượt #90' }).waitFor();
   assert.equal(await reason(page).count(), 0);
   assert.equal(await button(page, 'Tiếp nhận biên nhận').count(), 0);
   assert.equal(await button(page, 'Xác nhận chưa thực hiện').count(), 0);
   assert.match(await page.locator('main').innerText(), /Chưa có đủ căn cứ/);
   assert.match(await page.locator('main').innerText(), /chỉ trả về lịch sử tóm tắt/);
   state.waiting = false;
-  await button(page, 'Tải lại').click();
+  await button(page, 'Kiểm tra lại').click();
   await reason(page).fill('Đã đối chiếu kết quả');
   assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
   assert.equal(await button(page, 'Xác nhận chưa thực hiện').count(), 0);
@@ -87,29 +91,38 @@ test('DRL-119 · thiếu căn cứ thì chỉ được đọc, có căn cứ dù
   assert.equal(state.posts[0].body.evidenceRef, 'proof_90_1');
 });
 
-for (const viewport of VIEWPORTS) {
-  test('queue, pagination, filter and revocation at ' + viewport.width, async t => {
-    const rows = Array.from({ length: 21 }, (_, i) => row(i + 1, i === 20 ? 'SIGN' : 'SAVE'));
-    const { state, page } = await openQueue(t, viewport, rows);
-    await button(page, 'Trang sau').click();
-    await button(page, '#21').click();
-    await page.getByRole('heading', { name: 'Chi tiết lượt #21' }).waitFor();
-    await page.getByText(/15:10/).first().waitFor();
+test('queue across viewports, pagination, filter, unsaved changes and revocation', async t => {
+  const rows = Array.from({ length: 21 }, (_, i) => row(i + 1, i === 20 ? 'SIGN' : 'SAVE'));
+  const { state, page } = await openQueue(t, VIEWPORTS[0], rows);
+  await button(page, 'Trang sau').click();
+  await button(page, 'Kiểm tra lượt #21').click();
+  await page.getByRole('heading', { name: 'Kiểm tra lượt #21' }).waitFor();
+  await page.getByText(/15:10/).last().waitFor();
+  await checkViewports(page, async viewport => {
     await assertCleanViewport(page, 'reconcile ' + viewport.width, output + '/queue-' + viewport.width + '.png');
     await assertNoA11yViolations(page, 'reconcile ' + viewport.width);
-    await page.getByLabel('Giai đoạn', { exact: true }).selectOption('SAVE');
-    await button(page, '#1').waitFor();
-    assert.equal(await reason(page).count(), 0);
-    await button(page, '#1').click();
-    await reason(page).fill('Đã kiểm tra tệp');
-    state.denied = true;
-    await button(page, 'Tải lại').click();
-    await page.getByRole('alert').waitFor();
-    assert.equal(await page.getByRole('table').count(), 0);
-    assert.equal(await reason(page).count(), 0);
-    assert.deepEqual(state.posts, []);
   });
-}
+  await button(page,'Đóng').click();
+  await button(page,'Lưu bản ký').click();
+  await button(page, 'Kiểm tra lượt #1').waitFor();
+  await checkViewports(page, async viewport => {
+    await assertCleanViewport(page,'list '+viewport.width,output+'/list-'+viewport.width+'.png');
+  });
+  assert.equal(await reason(page).count(), 0);
+  await button(page, 'Kiểm tra lượt #1').click();
+  await reason(page).fill('Đã kiểm tra tệp');
+  page.once('dialog', dialog=>dialog.dismiss());
+  await button(page,'Đóng').click();
+  assert.equal(await reason(page).inputValue(),'Đã kiểm tra tệp');
+  page.once('dialog', dialog=>dialog.accept());
+  await button(page,'Đóng').click();
+  state.denied = true;
+  await button(page, 'Tải lại').click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('table').count(), 0);
+  assert.equal(await reason(page).count(), 0);
+  assert.deepEqual(state.posts, []);
+});
 
 test('a lost response triggers GET before manual replay, even when the attempt disappeared', async t => {
   const { state, page } = await openQueue(t, VIEWPORTS[0], [row(84, 'SIGN')]);
@@ -121,7 +134,7 @@ test('a lost response triggers GET before manual replay, even when the attempt d
     }
     return decision(route, '84', 'acceptSigningReceipt', 'PENDING_SAVE', 200, true);
   };
-  await button(page, '#84').click();
+  await button(page, 'Kiểm tra lượt #84').click();
   await reason(page).fill('  Đã kiểm tra biên nhận  ');
   assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
   await button(page, 'Tiếp nhận biên nhận').click();
@@ -152,7 +165,7 @@ test('committed retry stays visible after a failed refresh and requires fresh in
     state.rows = [];
     return decision(route, '85', 'retrySave', 'SIGNED');
   };
-  await button(page, '#85').click();
+  await button(page, 'Kiểm tra lượt #85').click();
   await reason(page).fill('Thử lưu sau khi kiểm tra');
   await button(page, 'Thử lưu lại').click();
   await page.getByRole('alert').waitFor();
@@ -177,10 +190,11 @@ test('late detail cannot replace a newer selection and 403 during a decision cle
   state.delayedId = '81';
   state.delay = delayed.promise;
   const request = page.waitForRequest(r => r.url().endsWith('/doi-soat/81'));
-  await button(page, '#81').click();
+  await button(page, 'Kiểm tra lượt #81').click();
   await request;
-  await button(page, '#82').click();
-  await page.getByRole('heading', { name: 'Chi tiết lượt #82' }).waitFor();
+  await button(page,"Đóng ngăn chi tiết").click();
+  await button(page, 'Kiểm tra lượt #82').click();
+  await page.getByRole('heading', { name: 'Kiểm tra lượt #82' }).waitFor();
   delayed.resolve();
   await reason(page).fill('Đã xác minh tài liệu');
   assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
@@ -203,7 +217,7 @@ test('a rejected command needs a new version and an explicit new decision', asyn
     state.rows = [];
     return decision(route, '91', 'recordUploadedDocument', 'UPLOAD_RESOLVED');
   };
-  await button(page, '#91').click();
+  await button(page, 'Kiểm tra lượt #91').click();
   for (const version of [1, 2]) {
     await reason(page).fill('Đã kiểm tra căn cứ');
     assert.equal(await page.getByLabel('Mã tham chiếu căn cứ').count(), 0);
@@ -219,4 +233,55 @@ test('a rejected command needs a new version and an explicit new decision', asyn
   assert.equal(state.posts[1].tag, '"v2"');
   assert.equal(state.posts[0].body.evidenceRef, 'proof_91_1');
   assert.equal(state.posts[1].body.evidenceRef, 'proof_91_2');
+});
+
+test('search all pages and explicitly confirm non-execution',async t=>{
+  const {page,state}=await openQueue(t,VIEWPORTS[0],[row(92,'SIGN'),row(93)]);
+  const search=page.getByRole('searchbox');
+  await search.fill('999');
+  await search.press('Enter');
+  await button(page,'Xóa bộ lọc').click();
+  state.close=true;
+  await button(page,'Kiểm tra lượt #92').click();
+  await reason(page).fill('    1234 ');
+  assert.ok(await button(page,'Xác nhận chưa thực hiện').isDisabled());
+  await reason(page).fill('Đã đối chiếu căn cứ CA');
+  await button(page,'Xác nhận chưa thực hiện').click();
+  await button(page,'Quay lại').click();
+  assert.equal(state.posts.length,0);
+  state.post=route=>{state.rows=[];return decision(route,'92','confirmNotExecuted','FAILED')};
+  await button(page,'Xác nhận chưa thực hiện').click();
+  await button(page,'Xác nhận đóng lượt').click();
+  await page.getByText(/đóng lượt cũ/).waitFor();
+  await page.getByText('Không có lượt cần đối soát').waitFor();
+  assert.equal(state.posts.length,1);
+});
+
+test('round and faculty filters survive SIGN to SAVE without an automatic second POST', async t => {
+  const other = { ...row(121), context: { ...context, roundId: '4', roundName: 'Học kỳ II', roundCode: 'RL4',
+    className: '22C1', facultyCode: 'CK', facultyName: 'K. Cơ khí', documentType: 'BANG_TONG_HOP', signingRole: 'khoa' } };
+  const { page, state } = await openQueue(t, VIEWPORTS[0], [{ ...row(120, 'SIGN'), anomaly: true }, other]);
+  await assertCleanViewport(page, 'mixed queue', output+'/mixed.png');
+  await page.getByLabel('Đợt đánh giá', {exact:true}).selectOption('3');
+  await button(page, 'Kiểm tra lượt #121').waitFor({state:'detached'});
+  await page.getByLabel('Khoa', {exact:true}).selectOption('IT');
+  await button(page,'Ký số').click();
+  await button(page,'Kiểm tra lượt #120').click();
+  assert.equal(state.params.get('roundId'),'3');
+  assert.equal(state.params.get('facultyCode'),'IT');
+  assert.equal(state.params.get('phase'),'SIGN');
+  await page.getByText(/Phát hiện sai khác/).waitFor();
+  state.post = route => {
+    state.rows = [row(120), other];
+    state.version++;
+    return decision(route,'120','acceptSigningReceipt','PENDING_SAVE');
+  };
+  await reason(page).fill('Đã kiểm tra biên nhận');
+  await button(page,'Tiếp nhận biên nhận').click();
+  await button(page,'Thử lưu lại').waitFor();
+  assert.equal(await reason(page).inputValue(),'');
+  assert.equal(state.posts.length,1);
+  assert.equal(state.params.get('phase'),'SIGN');
+  await button(page,'Đóng').click();
+  await page.getByText('Không tìm thấy lượt ký phù hợp').waitFor();
 });

@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
+import { groupBalance } from './formChanges';
+import { levels } from '../api/results';
 import { Icon } from '../../../shared/ui/Icon';
 import { kitStyles as kit } from '../../../shared/ui/kit';
 import { formatScore } from '../shared/format';
-import { emptyGroup, emptyRating, emptyRow, formScoreError, nextOrder, normalizeFormScore, type FormDraft } from './formModel';
+import { emptyGroup, emptyRating, emptyRow, formCounts, formScoreError, nextOrder, normalizeFormScore, type FormDraft } from './formModel';
 import styles from './FormEditor.module.css';
 
 type Group = FormDraft['groups'][number];
@@ -18,9 +20,10 @@ interface FieldProps {
   errors: Errors;
   mode?: 'decimal' | 'multi';
   optional?: boolean;
+  hideLabel?: boolean;
 }
 
-function Field({ path, label, value, onChange, errors, mode, optional }: FieldProps) {
+function Field({ path, label, value, onChange, errors, mode, optional, hideLabel }: FieldProps) {
   const id = 'drl-' + path;
   const [checkScore, setCheckScore] = useState(false);
   const score = mode === 'decimal' ? normalizeFormScore(value) : undefined;
@@ -52,7 +55,7 @@ function Field({ path, label, value, onChange, errors, mode, optional }: FieldPr
   }
   return (
     <div className={styles.field}>
-      <label htmlFor={id}>{label}{optional && <span> (tùy chọn)</span>}</label>
+      <label htmlFor={id} className={hideLabel ? kit.srOnly : undefined}>{label}{optional && <span> (tùy chọn)</span>}</label>
       {input}
       {error && <span className={styles.error} id={id + '-error'}>{error}</span>}
     </div>
@@ -131,7 +134,7 @@ function GroupFields({ group, index, firstNumber, errors, change, onRemove }: {
         <Field {...groupField('maxScore')} label="Điểm tối đa của nhóm" mode="decimal" />
       </div>
       {errors[path + '.criteria'] && (
-        <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">
+        <p className={styles.error} tabIndex={-1} data-invalid="true" id={'drl-' + path + '.criteria'} role="alert">
           {errors[path + '.criteria']}
         </p>
       )}
@@ -157,13 +160,16 @@ function GroupFields({ group, index, firstNumber, errors, change, onRemove }: {
                   })} />
               )}
             </div>
-            {children.map((child, n) => (
-              <div className={styles.note} key={group.criteria[child].key}>
-                <Field {...rowField(child, 'content')} label={`Hướng dẫn ${n + 1}`} mode="multi" />
-                <Remove title="Bỏ hướng dẫn" compact filled={rowFilled(group.criteria[child])}
-                  onRemove={() => change(next => { next.criteria.splice(child, 1); })} />
-              </div>
-            ))}
+            {!!children.length && <details className={styles.guidance}>
+              <summary>{children.length} hướng dẫn</summary>
+              {children.map((child, n) => (
+                <div className={styles.note} key={group.criteria[child].key}>
+                  <Field {...rowField(child, 'content')} label={`Hướng dẫn ${n + 1}`} mode="multi" />
+                  <Remove title="Bỏ hướng dẫn" compact filled={rowFilled(group.criteria[child])}
+                    onRemove={() => change(next => { next.criteria.splice(child, 1); })} />
+                </div>
+              ))}
+            </details>}
           </fieldset>
         );
       })}
@@ -171,13 +177,15 @@ function GroupFields({ group, index, firstNumber, errors, change, onRemove }: {
         <button type="button" className={addButton} onClick={() => addRow()}>
           <Icon name="plus" size={16} />Thêm tiêu chí
         </button>
-        {onRemove && <Remove title="Bỏ nhóm" filled={groupFilled(group)} onRemove={onRemove} />}
+        {onRemove && <Remove title="Bỏ nhóm" filled={groupFilled(group)} onRemove={onRemove}
+          message={`Bỏ nhóm này cùng ${criteria.length} tiêu chí và ${group.criteria.length - criteria.length} hướng dẫn?`} />}
       </div>
     </>
   );
 }
 
-export function FormFields({ draft, errors, update }: {
+export function FormFields({ draft, errors, update, groups, derived, uid }: {
+  groups: boolean; derived: boolean; uid: string;
   draft: FormDraft; errors: Errors;
   update: (mutate: (next: FormDraft) => void, focus?: string, fieldPath?: string) => void;
 }) {
@@ -185,75 +193,88 @@ export function FormFields({ draft, errors, update }: {
     path: key, value: draft[key], errors,
     onChange: (value: string) => update(next => { next[key] = value; }, '', key),
   });
+  const { sum, difference } = groupBalance(draft);
+  const points = (value: number) => (value / 10).toLocaleString('vi-VN', { minimumFractionDigits: 1 });
+  const unusual = draft.ratingThresholds.some(t => t.label.trim() && !levels.includes(t.label.trim()));
   let nextNumber = 1;
   return (
     <>
-      <section className={styles.panel}>
-        <h2>Thông tin chung</h2>
-        <div className={styles.general}>
-          <Field {...general('title')} label="Tên biểu mẫu" />
-          <Field {...general('maxScore')} label="Điểm tối đa" mode="decimal" />
-        </div>
-        <Field {...general('generalInstructions')} label="Hướng dẫn chung" mode="multi" optional />
-      </section>
-      <section className={styles.panel}>
-        <div className={styles.sectionTitle}>
-          <div>
-            <h2>Ngưỡng xếp loại</h2>
-            <p>Mỗi mức có một điểm bắt đầu riêng. Cần có một mức từ 0 điểm.</p>
+      <div role="tabpanel" id={uid + '-panel-general'} aria-labelledby={uid + '-tab-general'} hidden={groups} className={styles.generalTab}>
+        <section className={styles.panel}>
+          <h2 className={kit.srOnly}>Thông tin chung</h2>
+          <div className={styles.general}>
+            <Field {...general('title')} label="Tên biểu mẫu" />
+            <Field {...general('maxScore')} label="Điểm tối đa" mode="decimal" />
           </div>
-          <button type="button" className={addButton}
-            onClick={() => update(next => { next.ratingThresholds.push(emptyRating()); },
-              `ratingThresholds[${draft.ratingThresholds.length}].minScore`)}><Icon name="plus" size={16} />Thêm ngưỡng</button>
-        </div>
-        {errors.ratingThresholds && (
-          <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">
-            {errors.ratingThresholds}
-          </p>
-        )}
-        <div className={styles.ratings}>
-          {draft.ratingThresholds.map((rating, i) => {
-            const field = (key: 'label' | 'minScore') => {
-              const fieldPath = `ratingThresholds[${i}].${key}`;
-              return {
-                path: fieldPath, value: rating[key], errors,
-                onChange: (text: string) => update(next => { next.ratingThresholds[i][key] = text; }, '', fieldPath),
+          <Field {...general('generalInstructions')} label="Hướng dẫn chung" mode="multi" optional />
+        </section>
+        <section className={styles.panel}>
+          <div className={styles.sectionTitle}>
+            <div>
+              <h2>Ngưỡng xếp loại</h2>
+              <p>Mỗi mức có một điểm bắt đầu riêng. Cần có một mức từ 0 điểm.</p>
+            </div>
+            <button type="button" className={addButton}
+              onClick={() => update(next => { next.ratingThresholds.push(emptyRating()); },
+                `ratingThresholds[${draft.ratingThresholds.length}].minScore`)}><Icon name="plus" size={16} />Thêm ngưỡng</button>
+          </div>
+          {unusual && <p className={styles.warning}>Có nhãn xếp loại chưa tương thích với thống kê học kỳ. Hãy đối chiếu sáu mức chuẩn trước khi sử dụng.</p>}
+          {errors.ratingThresholds && (
+            <p className={styles.error} tabIndex={-1} data-invalid="true" id="drl-ratingThresholds" role="alert">
+              {errors.ratingThresholds}
+            </p>
+          )}
+          <div className={styles.ratings}>
+            {draft.ratingThresholds.map((rating, i) => {
+              const field = (key: 'label' | 'minScore') => {
+                const fieldPath = `ratingThresholds[${i}].${key}`;
+                return {
+                  path: fieldPath, value: rating[key], errors,
+                  onChange: (text: string) => update(next => { next.ratingThresholds[i][key] = text; }, '', fieldPath),
+                };
               };
-            };
-            return (
-              <div key={rating.key} className={styles.rating}>
-                <Field {...field('minScore')} label="Từ điểm" mode="decimal" />
-                <Field {...field('label')} label="Xếp loại" />
-                {draft.ratingThresholds.length > 1 && (
-                  <Remove title="Bỏ ngưỡng" compact filled={!!(rating.minScore || rating.label)}
-                    onRemove={() => update(next => { next.ratingThresholds.splice(i, 1); })} />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-      <section>
+              return (
+                <div key={rating.key} className={styles.rating}>
+                  <Field {...field('minScore')} label="Từ điểm" hideLabel={i > 0} mode="decimal" />
+                  <Field {...field('label')} label="Xếp loại" hideLabel={i > 0} />
+                  {draft.ratingThresholds.length > 1 && (
+                    <Remove title="Bỏ ngưỡng" compact filled={!!(rating.minScore || rating.label)}
+                      onRemove={() => update(next => { next.ratingThresholds.splice(i, 1); })} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+      <section role="tabpanel" id={uid + '-panel-groups'} aria-labelledby={uid + '-tab-groups'} hidden={!groups}>
         <div className={styles.sectionTitle}>
           <div>
-            <h2>Nhóm tiêu chí</h2>
-            <p>Tổng điểm tối đa của các nhóm phải bằng điểm tối đa của biểu mẫu.</p>
+            <h2 className={kit.srOnly}>Nhóm tiêu chí</h2>
+            <p>{formCounts(draft)}</p>
           </div>
           <button type="button" className={addButton}
             onClick={() => update(next => { next.groups.push(emptyGroup(nextOrder(next.groups))); },
               `groups[${draft.groups.length}].name`)}><Icon name="plus" size={16} />Thêm nhóm</button>
         </div>
-        {errors.groups && <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">{errors.groups}</p>}
+        <div className={styles.balance} role="status">
+          <span>Tổng điểm tối đa các nhóm</span>{' '}
+          {difference === undefined || sum === undefined ? 'Chưa đủ dữ liệu' : <strong>
+            {points(sum)} / {points(sum - difference)} {difference === 0 ? '✓' :
+              <span className={styles.warning}> · {difference > 0 ? 'Vượt' : 'Thiếu'} {points(Math.abs(difference))} điểm</span>}
+          </strong>}
+        </div>
+        {errors.groups && <p className={styles.error} tabIndex={-1} data-invalid="true" id="drl-groups" role="alert">{errors.groups}</p>}
         {draft.groups.map((group, i) => {
           const count = group.criteria.filter(row => row.kind === 'SCORING').length;
           const firstNumber = nextNumber;
           nextNumber += count;
           return (
-            <details className={styles.group} key={group.key} open={i === 0}>
+            <details className={styles.group} key={group.key} open={!derived && i === 0}>
               <summary>
                 <Icon name="chevron-down" size={16} />
                 <span>Nhóm {i + 1}{group.name && ' · ' + group.name}</span>
-                <span>{count} tiêu chí</span>
+                <span>{count} tiêu chí · {group.maxScore || '—'} điểm</span>
               </summary>
               <GroupFields group={group} index={i} firstNumber={firstNumber} errors={errors}
                 onRemove={draft.groups.length > 1 ? () => update(next => { next.groups.splice(i, 1); }) : undefined}

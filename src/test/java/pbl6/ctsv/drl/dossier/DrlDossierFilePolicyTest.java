@@ -129,10 +129,12 @@ class DrlDossierFilePolicyTest {
     }
 
     @Test
-    void approverWaitsForCtsvConfirmationEvenWhenTheRoundIsPublished() {
+    void approverReadsFromFacultySignatureBeforeCtsvConfirmation() {
         when(authz.checkManagement(25, DRL, "drl.round.approve")).thenReturn(AuthorizationDecision.allow());
-        when(store.state(31)).thenReturn(state(NOW, NOW, NOW, null));
+        when(store.state(31)).thenReturn(state(NOW, NOW, null, null));
         assertThat(policy.canRead(801, identity(25, null))).isFalse();
+        when(store.state(31)).thenReturn(state(NOW, NOW, NOW, null));
+        assertThat(policy.canRead(801, identity(25, null))).isTrue();
         when(classes.find(31)).thenReturn(Optional.of(classroom(RoundStatus.PUBLISHED)));
         when(store.state(31)).thenReturn(state(NOW, NOW, NOW, NOW));
         assertThat(policy.canRead(801, identity(25, null))).isTrue();

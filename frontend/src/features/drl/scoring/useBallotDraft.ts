@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
-import type { Scores } from './personalModel';
+import type { Scores } from './scoreModel';
 
 type Draft = { scores: Scores; baseline: Scores; changedElsewhere: boolean };
 const empty: Draft = { scores: {}, baseline: {}, changedElsewhere: false };
@@ -77,9 +77,9 @@ export function useBallotDraft<T extends { serverTime: string }>(
     };
   }, [read]);
 
-  function changeScore(id: string, value: string) {
+  const changeScore = useCallback((id: string, value: string) => {
     setDraft(current => ({ ...current, scores: { ...current.scores, [id]: value } }));
-  }
+  }, []);
   function restore() {
     setDraft(current => ({ scores: current.baseline, baseline: current.baseline, changedElsewhere: false }));
   }

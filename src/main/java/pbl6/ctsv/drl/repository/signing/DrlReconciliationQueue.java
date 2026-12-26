@@ -3,23 +3,39 @@ package pbl6.ctsv.drl.repository.signing;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.dto.DrlPaging;
 import pbl6.ctsv.drl.dto.DrlWire;
+import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Context;
+import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Filter;
 import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.Queue;
 import pbl6.ctsv.drl.dto.signing.DrlReconciliationResponse.QueueRow;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
 
 /** Only the waiting projection crosses the API boundary. Closed rows support replay and stale-tag checks. */
 public final class DrlReconciliationQueue {
     public record Row(QueueRow row, long classId, long callId, byte[] fence, boolean available,
-                      String role, Long userId, Long staffId, long signerId, String roundStatus) {}
+                      String role, Long userId, Long staffId, long signerId, String roundStatus, Scope scope, String documentType) {}
+
+    public record Scope(String roundId, String code, String name, long classId, long unitId) {}
+    public record Directory(Map<Long, TrainingClass> classes, Map<Long, ManagingUnit> units) {
+        public Context context(Scope scope, String document, String role) {
+            var c = classes.get(scope.classId());
+            var u = units.get(scope.unitId());
+            return new Context(scope.roundId(), scope.code(), scope.name(), c == null ? null : c.code(),
+                    c == null ? null : c.name(), u == null ? null : u.code(), u == null ? null : u.name(), document, role);
+        }
+    }
+    private static final String SCOPE = " d.ID AS roundId,d.MaDot,d.TenDot,c.LopID,k.KhoaID ";
 
     private static final String FIELDS = """
-            l.ID,l.GiaiDoan,l.TrangThai,l.BatDau,l.CapNhat,l.CoBatThuong
-            """;
+            l.ID,l.GiaiDoan,l.TrangThai,l.BatDau,l.CapNhat,l.CoBatThuong,x.LoaiVanBan,b.vai_tro_nguoi_ky,
+            """ + SCOPE;
     private static final String CHAIN = """
             FROM dbo.RLLenhKy l
             JOIN dbo.yeu_cau_ky r ON r.id=l.YeuCauKyID AND r.phien_ban_adapter='ctsv-drl-b5h-v1'
@@ -71,33 +87,73 @@ public final class DrlReconciliationQueue {
                 """, (r, i) -> r.getLong(1), documentId, attemptId, signerId).stream().findFirst();
     }
 
-    public Queue list(int page, int size, String phase) {
-        String filtered = CHAIN + " AND " + AVAILABLE + (phase == null ? "" : " AND l.GiaiDoan=?");
-        Object[] filter = phase == null ? new Object[0] : new Object[]{phase};
-        long total = jdbc.queryForObject("SELECT COUNT_BIG(*) " + filtered, Long.class, filter);
+    private static Scope scope(ResultSet r) throws SQLException {
+        return new Scope(r.getString("roundId"), r.getString("MaDot"), r.getString("TenDot"),
+                r.getLong("LopID"), r.getLong("KhoaID"));
+    }
+
+    public List<Scope> scopes() {
+        return jdbc.query("SELECT DISTINCT " + SCOPE + CHAIN + " AND " + AVAILABLE, (r, i) -> scope(r));
+    }
+
+    public Queue list(int page, int size, Filter filter, List<Scope> scopes, Directory directory) {
+        var rounds = scopes.stream().map(s -> Map.of("id", s.roundId(), "name", s.name())).distinct()
+                .sorted(java.util.Comparator.comparing(m -> m.get("name"))).toList();
+        var faculties = directory.units().values().stream().filter(u -> u.code() != null)
+                .map(u -> Map.of("code", u.code(), "name", u.name() == null ? u.code() : u.name()))
+                .distinct().sorted(java.util.Comparator.comparing(m -> m.get("name"))).toList();
+        String sql = CHAIN + " AND " + AVAILABLE;
+        var args = new ArrayList<Object>();
+        if (filter.phase() != null) {
+            sql += " AND l.GiaiDoan=?";
+            args.add(filter.phase());
+        }
+        if (filter.roundId() != null) {
+            sql += " AND d.ID=?";
+            args.add(filter.roundId());
+        }
+        if (filter.facultyCode() != null) {
+            sql += " AND k.KhoaID IN (SELECT CONVERT(bigint,value) FROM OPENJSON(?))";
+            args.add(directory.units().values().stream().filter(u -> filter.facultyCode().equals(u.code()))
+                    .map(ManagingUnit::id).toList().toString());
+        }
+        if (filter.keyword() != null) {
+            var keyword = DrlWire.fold(filter.keyword());
+            sql += " AND (l.ID=TRY_CONVERT(bigint,?) OR c.LopID IN (SELECT CONVERT(bigint,value) FROM OPENJSON(?)))";
+            args.add(keyword.startsWith("#") ? keyword.substring(1) : keyword);
+            args.add(directory.classes().values().stream().filter(c -> DrlWire.fold(c.code()).contains(keyword)
+                    || DrlWire.fold(c.name()).contains(keyword)).map(TrainingClass::id).toList().toString());
+        }
+        long total = jdbc.queryForObject("SELECT COUNT_BIG(*) " + sql, Long.class, args.toArray());
         long offset = (long) page * size;
-        Object[] args = phase == null ? new Object[]{offset, size} : new Object[]{phase, offset, size};
-        List<QueueRow> items = offset >= total ? List.of() : jdbc.query("SELECT " + FIELDS + filtered
-                + " ORDER BY l.BatDau,l.ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", (r, i) -> item(r), args);
-        return new Queue(items, DrlPaging.of(page, size, total), List.of(), Map.of());
+        args.add(offset);
+        args.add(size);
+        List<QueueRow> items = offset >= total ? List.of() : jdbc.query("SELECT " + FIELDS + sql
+                + " ORDER BY l.BatDau,l.ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (r, i) -> item(r, directory.context(scope(r), document(r), r.getString("vai_tro_nguoi_ky"))), args.toArray());
+        return new Queue(items, DrlPaging.of(page, size, total), List.of(), Map.of("rounds", rounds, "faculties", faculties));
+    }
+
+    private static String document(ResultSet r) throws SQLException {
+        return r.getInt("LoaiVanBan") == 1 ? "BIEN_BAN" : "BANG_TONG_HOP";
     }
 
     public Optional<Row> find(long id) {
         String select = "SELECT " + FIELDS + """
-                ,c.ID AS classId,a.id AS callId,l.PhienBan,b.vai_tro_nguoi_ky,b.nguoi_dung_noi_bo_id,
+                ,c.ID AS classId,a.id AS callId,l.PhienBan,b.nguoi_dung_noi_bo_id,
                 b.can_bo_id,l.NguoiDungID,d.TrangThai AS roundStatus,
                 """ + " CASE WHEN " + AVAILABLE + " THEN 1 ELSE 0 END AS available ";
-        return jdbc.query(select + CHAIN + " AND l.ID=?", (r, i) -> new Row(item(r), r.getLong("classId"),
+        return jdbc.query(select + CHAIN + " AND l.ID=?", (r, i) -> new Row(item(r, null), r.getLong("classId"),
                 r.getLong("callId"), r.getBytes("PhienBan"), r.getBoolean("available"), r.getString("vai_tro_nguoi_ky"),
                 r.getObject("nguoi_dung_noi_bo_id", Long.class), r.getObject("can_bo_id", Long.class),
-                r.getLong("NguoiDungID"), DrlWire.roundStatus(r.getInt("roundStatus")).name()), id)
+                r.getLong("NguoiDungID"), DrlWire.roundStatus(r.getInt("roundStatus")).name(), scope(r), document(r)), id)
                 .stream().findFirst();
     }
 
-    private static QueueRow item(ResultSet r) throws SQLException {
+    private static QueueRow item(ResultSet r, Context context) throws SQLException {
         return new QueueRow(r.getString("ID"), r.getString("GiaiDoan"), r.getString("TrangThai"),
                 DrlWire.wire(r.getObject("BatDau", OffsetDateTime.class).toInstant()),
                 DrlWire.wire(r.getObject("CapNhat", OffsetDateTime.class).toInstant()),
-                r.getBoolean("CoBatThuong"), List.of());
+                r.getBoolean("CoBatThuong"), List.of(), context);
     }
 }

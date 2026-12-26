@@ -22,9 +22,12 @@ public final class DrlRoundResponse {
     public record RoundItem(String roundId, String roundCode, String title, String semesterId,
                             String semesterCode, String semesterName, String formVersionId,
                             String formCode, int formVersion, String formTitle,
-                            RoundStatus status, List<String> allowedActions,
+                            RoundStatus status, String publishedAt, List<String> allowedActions,
                             @JsonInclude(JsonInclude.Include.NON_NULL) WireSchedule schedule,
-                            @JsonInclude(JsonInclude.Include.NON_NULL) Scope scope) {}
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Scope scope,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Totals totals) {}
+
+    public record Totals(long studentCount, int classCount, int facultyCount) {}
 
     public record Scope(long studentCount, int classCount, int facultyCount, int missingCount) {
         public static final Scope EMPTY = new Scope(0, 0, 0, 0);

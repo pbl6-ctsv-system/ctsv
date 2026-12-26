@@ -77,17 +77,20 @@ public final class DrlClassService {
             var selected = rows.stream().skip((long) page * size).limit(size).toList();
             var lockedOrder = selected.stream().sorted(Comparator.comparingLong(Classroom::roundId)
                     .thenComparingLong(Classroom::facultyRoundId).thenComparingLong(Classroom::classRoundId)).toList();
-            var projections = new HashMap<Long, ClassItem>();
+            var projections = new HashMap<Long, DrlClassView.Model>();
             for (Classroom target : lockedOrder) {
                 requireRead(actor, target);
                 store.lockClass(target, false);
                 Classroom row = scope(actor, target.classRoundId());
                 requireRead(actor, row);
-                ClassItem result = view.classItem(view.load(row, canManage(actor, row)));
-                requireRead(actor, row);
+                var result = view.load(row, canManage(actor, row));
                 projections.put(row.classRoundId(), result);
             }
-            var items = selected.stream().map(row -> projections.get(row.classRoundId())).toList();
+            var milestones = store.milestones(selected.stream().map(Classroom::classRoundId).toList());
+            var items = selected.stream().map(row -> {
+                var model = projections.get(row.classRoundId());
+                return view.classItem(model, requireRead(actor, model.classroom()), milestones.get(row.classRoundId()));
+            }).toList();
             return new Collection<>(items, DrlPaging.of(page, size, rows.size()), List.of(), new Meta("DRL", "LOP"));
         });
     }
@@ -99,9 +102,7 @@ public final class DrlClassService {
             store.lockClass(target, false);
             Classroom row = scope(actor, classRoundId);
             requireRead(actor, row);
-            ClassItem result = view.classItem(view.load(row, canManage(actor, row)));
-            requireRead(actor, row);
-            return result;
+            return context(actor, view.load(row, canManage(actor, row)));
         });
     }
 
@@ -153,8 +154,7 @@ public final class DrlClassService {
                         return new Score(criterion.criterionId(), ballot.selfConfirmed() && cell != null ? cell.selfScore() : null,
                                 ballot.classScored() && cell != null ? cell.classScore() : null);
                     }).toList();
-            requireRead(actor, row);
-            return new Detail(view.ballotItem(model, ballot), view.classItem(model), form, scores,
+            return new Detail(view.ballotItem(model, ballot), context(actor, model), form, scores,
                     DrlWire.wire(model.now()));
         });
     }
@@ -265,12 +265,22 @@ public final class DrlClassService {
         return rows.stream().filter(row -> row.ballotId() == ballotId).findFirst().orElseThrow(DrlProblem::notFound);
     }
 
-    private void requireRead(UserIdentity actor, Classroom row) {
+    private ClassItem context(UserIdentity actor, DrlClassView.Model model) {
+        long id = model.classroom().classRoundId();
+        var milestones = store.milestones(List.of(id)).get(id);
+        return view.classItem(model, requireRead(actor, model.classroom()), milestones);
+    }
+
+    private List<String> requireRead(UserIdentity actor, Classroom row) {
         var leader = isLeader(actor, row) ? authz.checkDynamic(LOP_TRUONG, DRL, READ) : null;
         var advisor = isAdvisor(actor, row) ? authz.checkDynamic(GVCN, DRL, READ) : null;
         if (!allowed(leader) && !allowed(advisor)) {
             throw DrlProblem.forbidden(leader != null ? leader : advisor == null ? denied() : advisor);
         }
+        var roles = new ArrayList<String>(2);
+        if (allowed(leader)) roles.add("lop_truong");
+        if (allowed(advisor)) roles.add("gvcn");
+        return List.copyOf(roles);
     }
 
     private boolean canManage(UserIdentity actor, Classroom row) {

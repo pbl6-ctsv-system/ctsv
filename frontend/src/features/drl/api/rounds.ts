@@ -44,9 +44,11 @@ export interface RoundItem {
   formVersion: number;
   formTitle: string;
   status: RoundStatus;
+  publishedAt?: string | null;
   allowedActions: string[];
   schedule?: RoundSchedule;
   scope?: RoundScope;
+  totals?: Omit<RoundScope, 'missingCount'>;
 }
 
 export interface RoundDetail extends RoundItem {
@@ -148,6 +150,9 @@ function isRoundItem(value: RoundItem) {
     && isId(value.semesterId)
     && isId(value.formVersionId)
     && isRoundStatus(value.status)
+    && (value.publishedAt == null || (value.status === 'PUBLISHED' && isUtcTimestamp(value.publishedAt)))
+    && (value.totals === undefined || (isCount(value.totals?.studentCount) && isCount(value.totals.classCount)
+      && isCount(value.totals.facultyCount)))
     && (value.scope === undefined || (isCount(value.scope?.studentCount) && isCount(value.scope.classCount)
       && isCount(value.scope.facultyCount) && isCount(value.scope.missingCount)))
     && (value.schedule === undefined || isSchedule(value.schedule))

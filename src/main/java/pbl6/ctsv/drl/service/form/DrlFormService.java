@@ -32,9 +32,9 @@ public final class DrlFormService {
         this.transaction = new TransactionTemplate(transactions);
     }
 
-    public Page list(long actor, int page, int size, String formCode) {
+    public Page list(long actor, int page, int size, String formCode, String keyword) {
         DrlAccess.requireManage(access, actor);
-        return forms.list(page, size, formCode);
+        return forms.list(page, size, formCode, keyword);
     }
 
     public Detail detail(long actor, long id) {

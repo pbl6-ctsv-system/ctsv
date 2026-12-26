@@ -1,37 +1,15 @@
 // From ctsv/frontend: node --test e2e/drl/faculty.mjs
 // Real Chrome and Vite. HTTP API responses are synthetic, with the recovery contract exercised in-browser.
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import {
-  VIEWPORTS, assertCleanViewport, assertNoA11yViolations, button,
-  openDrlSession, problem, startDrlBrowser,
+  VIEWPORTS, assertCleanViewport, assertPinnedReader, assertNoA11yViolations, button,
+  openDrlSession, problem, drlSuite,
 } from './drl-browser.mjs';
+import { pdfBytes } from './pdf-fixture.mjs';
 import { createHash } from 'node:crypto';
 
 const output = '../target/drl-112-ui/faculty';
-let harness;
-
-function pdfBytes(label) {
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  const stream = 'BT /F1 18 Tf 40 500 Td (' + label + ') Tj ET';
-  objects.push('<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream');
-  let text = '%PDF-1.4\n';
-  const offsets = [];
-  for (const [index, object] of objects.entries()) {
-    offsets.push(Buffer.byteLength(text));
-    text += (index + 1) + ' 0 obj\n' + object + '\nendobj\n';
-  }
-  const xref = Buffer.byteLength(text);
-  text += 'xref\n0 6\n0000000000 65535 f \n'
-    + offsets.map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('')
-    + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
-  return Buffer.from(text);
-}
 
 function scenario() {
   const bytes = pdfBytes('DRL FACULTY SUMMARY');
@@ -44,7 +22,7 @@ function scenario() {
     minutesDocumentId: '701', summaryDocumentId: '702', allowedActions: [],
   };
   const signing = () => ({
-    classRoundId: row.classRoundId, documentId: row.summaryDocumentId, documentVersionId: '902',
+    classRoundId: state.many ? '290' : row.classRoundId, documentId: row.summaryDocumentId, documentVersionId: '902',
     documentType: 'BANG_TONG_HOP', title: 'Bảng tổng hợp kết quả ĐRL', layoutVersion: 'drl-dossier-2',
     provider: 'REAL', signingEmail: state.signed || state.pending ? null : 'faculty@example.test',
     file: { fileId: state.signed ? '802' : '801', fileName: 'bang-tong-hop.pdf',
@@ -60,14 +38,28 @@ function scenario() {
   const minutes = () => ({ ...signing(), signingEmail: null, documentId: '701', documentType: 'BIEN_BAN', title: 'Biên bản họp lớp', file: { ...signing().file, fileId: '800', fileName: 'bien-ban.pdf' }, signingSlots: [], activeAttempt: null });
   state.handleApi = async (route, url) => {
     const method = route.request().method();
+    if (url.pathname === '/api/ctsv/drl/don-vi/dot') {
+      const items = state.revoked ? [] : [{roundId:'2510',roundCode:row.roundCode,title:'Đánh giá học kỳ I',
+        semesterCode:'2510',semesterName:'Học kỳ I',semesterId:'31',roundStatus:state.archive?'PUBLISHED':'OPEN',
+        facultyRoundId:'4',facultyName:'Khoa thử nghiệm',studentCount:2,classCount:1,pendingCount:state.archive?0:1}];
+      if (state.multiple) items.push({...items[0],roundId:"2410",facultyRoundId:"5",title:"Đợt cũ",semesterCode:"2410",roundStatus:"PUBLISHED",pendingCount:0});
+      return route.fulfill({json:{items,allowedActions:[],page:{totalElements:items.length},meta:{moduleCode:'DRL',scope:'DON_VI'}}});
+    }
     if (url.pathname === '/api/ctsv/drl/don-vi/tien-do' && method === 'GET') {
-      const totals = { studentCount: 2, selfConfirmedCount: 1, classScoredCount: 1, signedCount: 4, confirmedClassCount: 0 };
-      return route.fulfill({ json: { items: state.revoked ? [] : [{
-        ...totals, classRoundId: row.classRoundId, roundId: row.roundId, roundCode: row.roundCode,
-        facultyRoundId: '4', facultyName: 'Khoa thử nghiệm', classCode: row.classCode, className: row.className,
-        locked: true, submittedAt: row.submittedToFacultyAt, facultySignedAt: null, confirmedAt: null, advisorConfirmedAt: row.submittedToFacultyAt, advisorConfirmed: true, allowedActions: [],
-      }], allowedActions: [], page: { number: 0, size: 50, totalElements: state.revoked ? 0 : 1,
-        totalPages: state.revoked ? 0 : 1 }, meta: { ...totals, moduleCode: 'DRL', scope: 'DON_VI' } } });
+      const size=Number(url.searchParams.get('size')), number=Number(url.searchParams.get('page'));
+      if (state.multiple) state.archive=url.searchParams.get("roundId")==="2410";
+      const total=state.many?101:1;
+      const rows=Array.from({length:total},(_,i)=>({
+        ...row,classRoundId:String(190+i),className:i?'Lớp '+i:row.className,
+        roundStatus:state.archive?'PUBLISHED':'OPEN',studentCount:2,selfConfirmedCount:1,classScoredCount:1,
+        signedCount:state.archive?5:4,...(state.multiple && state.archive ? {roundId:'2410',facultyRoundId:'5'} : {facultyRoundId:'4'}),facultyName:'Khoa thử nghiệm',locked:true,
+        submittedAt:row.submittedToFacultyAt,facultySignedAt:state.archive?row.submittedToFacultyAt:null,
+        confirmedAt:state.archive?row.submittedToFacultyAt:null,advisorConfirmedAt:row.submittedToFacultyAt,advisorConfirmed:true
+      }));
+      return route.fulfill({ json: { items:rows.slice(number*size,(number+1)*size),allowedActions:[],
+        page:{number,size,totalElements:total,totalPages:Math.ceil(total/size)},meta:{studentCount:2*total,selfConfirmedCount:total,
+          classScoredCount:total,signedCount:4*total,submittedClassCount:total,facultySignedClassCount:state.archive?total:0,
+          confirmedClassCount:state.archive?total:0,lockedClassCount:total,moduleCode:'DRL',scope:'DON_VI'} } });
     }
     if (url.pathname === '/api/ctsv/drl/don-vi/lop-dot/190/phieu') {
       return route.fulfill({ json: { items: [{
@@ -111,8 +103,7 @@ function scenario() {
   return { state, row };
 }
 
-before(async () => { harness = await startDrlBrowser(output); });
-after(async () => { await harness?.close(); });
+const harness = drlSuite(output);
 
 for (const viewport of VIEWPORTS) {
   test(`DRL-112 · danh sách Khoa không tràn ở ${viewport.width}×${viewport.height}`, async t => {
@@ -122,10 +113,21 @@ for (const viewport of VIEWPORTS) {
       contextualAreas: { DRL: { DON_VI: { mode: 'ACTIVE', roleAccess: [{ roleCode: 'KHOA', mode: 'ACTIVE' }], navPermissions: ['drl.unit.read'] } } },
     });
     await page.goto(harness.origin + '/don-vi/drl?page=0&size=20');
-    await page.getByRole('heading', { name: 'Hồ sơ lớp đã gửi Khoa', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).waitFor();
+    await button(page,'Công nghệ thông tin 1').waitFor();
+    assert.equal(await button(page,'24CTT1').count(),0);
+    await assertCleanViewport(page,'faculty-progress-'+viewport.width,output+'/faculty-progress-'+viewport.width+'.png');
+    await assertNoA11yViolations(page,'faculty-progress-'+viewport.width);
+    await button(page,'Xem hồ sơ lớp').click();
+    await page.getByRole('button', { name: 'Kiểm tra và ký', exact: true }).waitFor();
+    const table=page.getByRole('table',{name:'Hồ sơ lớp'});
+    assert.ok(await table.evaluate(el=>el.tHead.getBoundingClientRect().bottom <= el.tBodies[0].getBoundingClientRect().top+1));
     await assertCleanViewport(page, 'faculty-list-' + viewport.width, output + '/faculty-list-' + viewport.width + '.png');
     await assertNoA11yViolations(page, 'faculty-list-' + viewport.width);
+    await button(page,'Kiểm tra và ký').click();
+    await page.locator('[data-rendered-file="800"]').waitFor();
+    await assertPinnedReader(page);
+    await assertCleanViewport(page,'faculty-reader-'+viewport.width,output+'/faculty-reader-'+viewport.width+'.png');
+    await assertNoA11yViolations(page,'faculty-reader-'+viewport.width);
   });
 }
 
@@ -143,14 +145,13 @@ for (const [reason, minutes] of [['khác lớp', { classRoundId: '191' }], ['sai
     state.minutes = minutes;
     const page = await facultyPage(t, state);
     await page.goto(harness.origin + '/don-vi/drl?classRoundId=190&minutesDocumentId=701&summaryDocumentId=702');
-    await button(page, 'Xem biên bản').click();
     const invalid = page.getByRole('alert');
     await invalid.or(page.locator('[data-rendered-file="800"]')).first().waitFor();
     assert.equal(await invalid.count(), 1);
     assert.equal(await page.locator('[data-rendered-file="800"]').count(), 0);
-    await button(page, 'Xem bảng tổng hợp').click();
-    await button(page, 'Ký').waitFor();
-    assert.equal(await button(page, 'Ký').isEnabled(), false);
+    await page.getByRole('button',{name:/^Bảng tổng hợp/}).click();
+    await button(page, 'Ký bảng tổng hợp').waitFor();
+    assert.equal(await button(page, 'Ký bảng tổng hợp').isEnabled(), false);
     assert.equal(state.postCount, 0);
   });
 }
@@ -159,15 +160,15 @@ test('DRL-112 · biên bản đổi thẻ khi chuyển về bảng tổng hợp 
   const { state } = scenario();
   const page = await facultyPage(t, state);
   await page.goto(harness.origin + '/don-vi/drl');
-  await button(page, 'Xem hồ sơ').click();
-  await button(page, 'Xem biên bản').click();
+  await button(page,'Xem hồ sơ lớp').click();
+  await button(page, 'Kiểm tra và ký').click();
   await page.locator('[data-rendered-file="800"]').waitFor();
   state.minutesTag = '"updated-minutes"';
   await button(page, 'Xem bảng tổng hợp').click();
-  const sign = button(page, 'Ký');
+  const sign = button(page, 'Ký bảng tổng hợp');
   await sign.waitFor();
   assert.equal(await sign.isEnabled(), false);
-  await button(page, 'Xem biên bản').click();
+  await page.getByRole('button',{name:/^Biên bản/}).click();
   await page.locator('[data-rendered-file="800"]').waitFor();
   await button(page, 'Xem bảng tổng hợp').click();
   await sign.click();
@@ -178,11 +179,14 @@ test('DRL-112 · biên bản đổi thẻ khi chuyển về bảng tổng hợp 
 test('DRL-112 · trở về đúng trang và số dòng sau khi xem hồ sơ Khoa', async t => {
   const { state } = scenario();
   const page = await facultyPage(t, state);
-  await page.goto(harness.origin + '/don-vi/drl?page=2&size=50');
-  await button(page, 'Xem hồ sơ').click();
-  await button(page, 'Về danh sách văn bản').click();
-  await button(page, 'Xem hồ sơ').waitFor();
-  assert.equal(new URL(page.url()).search, '?page=2&size=50');
+  state.many=true;
+  await page.goto(harness.origin + '/don-vi/drl?tab=ho-so&page=2&size=50');
+  await page.getByRole('rowheader',{name:/Lớp 100/}).waitFor();
+  await button(page, 'Kiểm tra và ký').click();
+  await button(page, 'Danh sách hồ sơ').click();
+  await button(page, 'Kiểm tra và ký').waitFor();
+  await page.getByRole('rowheader',{name:/Lớp 100/}).waitFor();
+  assert.equal(await button(page,'Kiểm tra và ký').count(),1);
 });
 
 test('DRL-112 · POST mất phản hồi được phục hồi bằng GET, không gửi lặp mù', async t => {
@@ -192,14 +196,13 @@ test('DRL-112 · POST mất phản hồi được phục hồi bằng GET, khôn
     permissions: ['drl.unit.read'], contextualAreas: { DRL: { DON_VI: { mode: 'ACTIVE', roleAccess: [{ roleCode: 'KHOA', mode: 'ACTIVE' }], navPermissions: ['drl.unit.read'] } } }, handleApi: state.handleApi,
   });
   await page.goto(harness.origin + '/don-vi/drl?page=0&size=20');
-  await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).click();
-  await page.getByRole('heading', { name: 'Bảng tổng hợp kết quả ĐRL', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Xem biên bản', exact: true }).click();
+  await button(page,'Xem hồ sơ lớp').click();
+  await button(page,'Kiểm tra và ký').click();
   await page.locator('[data-rendered-file="800"]').waitFor();
   await page.getByRole('button', { name: 'Xem bảng tổng hợp', exact: true }).click();
   await page.locator('[data-rendered-file="801"]').waitFor();
-  await page.getByRole('button', { name: 'Ký', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Ký', exact: true }).click();
+  await page.getByRole('button', { name: 'Ký bảng tổng hợp', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Ký bảng tổng hợp', exact: true }).click();
   await page.getByRole('dialog', { name: 'Xác nhận ký văn bản', exact: true }).getByRole('button', { name: 'Xác nhận ký', exact: true }).click();
   await page.getByRole('alert').getByText(/Chưa xác định được kết quả/).waitFor();
   assert.equal(state.postCount, 1);
@@ -221,23 +224,24 @@ test('DRL-117 · đổi đại diện Khoa khi đang mở phiếu phải ẩn d�
       navPermissions: ['drl.unit.read'] } } },
   });
   await page.goto(harness.origin + '/don-vi/drl');
-  await page.getByRole('button', { name: 'Xem điểm', exact: true }).click();
+  await button(page,'Công nghệ thông tin 1').click();
+  await button(page,'Xem bảng điểm lớp').click();
   await page.getByText('SV01 · Demo').waitFor();
   await page.getByRole('button', { name: 'Xem phiếu', exact: true }).click();
-  await page.getByText('Chưa có lớp trong phạm vi này.').waitFor();
+  await page.getByText('Chưa có đợt đánh giá').waitFor();
   await page.getByText('SV01 · Demo').waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Kiểm tra và ký', exact: true }).waitFor({ state: 'detached' });
 });
 
 async function readyForSignature(t, state, viewport) {
   const page = await facultyPage(t, state, viewport);
   await page.goto(harness.origin + '/don-vi/drl');
-  await button(page, 'Xem hồ sơ').click();
-  await button(page, 'Xem biên bản').click();
+  await button(page,'Xem hồ sơ lớp').click();
+  await button(page, 'Kiểm tra và ký').click();
   await page.locator('[data-rendered-file="800"]').waitFor();
   await button(page, 'Xem bảng tổng hợp').click();
   await page.locator('[data-rendered-file="801"]').waitFor();
-  await button(page, 'Ký').click();
+  await button(page, 'Ký bảng tổng hợp').click();
   await button(page.getByRole('dialog'), 'Xác nhận ký').click();
   return page;
 }
@@ -300,7 +304,7 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     }
     if (index === 0) {
       await page.getByRole('complementary', { name: 'Thông tin ký số' }).getByText('Chờ lưu bản ký', { exact: true }).waitFor();
-      await button(page, 'Xem biên bản').click();
+      await page.getByRole('button',{name:/^Biên bản/}).click();
       await page.locator('[data-rendered-file="800"]').waitFor();
       assert.equal(await replay.count(), 0);
       await button(page, 'Xem bảng tổng hợp').click();
@@ -319,3 +323,30 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     await assertNoA11yViolations(page, 'faculty-signing-' + viewport.width);
   });
 }
+
+test('Khoa · đã công bố chỉ xem hồ sơ và kết quả',async t=>{
+  const {state}=scenario();
+  state.archive=true;
+  state.signed=true;
+  const page=await facultyPage(t,state);
+  await page.goto(harness.origin+'/don-vi/drl');
+  await button(page,'Xem bảng điểm').waitFor();
+  await page.getByRole('tab',{name:'Hồ sơ lớp'}).click();
+  await button(page,'Xem hồ sơ').click();
+  await page.locator('[data-rendered-file="802"]').waitFor();
+  assert.equal(await button(page,'Ký bảng tổng hợp').count(),0);
+  assert.equal(state.postCount,0);
+});
+
+test('Khoa · đổi đợt từ tiến độ sang lịch sử', async t => {
+  const {state} = scenario();
+  state.multiple = true;
+  const page = await facultyPage(t,state);
+  await page.goto(harness.origin + '/don-vi/drl');
+  await page.getByRole('button',{name:'Công nghệ thông tin 1'}).waitFor();
+  await button(page,'Đổi đợt').click();
+  await page.getByRole('dialog').getByRole('button',{name:/Đợt cũ/}).click();
+  await button(page,'Xem bảng điểm').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('roundId'),'2410');
+  assert.equal(await button(page,'Kiểm tra và ký').count(),0);
+});

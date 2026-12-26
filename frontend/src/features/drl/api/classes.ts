@@ -4,9 +4,17 @@ import { isUtcTimestamp } from '../shared/roundTime';
 import { checkedId, isActions, isCount, isId, isLabel, pagination, type DrlPageMeta } from './codec';
 import { validPersonalForm, type Lifecycle, type PinnedForm } from './personal';
 
+import type { SigningState } from './signing';
+
 export type ClassStatus = 'ALL' | 'WAITING_SELF' | 'WAITING_CLASS' | 'CLASS_SAVED' | 'BLOCKING';
 export type ClassSource = 'LT_CHAM' | 'KHONG_TU_DANH_GIA';
 export interface ClassItem {
+  readRoles: ('gvcn' | 'lop_truong')[];
+  semesterCode: string | null;
+  publishedAt: string | null;
+  handover: { dossierCreatedAt:string|null; submittedAt:string|null; facultySignedAt:string|null;
+    advisorMinutes:SigningState|null; advisorSummary:SigningState|null;
+    leaderMinutes:SigningState|null; leaderSummary:SigningState|null } | null;
   classRoundId: string; roundId: string; semesterId: string; classId: string; facultyId: string;
   classCode: string | null; className: string | null; facultyName: string | null; semesterName: string | null;
   roundCode: string; roundName: string; roundStatus: 'OPEN' | 'PUBLISHED'; classLeaderName: string | null; advisorName: string | null;
@@ -35,8 +43,19 @@ const time = (value: unknown) => typeof value === 'string' && Number.isFinite(Da
 const optionalTime = (value: unknown) => value === null || time(value);
 const optionalCount = (value: unknown) => value === null || isCount(value);
 const source = (value: unknown) => value === null || value === 'LT_CHAM' || value === 'KHONG_TU_DANH_GIA';
+function validMilestones(item: ClassItem) {
+  const h = item.handover;
+  return (item.readRoles === undefined || Array.isArray(item.readRoles) && item.readRoles.length > 0
+      && item.readRoles.every(role => role==='gvcn' || role==='lop_truong'))
+    && (item.semesterCode == null || typeof item.semesterCode==='string')
+    && (item.publishedAt == null || time(item.publishedAt))
+    && (h == null || item.scoreVisible && [h.dossierCreatedAt,h.submittedAt,h.facultySignedAt].every(optionalTime)
+      && [h.advisorMinutes,h.advisorSummary,h.leaderMinutes,h.leaderSummary].every(state => state===null ||
+        ['SIGNED','PREPARED','PENDING_SAVE','PENDING_RECONCILIATION','IN_PROGRESS'].includes(state))
+      && (!h.submittedAt || !!h.dossierCreatedAt) && (!h.facultySignedAt || !!h.submittedAt));
+}
 function validClass(item: ClassItem): boolean {
-  return isId(item?.classRoundId) && isId(item.roundId) && isId(item.semesterId) && isId(item.classId) && isId(item.facultyId)
+  return isId(item?.classRoundId) && validMilestones(item) && isId(item.roundId) && isId(item.semesterId) && isId(item.classId) && isId(item.facultyId)
     && [item.classCode, item.className, item.facultyName, item.semesterName, item.classLeaderName, item.advisorName].every(isLabel)
     && typeof item.roundCode === 'string' && typeof item.roundName === 'string' && ['OPEN', 'PUBLISHED'].includes(item.roundStatus)
     && [item.selfStartAt, item.commonSelfDeadline, item.classStartAt, item.classDeadline, item.serverTime].every(time)

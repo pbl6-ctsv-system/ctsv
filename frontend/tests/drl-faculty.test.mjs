@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/faculty.ts');
-resolver.deregister();
+import { importTs } from './drl-import.mjs';
+const api = await importTs('../src/features/drl/api/faculty.ts');
 const signal = new AbortController().signal;
 const row = { roundId: '9', roundCode: '2026', classRoundId: '81', classCode: '23A', className: 'Lớp 23A',
   submittedToFacultyAt: '2026-12-20T18:30:00Z', facultySignedAt: null, minutesDocumentId: '101', summaryDocumentId: '102', allowedActions: [] };

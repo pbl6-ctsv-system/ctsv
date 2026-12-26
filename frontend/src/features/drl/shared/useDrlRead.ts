@@ -50,3 +50,9 @@ export function useDrlRead<T>(load: Read<T>, enabled = true, refresh = 0) {
     retry: () => setRetryCount(count => count + 1),
   };
 }
+
+export function useScopeCheck(error: Error | undefined, onLost: () => void) {
+  useEffect(() => {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) onLost();
+  }, [error, onLost]);
+}

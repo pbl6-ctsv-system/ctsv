@@ -3,7 +3,7 @@ package pbl6.ctsv.drl.service.assignment;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.authz.DrlAccess;
@@ -60,8 +60,8 @@ public final class DrlAssignmentReader {
     }
 
     public DrlView view(long actor, long roundId, Long classRoundId, Long facultyRoundId) {
-        return read(actor, roundId, classRoundId, facultyRoundId,
-                snapshot -> render(snapshot, classRoundId, facultyRoundId, false).view());
+        return read(actor, roundId, classRoundId, facultyRoundId, false,
+                (snapshot, manage) -> render(snapshot, classRoundId, facultyRoundId, false, null, manage).view());
     }
 
     Representation render(Snapshot snapshot, Long classRoundId, Long facultyRoundId, boolean forPrecondition) {
@@ -70,11 +70,16 @@ public final class DrlAssignmentReader {
 
     Representation render(Snapshot snapshot, Long classRoundId, Long facultyRoundId, boolean forPrecondition,
                           AssignmentStaff preloadedServing) {
+        return render(snapshot, classRoundId, facultyRoundId, forPrecondition, preloadedServing, true);
+    }
+
+    private Representation render(Snapshot snapshot, Long classRoundId, Long facultyRoundId, boolean forPrecondition,
+                                  AssignmentStaff preloadedServing, boolean manage) {
         Round round = snapshot.round();
         var rows = snapshot.rows();
         boolean draft = round.status() == RoundStatus.DRAFT;
         boolean detail = classRoundId != null || facultyRoundId != null;
-        boolean tagged = forPrecondition || draft || (round.status() == RoundStatus.OPEN && detail);
+        boolean tagged = manage && (forPrecondition || draft || (round.status() == RoundStatus.OPEN && detail));
         byte[] version = tagged ? store.version(round.id(), classRoundId, facultyRoundId) : null;
         Facts facts;
         if (classRoundId != null) {
@@ -87,16 +92,16 @@ public final class DrlAssignmentReader {
         DrlView view;
         boolean started = false;
         if (classRoundId != null) {
-            var item = DrlAssignmentViews.classroom(round, rows.getFirst(), facts, snapshot.prepared());
+            var item = DrlAssignmentViews.classroom(round, rows.getFirst(), facts, snapshot.prepared(), manage);
             view = DrlView.render(mapper, item, "assignment-class", classRoundId, version, tagged);
         } else if (facultyRoundId != null) {
-            var item = DrlAssignmentViews.faculty(round, rows, facts, snapshot.prepared());
+            var item = DrlAssignmentViews.faculty(round, rows, facts, snapshot.prepared(), manage);
             view = DrlView.render(mapper, item, "assignment-faculty", facultyRoundId, version, tagged);
         } else {
             var opening = draft ? store.opening(round.id(),
                     students.semesterIdentities(Set.of(round.semesterId())).get(round.semesterId())) : null;
             started = opening != null && opening.started();
-            view = DrlView.render(mapper, DrlAssignmentViews.overview(round, rows, facts, opening, snapshot.prepared()),
+            view = DrlView.render(mapper, DrlAssignmentViews.overview(round, rows, facts, opening, snapshot.prepared(), manage),
                     "assignments", round.id(), version, tagged);
         }
         return new Representation(view, version, facts, started);
@@ -105,7 +110,7 @@ public final class DrlAssignmentReader {
     public Options options(long actor, long roundId, Role role, long scopeId, AdvisorScope advisorScope,
                            String keyword, int page, int size) {
         boolean faculty = role == Role.REPRESENTATIVE;
-        return read(actor, roundId, faculty ? null : scopeId, faculty ? scopeId : null, snapshot -> {
+        return read(actor, roundId, faculty ? null : scopeId, faculty ? scopeId : null, true, (snapshot, manage) -> {
             requireSelectable(snapshot, role);
             Scope row = snapshot.rows().getFirst();
             long sourceId = faculty ? row.facultyId() : row.evaluationClassId();
@@ -146,17 +151,26 @@ public final class DrlAssignmentReader {
                 ? documents.load(rows) : DrlAssignmentDocuments.Prepared.EMPTY);
     }
 
-    private <T> T read(long actor, long roundId, Long classRoundId, Long facultyRoundId, Function<Snapshot, T> query) {
+    private boolean permission(long actor, boolean options) {
+        if (!options) return DrlAccess.requireSavedReader(authz, actor);
         DrlAccess.requireManage(authz, actor);
+        return true;
+    }
+
+    private <T> T read(long actor, long roundId, Long classRoundId, Long facultyRoundId, boolean options,
+                       BiFunction<Snapshot, Boolean, T> query) {
+        permission(actor, options);
         // Publication is terminal. Decide whether the first operation in the transaction needs the live gate.
         boolean historical = store.published(roundId);
         try {
             return read.execute(tx -> {
                 var source = historical ? null : references.openSnapshot();
                 Round round = store.lockRound(roundId);
-                DrlAccess.requireManage(authz, actor);
-                var result = query.apply(snapshot(round, classRoundId, facultyRoundId, source));
-                DrlAccess.requireManage(authz, actor);
+                boolean manage = permission(actor, options);
+                var result = query.apply(snapshot(round, classRoundId, facultyRoundId, source), manage);
+                if (permission(actor, options) != manage) {
+                    throw DrlProblem.publicFailure(403, "PERMISSION_REVOKED_OR_CHANGED");
+                }
                 return result;
             });
         } catch (ReadUnavailable unavailable) {

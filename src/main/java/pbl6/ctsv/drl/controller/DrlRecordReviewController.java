@@ -33,7 +33,8 @@ public final class DrlRecordReviewController {
 
     @GetMapping("/{roundId}/lop")
     ResponseEntity<DrlReviewResponse.Collection> list(HttpServletRequest request, @PathVariable String roundId) {
-        long actor = review(request);
+        long actor = actor(request);
+        DrlRecordReviewService.requireListReader(authz, actor);
         requireQuery(request, Set.of("page", "size"));
         return headers(ResponseEntity.ok()).body(service.list(id(roundId, "roundId"), page(request), size(request), actor));
     }

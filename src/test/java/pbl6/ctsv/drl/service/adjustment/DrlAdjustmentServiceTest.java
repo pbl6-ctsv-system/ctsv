@@ -161,7 +161,7 @@ class DrlAdjustmentServiceTest {
     private void openClassWithLockedBallot() {
         when(classes.find(2)).thenReturn(Optional.of(new Classroom(2, 4, 1, 5, 6, 7, 8, null, null,
                 "RL", "Đợt", RoundStatus.OPEN, null, null, null, null, Instant.EPOCH, true, Instant.EPOCH)));
-        when(reviews.require(1, 2)).thenReturn(new DrlReviewRepository.Row(2, 5, true, "2026-11-30T00:00:00Z", null, null));
+        when(reviews.require(1, 2)).thenReturn(new DrlReviewRepository.Row(2, 5, true, "2026-11-30T00:00:00Z", null, null, 7, 8));
         when(store.require(2, 3)).thenReturn(new ScoreRow(3, 10, "40.0", "LT_CHAM", "Kém", null, "40.0", "Kém", false));
         when(forms.load(8)).thenReturn(new Detail("8", "RL", 1, null, null, "Test", "100.0", null,
                 List.of(), List.of(new Rating("0.0", "Kém"), new Rating("50.0", "Trung bình"))));

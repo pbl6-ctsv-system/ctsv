@@ -44,6 +44,7 @@ export function classFixture(options = {}) {
     rows[0] = { ...rows[0], classScored: true, classScoredAt: new Date(now - 60000).toISOString(), classTotal: '0.0', finalScore: '0.0', blockingReasons: [] };
   }
   if (options.rows) rows = options.rows;
+  context.readRoles = [options.readOnly ? 'gvcn' : 'lop_truong'];
   if (options.readOnly) context.lockOverviewAvailable = false;
   if (!context.scoreVisible) {
     context = { ...context, classScoredCount: null, expiredUnconfirmedCount: null, completedCount: null, blockerCount: null, lockOverviewAvailable: false };
@@ -61,6 +62,9 @@ export function classFixture(options = {}) {
       if (options.readDenied && method === 'GET') return problem(route, 403, 'PERMISSION_DENIED');
       if (failReads && method === 'GET') return problem(route, 500, 'INTERNAL_ERROR');
       if (url.pathname === classEndpoint && method === 'GET') {
+        if (options.historyFailure && url.searchParams.get('roundLifecycle') === 'HISTORY') {
+          return problem(route, 500, 'INTERNAL_ERROR');
+        }
         const item = url.searchParams.get('roundLifecycle') === 'HISTORY' ? { ...context, roundName: 'Đợt đã công bố', roundStatus: 'PUBLISHED', lockOverviewAvailable: false, allowedActions: [] } : context;
         const items = options.pagedClasses ? [...Array.from({ length: 20 }, (_, index) => ({ ...item, classRoundId: String(900 + index), roundId: String(700 - index), className: 'Lớp thử nghiệm ' + (index + 1) })), item] : [item];
         return route.fulfill({ json: collection(url, options.empty ? [] : items, [], { scope: 'LOP' }) });

@@ -116,10 +116,13 @@
 }
 
 /* DRL-only table skin; keep the shared kit and other modules unchanged. */
-.tableFrame {
+.dividedTable, .tableFrame {
   --ed-drl-table-head: var(--ed-accent);
   --ed-drl-table-head-text: var(--ed-accent-on);
   --ed-drl-table-head-divider: color-mix(in srgb, var(--ed-drl-table-head-text) 65%, transparent);
+}
+
+.tableFrame {
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--ed-border-strong);
@@ -149,7 +152,7 @@
   vertical-align: middle;
 }
 
-.tableFrame thead th + th {
+.dividedTable thead th + th, .tableFrame thead th + th {
   border-inline-start: 1px solid var(--ed-drl-table-head-divider);
 }
 
@@ -166,6 +169,10 @@
   outline-offset: 2px;
 }
 
+.dividedTable tbody :is(th, td):where(:not(:first-child)) {
+  border-inline-start: var(--drl-column-line, 1px) solid var(--ed-border);
+}
+
 @media (min-width: 641px) {
   .tableFrame tbody :is(th, td) {
     border: 0;
@@ -174,8 +181,8 @@
     vertical-align: middle;
   }
 
-  .tableFrame tbody :is(th, td):where(:not(:last-child)) {
-    border-inline-end: 1px solid var(--ed-border);
+  .tableFrame tbody :is(th, td):where(:not(:first-child)) {
+    border-inline-start: 1px solid var(--ed-border);
   }
 
   .tableFrame tbody:last-child tr:last-child > :is(th, td) {
@@ -235,3 +242,5 @@
     flex-basis: 30%;
   }
 }
+
+.backArrow { transform: rotate(180deg); flex: none; vertical-align: middle; }

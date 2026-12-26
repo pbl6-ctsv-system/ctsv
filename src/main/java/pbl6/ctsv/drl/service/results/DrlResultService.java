@@ -1,20 +1,26 @@
 package pbl6.ctsv.drl.service.results;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.dto.DrlPaging;
+import pbl6.ctsv.drl.dto.DrlWire;
 import pbl6.ctsv.drl.dto.results.DrlResults.*;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
 import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
 import pbl6.ctsv.drl.repository.results.DrlResultRepository;
+import pbl6.ctsv.drl.repository.results.DrlResultRepository.GroupCount;
 import pbl6.ctsv.drl.repository.results.DrlResultRepository.Row;
+import pbl6.ctsv.drl.repository.results.DrlResultRepository.Scope;
+import pbl6.ctsv.drl.repository.results.DrlResultRepository.Selection;
 import pbl6.ctsv.drl.service.scoring.DrlScoring;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
@@ -58,15 +64,15 @@ public final class DrlResultService {
         require(authz.checkManagement(actor, DRL, "drl.round.read"));
     }
 
-    private boolean reviewer(UserIdentity actor, Long round) {
+    private void requireReviewer(UserIdentity actor, Long round) {
         if (round == null) {
             requireUnit(actor);
-            return false;
+            return;
         }
         var review = authz.checkManagement(actor.userId(), DRL, "drl.record.review");
         var adjust = authz.checkManagement(actor.userId(), DRL, "drl.record.adjust");
         if ((review != null && review.allowed()) || (adjust != null && adjust.allowed())) {
-            return true;
+            return;
         }
         var approve = authz.checkManagement(actor.userId(), DRL, "drl.round.approve");
         if (approve == null || !approve.allowed()) {
@@ -77,7 +83,6 @@ public final class DrlResultService {
             }
             require(approve);
         }
-        return false;
     }
 
     long requireUnit(UserIdentity actor) {
@@ -96,36 +101,127 @@ public final class DrlResultService {
     private Page<Semester> readSemesters(long actor, int page, int size) {
         requireRead(actor);
         var all = store.semesters();
-        var ids = all.stream().skip((long) page * size).limit(size).toList();
-        var terms = students.semesterIdentities(java.util.Set.copyOf(ids));
+        var terms = students.semesterIdentities(Set.copyOf(all));
+        if (!terms.keySet().containsAll(all)) throw missingReference();
+        var ids = all.stream().sorted(java.util.Comparator.comparing((Long key) -> terms.get(key).code(),
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .skip((long) page * size).limit(size).toList();
         var items = ids.stream().map(key -> {
             var term = terms.get(key);
-            if (term == null) {
-                throw missingReference();
-            }
             return new Semester(id(key), term.code(), term.name(), List.of());
         }).toList();
         requireRead(actor);
         return new Page<>(items, DrlPaging.of(page, size, all.size()), List.of(), meta("QUAN_LY"));
     }
 
-    public Page<SemesterResult> semester(long actor, long semester, int page, int size) {
-        return tx.execute(status -> readSemester(actor, semester, page, size));
+    public record Query(String keyword, Long faculty, Long classId, Long round, String rating) {
+        boolean matches(Scope row) {
+            return (faculty == null || faculty == row.faculty()) && (classId == null || classId == row.classId())
+                    && (round == null || round == row.round());
+        }
     }
 
-    private Page<SemesterResult> readSemester(long actor, long semester, int page, int size) {
+    public Page<SemesterResult> semester(long actor, long semester, int page, int size) {
+        return semester(actor, semester, page, size, new Query(null, null, null, null, null));
+    }
+
+    public Page<SemesterResult> semester(long actor, long semester, int page, int size, Query query) {
+        return tx.execute(status -> readSemester(actor, semester, page, size, query));
+    }
+
+    private Page<SemesterResult> readSemester(long actor, long semester, int page, int size, Query query) {
         requireRead(actor);
         var rounds = store.publishedRounds(semester);
         var counts = store.distribution(rounds);
         long total = counts.stream().mapToLong(DrlResultRepository.Count::total).sum();
-        var rows = results(store.published(rounds, page, size)).stream()
+        var buckets = distribution(counts, total);
+        var scopes = store.scopes(rounds);
+        String keyword = DrlWire.fold(query.keyword()).strip();
+        if (keyword.length() > 200 || query.rating() != null && buckets.stream().noneMatch(b -> b.label().equals(query.rating()))) {
+            throw DrlProblem.invalidRequest("Từ khóa hoặc xếp loại không hợp lệ.");
+        }
+        Selection selection;
+        if (!keyword.isEmpty()) {
+            selection = search(rounds, keyword, page, size);
+        } else if (query.faculty() != null || query.classId() != null || query.round() != null || query.rating() != null) {
+            var roots = scopes.stream().filter(query::matches).map(Scope::root).toList();
+            selection = store.filtered(roots, query.rating(), page, size);
+        } else {
+            selection = new Selection(store.published(rounds, page, size), total);
+        }
+        var rows = results(selection.rows()).stream()
                 .map(row -> new SemesterResult(row.roundId(), row.classRoundId(), row.classCode(), row.studentId(),
                         row.studentCode(), row.studentName(), row.finalScore(), row.finalRating(), row.published(), List.of()))
                 .toList();
+        var classes = semesterClasses(scopes);
         requireRead(actor);
-        return new Page<>(rows, DrlPaging.of(page, size, total), List.of(),
+        return new Page<>(rows, DrlPaging.of(page, size, selection.total()), List.of(),
                 Map.of("moduleCode", "DRL", "scope", "QUAN_LY", "semesterId", id(semester),
-                        "distribution", distribution(counts, total)));
+                        "distribution", buckets, "semesterTotal", total, "classes", classes));
+    }
+
+    private Selection search(List<Long> rounds, String keyword, int page, int size) {
+        var ids = store.publishedStudents(rounds);
+        var people = students.studentIdentities(Set.copyOf(ids));
+        var matches = new ArrayList<Long>();
+        var partial = new ArrayList<Long>();
+        for (long key : ids) {
+            var person = people.get(key);
+            if (person == null) throw missingReference();
+            String code = DrlWire.fold(person.mssv());
+            if (code.equals(keyword)) matches.add(key);
+            else if (code.contains(keyword) || DrlWire.fold(person.fullName()).contains(keyword)) partial.add(key);
+        }
+        matches.addAll(partial);
+        var slice = matches.stream().skip((long) page * size).limit(size).toList();
+        var scores = store.byStudent(rounds, slice).stream().collect(Collectors.toMap(Row::student, row -> row));
+        if (!scores.keySet().containsAll(slice)) throw missingReference();
+        return new Selection(slice.stream().map(scores::get).toList(), matches.size());
+    }
+
+    private List<SemesterClass> semesterClasses(List<Scope> scopes) {
+        if (scopes.isEmpty()) return List.of();
+        var classes = students.classIdentities(scopes.stream().map(Scope::classId).collect(Collectors.toSet()));
+        var units = students.unitIdentities(scopes.stream().map(Scope::faculty).collect(Collectors.toSet()));
+        return scopes.stream().map(row -> {
+            var cls = classes.get(row.classId());
+            var unit = units.get(row.faculty());
+            if (cls == null || unit == null) throw missingReference();
+            return new SemesterClass(id(row.root()), id(row.classId()), cls.code(), cls.name(),
+                    id(row.faculty()), unit.name(), id(row.round()), row.code(), row.name());
+        }).toList();
+    }
+
+    public Statistics statistics(long actor, long semester) {
+        return statistics(actor, semester, null);
+    }
+
+    public Statistics statistics(long actor, long semester, Long round) {
+        return tx.execute(status -> {
+            requireRead(actor);
+            var rounds = store.publishedRounds(semester);
+            if (round != null && !rounds.contains(round)) throw DrlProblem.notFound();
+            var rows = store.groups(round == null ? rounds : List.of(round));
+            var all = group(null, null, rows);
+            var faculties = rows.stream().collect(Collectors.groupingBy(GroupCount::faculty, LinkedHashMap::new,
+                    Collectors.toList())).entrySet().stream().map(e -> group(e.getKey(), null, e.getValue())).toList();
+            record Key(long faculty, long classId) {}
+            var classes = rows.stream().collect(Collectors.groupingBy(row -> new Key(row.faculty(), row.classId()),
+                    LinkedHashMap::new, Collectors.toList())).entrySet().stream()
+                    .map(e -> group(e.getKey().faculty(), e.getKey().classId(), e.getValue())).toList();
+            long total = round == null ? all.total() : store.distribution(rounds).stream()
+                    .mapToLong(DrlResultRepository.Count::total).sum();
+            var catalog = semesterClasses(store.scopes(rounds));
+            requireRead(actor);
+            return new Statistics(id(semester), total, id(round), all.total(), catalog,
+                    all.distribution(), faculties, classes, List.of());
+        });
+    }
+
+    private static Group group(Long faculty, Long classId, List<GroupCount> rows) {
+        long total = rows.stream().mapToLong(GroupCount::total).sum();
+        var counts = rows.stream().map(row -> new DrlResultRepository.Count(row.label(), row.total())).toList();
+        return new Group(id(faculty), id(classId), total, distribution(counts, total));
     }
 
     static List<Bucket> distribution(List<DrlResultRepository.Count> counts, long total) {
@@ -137,7 +233,7 @@ public final class DrlResultService {
             if (!levels.containsKey(count.label())) {
                 throw DrlProblem.conflict("DRL_ROUND_RATING_SCALE_INVALID", "Xếp loại đã công bố không thuộc sáu mức quy định.");
             }
-            levels.put(count.label(), count.total());
+            levels.merge(count.label(), count.total(), Long::sum);
         }
         return levels.entrySet().stream().map(entry -> new Bucket(entry.getKey(), entry.getValue(), total,
                 DrlScoring.percentage(entry.getValue(), total), DrlScoring.ROUNDING_NOTE)).toList();
@@ -171,7 +267,7 @@ public final class DrlResultService {
     }
 
     private DrlClassRepository.Classroom lock(UserIdentity actor, Long round, long root, Long ballot) {
-        reviewer(actor, round);
+        requireReviewer(actor, round);
         var initial = classes.find(root).filter(row -> round == null || round == row.roundId())
                 .orElseThrow(DrlProblem::notFound);
         classes.lockClass(initial, false);
@@ -193,8 +289,8 @@ public final class DrlResultService {
                 throw DrlProblem.notFound();
             }
         } else {
-            boolean review = reviewer(actor, round);
-            if (row.roundId() != round || state.facultySignedAt() == null || !review && state.ctsvConfirmedAt() == null) {
+            requireReviewer(actor, round);
+            if (row.roundId() != round || state.facultySignedAt() == null) {
                 throw DrlProblem.notFound();
             }
         }

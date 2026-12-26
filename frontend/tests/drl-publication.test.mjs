@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const hook = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/publication.ts');
-hook.deregister();
+const api = await importTs('../src/features/drl/api/publication.ts');
 
 const signal = new AbortController().signal;
 const ready = { roundId: '7', published: false, classCount: 2, sentCount: 2, signedCount: 2,

@@ -45,18 +45,29 @@ class DrlReconciliationWebTest {
     }
 
     @Test
+    void rejectInvalidQueueFilters() throws Exception {
+        for (var key : List.of("facultyCode", "roundId", "keyword")) {
+            mvc.perform(as(get(ROOT).param(key, " "))).andExpect(status().isBadRequest());
+            mvc.perform(as(get(ROOT).param(key, "1", "2"))).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void queueAndDetailExposeOnlyWhitelistedMetadataAndDetailTag() throws Exception {
-        var row = new QueueRow("84", "SAVE", "PENDING_SAVE", NOW, NOW, false, List.of());
-        when(service.list(ACTOR, 0, 20, "SAVE")).thenReturn(new Queue(List.of(row), DrlPaging.of(0, 20, 1), List.of(), Map.of()));
+        var scope = new Context("3", "RL3", "HK I", "102", "21T", "IT", "CNTT", "BIEN_BAN", "gvcn");
+        var row = new QueueRow("84", "SAVE", "PENDING_SAVE", NOW, NOW, false, List.of(), scope);
+        when(service.list(ACTOR, 0, 20, new Filter("SAVE", null, null, null))).thenReturn(new Queue(List.of(row), DrlPaging.of(0, 20, 1), List.of(), Map.of()));
         mvc.perform(as(get(ROOT).param("phase", "SAVE"))).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store, private"))
                 .andExpect(jsonPath("$.items[0].attemptId").value("84"))
                 .andExpect(jsonPath("$.items[0].fence").doesNotExist())
                 .andExpect(jsonPath("$.items[0].allowedActions").isEmpty());
         when(service.get(ACTOR, 84)).thenReturn(new View(new AttemptDetail("84", "SAVE", "PENDING_SAVE", NOW, NOW,
-                false, List.of("retrySave"), FENCE, null, null), TAG));
+                false, List.of("retrySave"), FENCE, null, null, scope), TAG));
         mvc.perform(as(get(ROOT + "/84"))).andExpect(status().isOk()).andExpect(header().string("ETag", TAG))
                 .andExpect(jsonPath("$.fence").value(FENCE)).andExpect(jsonPath("$.allowedActions[0]").value("retrySave"))
+                .andExpect(jsonPath("$.context.className").value("21T"))
                 .andExpect(jsonPath("$.file").doesNotExist()).andExpect(jsonPath("$.reason").doesNotExist());
     }
 

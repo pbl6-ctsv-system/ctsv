@@ -2,7 +2,12 @@ package pbl6.ctsv.drl.service.adjustment;
 
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import pbl6.ctsv.drl.repository.adjustment.DrlAdjustmentRepository.Candidate;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentIdentity;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -68,6 +73,14 @@ public final class DrlAdjustmentService {
         grant(actor, adjustOnly);
     }
 
+    public boolean requireLookupPermission(long actor) {
+        var adjust = authz.checkManagement(actor, DRL, "drl.record.adjust");
+        if (adjust != null && adjust.allowed()) return true;
+        var approve = authz.checkManagement(actor, DRL, "drl.round.approve");
+        if (approve != null && approve.allowed()) return false;
+        throw DrlAccess.denied(adjust, approve);
+    }
+
     private Grant grant(long actor, boolean adjustOnly) {
         var decision = authz.checkManagement(actor, DRL, "drl.record.adjust");
         if (decision != null && decision.allowed()) {
@@ -97,10 +110,7 @@ public final class DrlAdjustmentService {
         var grant = grant(actor, write);
         var row = classes.find(root).filter(value -> value.roundId() == round && value.classLockedAt() != null)
                 .orElseThrow(DrlProblem::notFound);
-        var handover = reviews.require(round, root);
-        if (grant == Grant.APPROVE && handover.confirmedAt() == null) {
-            throw DrlProblem.notFound();
-        }
+        reviews.require(round, root);
         return new Access(row, grant == Grant.ADJUST && row.status() == RoundStatus.OPEN);
     }
 
@@ -122,6 +132,74 @@ public final class DrlAdjustmentService {
         });
     }
 
+    public record Filter(String keyword, Long faculty, Long root, Boolean adjusted) {
+        boolean includes(Candidate row) {
+            return (faculty == null || faculty == row.facultyRound()) && (root == null || root == row.root())
+                    && (adjusted == null || adjusted == row.adjusted());
+        }
+    }
+
+    public Lookup lookup(long actor, long round, Filter filter, int page, int size) {
+        return tx.execute(status -> {
+            boolean writable = requireLookupPermission(actor);
+            var scope = store.lookupScope(round);
+            var all = store.candidates(round);
+            if (!writable && all.isEmpty()) {
+                var read = authz.checkManagement(actor, DRL, "drl.round.read");
+                if (read == null || !read.allowed()) throw DrlProblem.notFound();
+            }
+            var scopes = new LinkedHashMap<Long, Candidate>();
+            for (var row : all) scopes.putIfAbsent(row.root(), row);
+            var options = lookupClasses(List.copyOf(scopes.values()));
+            String term = DrlWire.fold(filter.keyword());
+            var identities = term.isEmpty() ? Map.<Long, StudentIdentity>of() : names(all);
+            var matches = new ArrayList<Candidate>();
+            var partial = new ArrayList<Candidate>();
+            for (var row : all) {
+                if (term.isEmpty()) {
+                    if (filter.includes(row)) matches.add(row);
+                    continue;
+                }
+                var person = identities.get(row.student());
+                if (person == null) throw conflict();
+                String code = DrlWire.fold(person.mssv());
+                if (code.equals(term)) matches.add(row);
+                else if (code.contains(term) || DrlWire.fold(person.fullName()).contains(term)) partial.add(row);
+            }
+            matches.addAll(partial);
+            var slice = matches.stream().skip((long) page * size).limit(size).toList();
+            var people = term.isEmpty() ? names(slice) : identities;
+            var scores = store.pageScores(round, slice.stream().map(Candidate::ballot).toList(), scope.published());
+            var items = slice.stream().map(row -> {
+                var value = scores.get(row.ballot());
+                if (value == null || value.student() != row.student() || (value.office() != null) != row.adjusted())
+                    throw conflict();
+                return score(row.root(), writable && !scope.published(), value, people.get(row.student()));
+            }).toList();
+            var meta = new LookupMeta("DRL", "QUAN_LY", DrlWire.id(round), scope.maximum(), scope.published(), all.size(),
+                    all.stream().filter(Candidate::adjusted).count(), options);
+            return new Lookup(items, DrlPaging.of(page, size, matches.size()), List.of(), meta);
+        });
+    }
+
+    private Map<Long, StudentIdentity> names(List<Candidate> rows) {
+        return rows.isEmpty() ? Map.of() : students.studentIdentities(
+                rows.stream().map(Candidate::student).collect(Collectors.toSet()));
+    }
+
+    private List<LookupClass> lookupClasses(List<Candidate> rows) {
+        if (rows.isEmpty()) return List.of();
+        var labels = students.classIdentities(rows.stream().map(Candidate::classId).collect(Collectors.toSet()));
+        var units = students.unitIdentities(rows.stream().map(Candidate::unit).collect(Collectors.toSet()));
+        return rows.stream().map(row -> {
+            var label = labels.get(row.classId());
+            var unit = units.get(row.unit());
+            if (label == null || unit == null) throw conflict();
+            return new LookupClass(DrlWire.id(row.root()), label.code(), label.name(),
+                    DrlWire.id(row.facultyRound()), unit.name());
+        }).toList();
+    }
+
     public Collection<Score> scores(long actor, long round, long root, int page, int size) {
         return tx.execute(status -> {
             var access = lock(actor, round, root, null, false);
@@ -139,20 +217,20 @@ public final class DrlAdjustmentService {
 
     private List<Score> scores(Access access, List<ScoreRow> rows) {
         var names = students.studentIdentities(rows.stream().map(ScoreRow::student).collect(Collectors.toSet()));
-        return rows.stream().map(row -> {
-            var student = names.get(row.student());
-            if (student == null) {
-                throw conflict();
-            }
-            List<String> actions = List.of();
-            if (access.writable()) {
-                actions = row.office() == null ? List.of("adjust", "uploadDocument")
-                        : List.of("adjust", "uploadDocument", "correctAdjustment");
-            }
-            return new Score(DrlWire.id(row.ballot()), DrlWire.id(access.classroom().classRoundId()),
-                    DrlWire.id(row.student()), student.mssv(), student.fullName(), row.locked(), row.locked(),
-                    row.source(), row.classRating(), row.office(), row.total(), row.rating(), row.published(), actions);
-        }).toList();
+        return rows.stream().map(row -> score(access.classroom().classRoundId(), access.writable(),
+                row, names.get(row.student()))).toList();
+    }
+
+    private static Score score(long root, boolean writable, ScoreRow row, StudentIdentity student) {
+        if (student == null) throw conflict();
+        List<String> actions = List.of();
+        if (writable && !row.published()) {
+            actions = row.office() == null ? List.of("adjust", "uploadDocument")
+                    : List.of("adjust", "uploadDocument", "correctAdjustment");
+        }
+        return new Score(DrlWire.id(row.ballot()), DrlWire.id(root), DrlWire.id(row.student()),
+                student.mssv(), student.fullName(), row.locked(), row.locked(), row.source(), row.classRating(),
+                row.office(), row.total(), row.rating(), row.published(), actions);
     }
 
     public Collection<Entry> history(long actor, Target target, int page, int size) {

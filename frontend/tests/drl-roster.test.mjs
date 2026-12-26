@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../src/shared/auth/auth-client.mjs';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const resolver = registerTsExtensionHook();
-const rosterApi = await import('../src/features/drl/api/roster.ts');
-const selection = await import('../src/features/drl/roster/selection.ts');
-const errors = await import('../src/features/drl/roster/rosterErrors.ts');
-resolver.deregister();
+const rosterApi = await importTs('../src/features/drl/api/roster.ts');
+const selection = await importTs('../src/features/drl/roster/selection.ts');
+const errors = await importTs('../src/features/drl/roster/rosterErrors.ts');
 
 const ROUND_ID = '9007199254740993';
 const BASE = `/api/ctsv/drl/quan-ly/dot/${ROUND_ID}/danh-sach-xet`;
@@ -332,7 +330,7 @@ test('partially selected classes remain scoped to the faculty and row counts exc
   const saved = new Map([['13', '34']]);
   const picked = new Set(['13', '30']);
   const { rows } = selection.filterRoster([combined, regular], selection.emptyFilters());
-  const view = selection.groupRoster(rows, picked, 'partial', saved);
+  const view = selection.groupRoster(rows.filter(row => row.facultyId === '8'), picked, saved);
   assert.equal(view.faculties.length, 1);
   assert.equal(view.faculties[0].id, '8');
   assert.equal(view.faculties[0].count, 2);
@@ -341,11 +339,11 @@ test('partially selected classes remain scoped to the faculty and row counts exc
   assert.equal(view.classCount, 1);
   const added = selection.pickStudents(picked, selection.visibleIds(view.faculties), true);
   assert.deepEqual(selection.selectionDelta(saved, added), { addStudentIds: ['30', '20'], removeBallotIds: [] });
-  const all = selection.groupRoster(rows, added, 'complete', saved);
+  const all = selection.groupRoster(rows, added, saved);
   assert.equal(all.classCount, 2);
   assert.equal(all.count, 3);
   assert.equal(all.selected, 3);
-  assert.equal(selection.groupRoster(rows, added, 'none', saved).count, 0);
+  assert.equal(selection.groupRoster(rows, new Set(), saved).selected, 0);
 });
 
 test('reloading a stale preview preserves explicit picks without removing concurrent additions or replacement ballots', () => {

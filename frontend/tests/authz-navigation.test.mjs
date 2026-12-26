@@ -375,7 +375,7 @@ test('recognizes lazy legacy URLs, handles degradedModules on dynamic scopes, pi
       {
         id: 'drl-results',
         slug: 'ket-qua',
-        label: 'Kết quả & Thống kê',
+        label: 'Thống kê',
         requiredPermissions: ['drl.round.read'],
       },
       {

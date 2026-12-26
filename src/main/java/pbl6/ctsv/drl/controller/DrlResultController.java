@@ -41,13 +41,35 @@ public final class DrlResultController {
 
     @GetMapping(TERMS + "/{semesterId}")
     ResponseEntity<Page<SemesterResult>> semester(HttpServletRequest request, @PathVariable String semesterId) {
-        requireQuery(request, PAGING);
+        requireQuery(request, Set.of("page", "size", "keyword", "facultyId", "classId", "roundId", "rating"));
+        var query = new DrlResultService.Query(request.getParameter("keyword"),
+                optional(request.getParameter("facultyId"), "facultyId"), optional(request.getParameter("classId"), "classId"),
+                optional(request.getParameter("roundId"), "roundId"), request.getParameter("rating"));
         return headers(ResponseEntity.ok()).body(results.semester(actor(request), id(semesterId, "semesterId"),
-                page(request), size(request)));
+                page(request), size(request), query));
+    }
+
+    @GetMapping(TERMS + "/{semesterId}/thong-ke")
+    ResponseEntity<Statistics> statistics(HttpServletRequest request, @PathVariable String semesterId) {
+        requireQuery(request, Set.of("roundId"));
+        return headers(ResponseEntity.ok()).body(results.statistics(actor(request), id(semesterId, "semesterId"),
+                optional(request.getParameter("roundId"), "roundId")));
+    }
+
+    @GetMapping("/don-vi/dot")
+    ResponseEntity<Page<FacultyRound>> facultyRounds(HttpServletRequest request) {
+        requireQuery(request, Set.of());
+        return headers(ResponseEntity.ok()).body(progress.rounds(identity(request)));
     }
 
     @GetMapping({"/don-vi/tien-do", "/quan-ly/dot/{roundId}/tien-do"})
     ResponseEntity<Page<Progress>> progress(HttpServletRequest request, @PathVariable(required = false) String roundId) {
+        if (roundId == null && request.getParameter("roundId") != null) {
+            requireQuery(request, Set.of("page", "size", "facultyRoundId", "classRoundId", "roundId"));
+            return headers(ResponseEntity.ok()).body(progress.unitProgress(identity(request), id(request.getParameter("roundId"), "roundId"),
+                    optional(request.getParameter("facultyRoundId"), "facultyRoundId"),
+                    optional(request.getParameter("classRoundId"), "classRoundId"), page(request), size(request)));
+        }
         requireQuery(request, Set.of("page", "size", "facultyRoundId", "classRoundId"));
         return headers(ResponseEntity.ok()).body(progress.progress(identity(request), optional(roundId, "roundId"),
                 optional(request.getParameter("facultyRoundId"), "facultyRoundId"),

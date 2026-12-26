@@ -27,7 +27,7 @@ export const drlModuleDescriptor: SubsystemModuleDescriptor = {
     {
       id: 'drl-results',
       slug: 'ket-qua',
-      label: 'Kết quả & Thống kê',
+      label: 'Thống kê',
       description: 'Tra cứu kết quả chính thức theo học kỳ đã công bố và phân bố xếp loại',
       requiredPermissions: ['drl.round.read'],
     },

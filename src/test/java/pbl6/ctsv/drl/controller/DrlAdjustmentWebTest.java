@@ -43,6 +43,17 @@ class DrlAdjustmentWebTest {
             .setControllerAdvice(new DrlProblemAdvice()).build();
 
     @Test
+    void lookupRequiresGrantBeforeParsingFilters() throws Exception {
+        String path = "/api/ctsv/drl/quan-ly/dot/7/phieu-dieu-chinh";
+        mvc.perform(get(path).requestAttr(IDENTITY, actor).param("adjusted", "yes"))
+                .andExpect(status().isBadRequest());
+        verify(service).requireLookupPermission(11);
+        doThrow(DrlProblem.publicFailure(403, "PERMISSION_DENIED")).when(service).requireLookupPermission(11);
+        mvc.perform(get(path).requestAttr(IDENTITY, actor).param("classRoundId", "bad"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void correctionReturnsOriginalReceiptAndReplayHeader() throws Exception {
         var entry = new Entry("12", "9", 2, "0.0", "0.0", "Kém", "Kém", "Lý do",
                 "9007199254740993", "11", "2026-12-23T12:00:00Z", List.of("downloadPdf"));

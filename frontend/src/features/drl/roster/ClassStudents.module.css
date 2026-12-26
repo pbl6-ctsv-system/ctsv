@@ -1,0 +1,54 @@
+aside.inspector {
+  width: min(420px, 94vw);
+}
+
+.inspector .scope,
+.emptyActions {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-2);
+}
+
+.scope + div,
+.scope + span,
+.scope + span + div {
+  flex: 1 0 100%;
+}
+
+.inspector label input {
+  scroll-margin-top: 160px;
+}
+
+.mark {
+  flex: 0 0 16px;
+  font-weight: 700;
+}
+
+.complete,
+.mark,
+.added {
+  color: var(--ed-ok-text);
+}
+
+.added,
+.removed {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+}
+
+.removed {
+  color: var(--ed-danger);
+}
+
+.identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

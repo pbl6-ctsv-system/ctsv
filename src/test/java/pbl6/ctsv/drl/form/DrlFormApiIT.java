@@ -145,6 +145,13 @@ class DrlFormApiIT {
         write(actor, PATH + "/" + newId + "/phien-ban", key, derivePayload()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("IDEMPOTENCY_KEY_REUSED"));
 
+        mvc.perform(as(actor, get(PATH).param("keyword", "  diem ren luyen  ").param("formCode", code)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].formCode").value(code));
+        mvc.perform(as(actor, get(PATH).param("keyword", code.substring(1).toLowerCase(Locale.ROOT)).param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].formVersion").value(2));
+        mvc.perform(as(actor, get(PATH).param("formCode", code).param("keyword", "%")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(0)));
         mvc.perform(as(actor, get(PATH).param("formCode", code.toLowerCase(Locale.ROOT)).param("size", "1")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].maxScore").value("10.0"))

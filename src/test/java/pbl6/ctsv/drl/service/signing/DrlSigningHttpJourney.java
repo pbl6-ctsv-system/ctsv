@@ -55,7 +55,7 @@ final class DrlSigningHttpJourney {
         try (var ca = new DrlSigningLoopback(); var client = ca.client()) {
             var adapter = new CaDutDrlSigningAdapter(client, directory, clock);
             var reconciliation = new DrlReconciliationService(jdbc, manager, classes, dossiers, access, files,
-                    adapter, mapper, clock);
+                    adapter, mapper, clock, org.mockito.Mockito.mock(pbl6.ctsv.foundation.api.StudentReferenceSource.class));
             var service = new DrlSigningService(jdbc, manager, classes, dossiers, new DrlSigningLedger(jdbc),
                     access, identities, new ManagedDocuments(jdbc, files), files, adapter, mapper, clock, reconciliation);
             sign(service, minutes, c, "gvcn");

@@ -1,136 +1,84 @@
+import { collectPages } from '../shared/collectPages';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
-import { ModalDialog, NoticeBanner, PaginationBar, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
-import { ballot, facultyScores, published, semesters, type Result } from '../api/results';
+import { NoticeBanner, StatePanel } from '../../../shared/ui/kit';
+import { ApiError } from '../../../shared/auth/auth-client.mjs';
+import { semesters, statistics, type Semester, type SemesterClass } from '../api/results';
+import { mainSemester, semesterLabel } from '../shared/semester';
 import { useDrlRead } from '../shared/useDrlRead';
-import drl from '../shared/DrlChrome.module.css';
-import styles from './Results.module.css';
+import { SemesterStatistics } from './SemesterStatistics';
+import chrome from '../shared/DrlChrome.module.css';
+import workspace from '../rounds/RoundsPage.module.css';
+import table from '../progress/RoundProgress.module.css';
+import css from './Semester.module.css';
 
-type Props = { client: AuthClient };
-const display = (score: string | null) => score?.replace('.', ',') ?? '—';
+type Props = { client:AuthClient; currentUrl:string; onNavigate:(path:string,replace?:boolean)=>void };
+const yearOf = (term:Semester)=>mainSemester(term.semesterCode)?.years ?? 'Khác';
+const base = '/quan-ly/drl/ket-qua';
 
-function useScopeCheck(error: Error | undefined, onLost: () => void) {
-  useEffect(() => {
-    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) onLost();
-  }, [error, onLost]);
-}
-
-export function BallotDialog({ client, root, id, round, close, onLost }: Props & {
-  root: string; id: string; round?: string; close: () => void; onLost: () => void;
-}) {
-  const load = useCallback((signal: AbortSignal) => ballot(client, root, id, signal, round), [client, root, id, round]);
-  const { data, error, loading, retry } = useDrlRead(load);
-  useScopeCheck(error, onLost);
-  return <ModalDialog title="Chi tiết phiếu" onClose={close} size="lg"
-    footer={<button className={kit.btn} onClick={close}>Đóng</button>}>
-    {!data ? <StatePanel loading={loading} error={error} onRetry={retry} /> : <section className={styles.stack}>
-      <h3>{data.result.studentCode} · {data.result.studentName}</h3>
-      <p>Điểm lớp {display(data.result.classTotal)}{data.result.classRating && ' · ' + data.result.classRating}
-        {' · '}Điểm lớp chốt {display(data.result.lockedClassTotal)} · CTSV {display(data.result.officeTotal)}</p>
-      <strong>Điểm cuối {display(data.result.finalScore)} · {data.result.finalRating}
-        {!data.result.published && ' · Chưa chính thức'}</strong>
-      <div className={`${drl.tableFrame} ${styles.tableScroll}`} role="region" aria-label="So sánh điểm cá nhân và lớp, có thể cuộn ngang" tabIndex={0}>
-        <table><thead><tr><th scope="col">Tiêu chí</th><th scope="col">Cá nhân</th><th scope="col">Lớp</th></tr></thead>
-          <tbody>{data.scores.map(row => <tr key={row.criterionId}>
-            <th scope="row">{row.content}</th><td>{display(row.selfScore)}</td><td>{display(row.classScore)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-    </section>}
-  </ModalDialog>;
-}
-
-function Scores({ items, open }: { items: Result[]; open: (id: string) => void }) {
-  if (!items.length) return <NoticeBanner tone="info">Chưa có kết quả.</NoticeBanner>;
-  return <div className={`${drl.tableFrame} ${styles.tableScroll}`} role="region" aria-label="Kết quả rèn luyện, có thể cuộn ngang" tabIndex={0}>
-    <table aria-label="Kết quả rèn luyện">
-      <thead><tr><th scope="col">Sinh viên</th><th scope="col">Lớp</th><th scope="col">Điểm lớp</th>
-        <th scope="col">Điểm lớp chốt</th>
-        <th scope="col">CTSV</th><th scope="col">Điểm cuối</th><th scope="col">Phiếu</th></tr></thead>
-      <tbody>{items.map(row => <tr key={row.ballotId}>
-        <th scope="row">{row.studentCode} · {row.studentName}</th><td>{row.classCode}</td>
-        <td>{display(row.classTotal)}{row.classRating && ' · ' + row.classRating}</td>
-        <td>{display(row.lockedClassTotal)}
-          {row.lockedClassScoreSource && <small>{row.lockedClassScoreSource === 'LT_CHAM' ? 'LT chấm' : 'Không tự đánh giá'}</small>}</td>
-        <td>{display(row.officeTotal)}</td><td>{display(row.finalScore)} · {row.finalRating}
-          {!row.published && <small>Chưa chính thức</small>}</td>
-        <td><button className={kit.btn} onClick={() => open(row.ballotId)}>Xem phiếu</button></td>
-      </tr>)}</tbody>
-    </table>
-  </div>;
-}
-
-export function FacultyScores({ client, root, back, onLost }: Props & {
-  root: string; back: () => void; onLost: () => void;
-}) {
-  const [page, setPage] = useState(0);
-  const [id, select] = useState<string>();
-  const load = useCallback((signal: AbortSignal) => facultyScores(client, root, page, signal), [client, root, page]);
-  const { data, loading, error, retry } = useDrlRead(load);
-  useScopeCheck(error, onLost);
-  return <section className={styles.stack}>
-    <div><button className={kit.btn} onClick={back}>Trở về tiến độ</button></div>
-    {!data ? <StatePanel loading={loading} error={error} onRetry={retry} /> : <>
-      <Scores items={data.items} open={select} />
-      {data.page.totalPages > 1 && <PaginationBar page={data.page} pageSizeOptions={[50]} onPageChange={setPage} />}
-    </>}
-    {id && <BallotDialog client={client} id={id} root={root} onLost={onLost} close={() => select(undefined)} />}
-  </section>;
-}
-
-function PublishedResults({ client, term }: Props & { term: string }) {
-  const [page, setPage] = useState(0);
-  const load = useCallback((signal: AbortSignal) => published(client, term, page, signal), [client, term, page]);
-  const { data, loading, error, retry } = useDrlRead(load);
-  if (!data) return <StatePanel loading={loading} error={error} onRetry={retry} />;
-  return <section className={styles.stack}>
-    <h2>Phân bố xếp loại toàn kỳ</h2>
-    <div className={`${drl.tableFrame} ${styles.tableScroll}`} role="region" aria-label="Phân bố xếp loại, có thể cuộn ngang" tabIndex={0}>
-      <table aria-label="Phân bố xếp loại">
-        <thead><tr><th scope="col">Xếp loại</th><th scope="col">Số SV</th><th scope="col">Tổng SV</th><th scope="col">Tỷ lệ</th></tr></thead>
-        <tbody>{data.meta.distribution.map(row => <tr key={row.label}>
-          <th scope="row">{row.label}</th><td>{row.count}</td><td>{row.denominator}</td>
-          <td>{row.percentage === null ? '—' : display(row.percentage) + '%'}</td>
-        </tr>)}</tbody>
-      </table>
+export function ResultsPage({client,currentUrl,onNavigate}:Props) {
+  const load = useCallback(async(signal:AbortSignal)=>{
+    return collectPages(page => semesters(client, page, signal), { signal });
+  },[client]);
+  const {data:terms,error,loading,retry} = useDrlRead(load);
+  const params = new URL(currentUrl,window.location.origin).searchParams;
+  const selected = terms?.find(t=>t.semesterId===params.get('semesterId'));
+  const term = selected ?? terms?.[0];
+  const round = selected ? (params.get('roundId') ?? '') : '';
+  const choose = (id:string,roundId='',replace=false)=>{
+    const query = new URLSearchParams({semesterId:id});
+    if(roundId) query.set('roundId',roundId);
+    onNavigate(base+'?'+query,replace);
+  };
+  useEffect(()=>{
+    if(term && !selected) choose(term.semesterId,'',true);
+  },[term,selected]);
+  return <section className={workspace.listPage+' '+css.page} key={term?.semesterId}>
+    <div className={chrome.pageHeader}>
+      <h1 className={chrome.pageTitle}>Thống kê</h1>
+      <button className={table.link} onClick={retry}>Làm mới</button>
     </div>
-    <small>{data.meta.distribution[0].roundingNote}</small>
-    <h2>Kết quả đã công bố</h2>
-    {!data.items.length ? <NoticeBanner tone="info">Chưa có kết quả.</NoticeBanner> :
-      <div className={`${drl.tableFrame} ${styles.tableScroll}`} role="region" aria-label="Kết quả học kỳ, có thể cuộn ngang" tabIndex={0}>
-        <table aria-label="Kết quả rèn luyện">
-          <thead><tr><th scope="col">Sinh viên</th><th scope="col">Lớp</th>
-            <th scope="col">Điểm cuối</th><th scope="col">Xếp loại</th></tr></thead>
-          <tbody>{data.items.map(row => <tr key={row.studentId}>
-            <th scope="row">{row.studentCode} · {row.studentName}</th><td>{row.classCode}</td>
-            <td>{display(row.finalScore)}</td><td>{row.finalRating}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-    {data.page.totalPages > 1 && <PaginationBar page={data.page} pageSizeOptions={[50]} onPageChange={setPage} />}
+    {!terms ? <StatePanel loading={loading} error={error} onRetry={retry}/> :
+      !term ? <NoticeBanner tone="info">Chưa có học kỳ đã công bố.</NoticeBanner> :
+        <StatisticsScope {...{client,term,terms,round,choose}}/>}
   </section>;
 }
 
-export function ResultsPage({ client }: Props) {
-  const [page, setPage] = useState(0);
-  const [chosen, select] = useState<string>();
-  const load = useCallback((signal: AbortSignal) => semesters(client, page, signal), [client, page]);
-  const { data, loading, error, retry } = useDrlRead(load);
-  if (!data) return <StatePanel loading={loading} error={error} onRetry={retry} />;
-  const term = chosen ?? data.items[0]?.semesterId;
-  return <section className={styles.stack}>
-    <h1>Kết quả &amp; Thống kê</h1>
-    {!term ? <NoticeBanner tone="info">Chưa có học kỳ đã công bố.</NoticeBanner> : <>
-      <div className={styles.actions}>{data.items.map(row => <button key={row.semesterId}
-        className={kit.btn} aria-pressed={term === row.semesterId} onClick={() => select(row.semesterId)}>
-        {row.semesterName ?? row.semesterCode}
-      </button>)}</div>
-      {data.page.totalPages > 1 && <PaginationBar page={data.page} pageSizeOptions={[50]} onPageChange={value => {
-        select(undefined);
-        setPage(value);
-      }} />}
-      <PublishedResults key={term} client={client} term={term} />
-    </>}
-  </section>;
+function StatisticsScope({client,term,terms,round,choose}:{
+  client:AuthClient; term:Semester; terms:Semester[]; round:string; choose:(id:string,round?:string)=>void;
+}) {
+  const [catalog,remember] = useState<SemesterClass[]>([]);
+  const [lost,setLost] = useState(false);
+  const read = useCallback((signal:AbortSignal)=>statistics(client,term.semesterId,signal,round),
+    [client,term.semesterId,round]);
+  const {data,error,loading,retry} = useDrlRead(read,!lost);
+  useEffect(()=>{if(data) remember(data.catalog);},[data]);
+  const rounds = new Map((data?.catalog ?? catalog).map(c=>[c.roundId,c]));
+  const year=yearOf(term);
+  const years=[...new Set(terms.map(yearOf))];
+  if(lost || error instanceof ApiError && error.status===403)
+    return <NoticeBanner tone="err">Không còn quyền xem thống kê.</NoticeBanner>;
+  const message=error instanceof ApiError && error.code==='DRL_ROUND_RATING_SCALE_INVALID'
+    ? new Error('Xếp loại đã công bố nằm ngoài sáu mức quy định. Cần đối chiếu dữ liệu học kỳ.') : error;
+  return <>
+    <div className={css.scope}>
+      <label>Năm học<select value={year} onChange={e=>choose(terms.find(t=>yearOf(t)===e.target.value)!.semesterId)}>
+        {years.map(y=><option key={y}>{y}</option>)}
+      </select></label>
+      <label>Học kỳ<select value={term.semesterId} onChange={e=>choose(e.target.value)}>
+        {terms.filter(t=>yearOf(t)===year).map(t=><option key={t.semesterId} value={t.semesterId}>
+          {semesterLabel(t).split(' · ')[0]}
+        </option>)}
+      </select></label>
+      <label>Đợt đánh giá<select value={round} onChange={e=>choose(term.semesterId,e.target.value)}>
+        <option value="">Tất cả đợt đã công bố</option>
+        {round && !rounds.has(round) && <option value={round}>{loading?'Đang tải…':'Đợt không khả dụng'}</option>}
+        {[...rounds.values()].map(c=><option key={c.roundId} value={c.roundId}>
+          {c.roundName.startsWith(c.roundCode)?c.roundName:c.roundCode+' · '+c.roundName}
+        </option>)}
+      </select></label>
+    </div>
+    {!data ? <StatePanel loading={loading} error={message} onRetry={retry}/> :
+      <SemesterStatistics key={round} client={client} data={data} onLost={()=>setLost(true)}/>}
+  </>;
 }

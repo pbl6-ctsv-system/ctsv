@@ -53,7 +53,7 @@ public final class DrlFormController {
     @GetMapping
     ResponseEntity<Collection> list(HttpServletRequest request) {
         long actor = requireManager(request, authz);
-        requireQuery(request, Set.of("page", "size", "formCode"));
+        requireQuery(request, Set.of("page", "size", "formCode", "keyword"));
         int pageNumber = page(request);
         int pageSize = size(request);
         String code = request.getParameter("formCode");
@@ -63,7 +63,14 @@ public final class DrlFormController {
                 throw invalidField("formCode", "Mã biểu mẫu phải có từ 1 đến 64 ký tự.");
             }
         }
-        var result = service.list(actor, pageNumber, pageSize, code);
+        String keyword = request.getParameter("keyword");
+        if (keyword != null) {
+            keyword = DrlWire.trimText(keyword);
+            if (keyword.isEmpty() || keyword.length() > 200) {
+                throw invalidField("keyword", "Từ khóa phải có từ 1 đến 200 ký tự.");
+            }
+        }
+        var result = service.list(actor, pageNumber, pageSize, code, keyword);
         var items = result.items().stream().map(row -> new ListItem(row, ADJUST)).toList();
         var paging = DrlPaging.of(pageNumber, pageSize, result.totalElements());
         return headers(ResponseEntity.ok()).body(new Collection(items, paging, CREATE, new Meta("DRL", "QUAN_LY")));

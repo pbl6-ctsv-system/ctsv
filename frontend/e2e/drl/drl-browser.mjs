@@ -1,3 +1,4 @@
+import { before, after } from 'node:test';
 // Shared browser harness for DRL E2E suites (real Chrome + ephemeral Vite + in-memory HTTP stubs).
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -60,6 +61,65 @@ export function collection(url, items, allowedActions = [], meta = {}) {
     page: { number, size, totalElements: items.length, totalPages: Math.ceil(items.length / size) },
     meta: { moduleCode: 'DRL', scope: 'QUAN_LY', ...meta },
   };
+}
+
+// Each suite owns one browser and Vite server. Each test still gets an isolated context.
+export function drlSuite(output) {
+  const harness = {};
+  before(async () => Object.assign(harness, await startDrlBrowser(output)));
+  after(async () => harness.close?.());
+  return harness;
+}
+
+export function screenChecks(output) {
+  return async (page, name, size = page.viewportSize().width + 'x' + page.viewportSize().height) => {
+    const label = name + '-' + size;
+    await assertCleanViewport(page, label, output + '/' + label + '.png');
+    await assertNoA11yViolations(page, label);
+  };
+}
+
+// DRL_SCREENSHOTS=all captures intermediate steps. Failure, layout and Axe checks stay enabled.
+export async function capture(page, path, { fullPage = false, intermediate = false } = {}) {
+  if (intermediate && process.env.DRL_SCREENSHOTS !== 'all') return;
+  await page.screenshot({ path, fullPage });
+}
+
+// Resize the same read-only view. Keep a fresh session for flows whose inputs or permissions differ.
+export async function checkViewports(page, check) {
+  const initial = page.viewportSize();
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await check(viewport);
+  }
+  await page.setViewportSize(initial);
+}
+
+// Navigation can cancel the held request. Wait for that specific request to settle
+// and allow the new ballot to render before checking it for stale values.
+export async function releasePreviousRead(page, pending, release) {
+  release();
+  const response = await (await pending).response();
+  if (response) await response.finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+export async function assertBallotScroll(page, table, footer, fixture, output) {
+  assert.ok(await footer.evaluate(el => el.getBoundingClientRect().top > innerHeight));
+  const { x, y } = await table.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 12000);
+  await page.waitForFunction(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  }, await footer.elementHandle());
+  assert.equal(fixture.writes.length, 0);
+  await assertCleanViewport(page, 'ballot footer');
+  await capture(page, output + '/wheel-footer-' + page.viewportSize().width + '.png', { intermediate: true });
 }
 
 export async function startDrlBrowser(outputDir) {
@@ -174,11 +234,34 @@ export async function openDrlSession(t, {
   return { page };
 }
 
+export async function assertPinnedReader(page) {
+  const pdf = page.getByRole('region', { name: 'Nội dung PDF, có thể cuộn' });
+  const tabs = page.getByRole('tablist').filter({ hasText: 'Hồ sơ lớp' });
+  const { width, height } = page.viewportSize();
+  if (width > 760) {
+    const box = await pdf.boundingBox();
+    // Budget for the app bar, pinned tabs, spacing and PDF controls on a short laptop screen.
+    assert.ok(box.height >= height - 205, `PDF content is too short at ${width}×${height} (${box.height}px)`);
+    await page.mouse.move(box.x + box.width / 2, Math.min(height - 30, box.y + 60));
+    await page.mouse.wheel(0, 800);
+  } else {
+    await pdf.evaluate(el => el.scrollIntoView({ block: 'end' }));
+  }
+  await page.waitForFunction(el => {
+    const top = el.getBoundingClientRect().top;
+    const boundary = el.closest('[data-class-workspace]').getBoundingClientRect().top;
+    return Math.abs(top - boundary) <= 1;
+  }, await tabs.elementHandle());
+  const tab = await tabs.boundingBox();
+  const box = await pdf.boundingBox();
+  assert.ok(box.y >= tab.y + tab.height - 1 && box.y + box.height <= height + 1);
+}
+
 export async function assertCleanViewport(page, label, screenshotPath) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (screenshotPath) {
-    await page.screenshot({ path: screenshotPath });
+    await capture(page, screenshotPath, { intermediate: /\/(draft-edited|draft-settings|calendar|bulk-preview|select|lookup|students|saved|adjustment-dialog|published-only|create-filled|semester-class|history|class-signing)-/.test(screenshotPath) });
   }
   assert.equal(overflow, 0, `${label} must not overflow horizontally (overflow=${overflow}px)`);
 }

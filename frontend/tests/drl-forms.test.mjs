@@ -1,12 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
 // Vite resolves extensionless TypeScript imports. Node's native test loader needs the suffix.
-const resolver = registerTsExtensionHook();
-const model = await import('../src/features/drl/forms/formModel.ts');
-const api = await import('../src/features/drl/api/forms.ts');
-resolver.deregister();
+const model = await importTs('../src/features/drl/forms/formModel.ts');
+const api = await importTs('../src/features/drl/api/forms.ts');
+const { formChanges, groupBalance } = await importTs('../src/features/drl/forms/formChanges.ts');
+
+test('BM compares by stable keys and uses tenths without rounding', () => {
+  const before = model.newForm();
+  before.maxScore = '20';
+  before.groups[0].maxScore = '20,0';
+  const draft = structuredClone(before);
+  draft.maxScore = '20.0';
+  assert.deepEqual(formChanges(before, draft), []);
+  draft.groups[0].maxScore = '17.7';
+  draft.groups[0].criteria[0].content = 'Đã sửa';
+  assert.equal(groupBalance(draft).difference, -23);
+  assert.equal(formChanges(before, draft).length, 2);
+  draft.groups[0].maxScore = '17.70';
+  assert.equal(groupBalance(draft).difference, undefined);
+  draft.groups = [model.emptyGroup('1')];
+  assert.deepEqual(formChanges(before,draft).map(c=>c.kind).sort(),['Bỏ','Thêm']);
+});
+
 
 test('a blank form starts with one scoring row and threshold zero without sharing changes', () => {
   const draft = model.newForm();

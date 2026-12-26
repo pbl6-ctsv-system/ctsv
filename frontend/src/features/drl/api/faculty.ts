@@ -30,3 +30,23 @@ export async function listFacultyDossiers(client: AuthClient, page: number, size
     || Object.keys(data.meta).length !== 0) throw new Error('Danh sách lớp gửi Khoa chưa đầy đủ hoặc nằm ngoài phạm vi.');
   return data;
 }
+
+export type FacultyRound = {
+  roundId: string; roundCode: string; title: string; semesterId: string; semesterCode: string; semesterName: string;
+  roundStatus: 'OPEN' | 'PUBLISHED'; publishedAt: string | null; facultyRoundId: string; facultyName: string;
+  classCount: number; studentCount: number; pendingCount: number;
+};
+
+export async function facultyRounds(client: AuthClient, signal: AbortSignal) {
+  const { data } = await apiJson<{ items: FacultyRound[]; meta: { scope: string; moduleCode: string };
+    allowedActions: string[]; page: { totalElements: number } }>(client, '/api/ctsv/drl/don-vi/dot', { signal });
+  if (data?.meta?.scope !== 'DON_VI' || data.meta.moduleCode !== 'DRL' || !Array.isArray(data.items)
+      || data.page?.totalElements !== data.items.length || !isActions(data.allowedActions) || data.allowedActions.length
+      || data.items.some(r => !r || ![r.roundId,r.semesterId,r.facultyRoundId].every(isId)
+        || ![r.title,r.roundCode,r.facultyName,r.semesterCode].every(v=>typeof v==='string' && v.trim())
+        || !['OPEN','PUBLISHED'].includes(r.roundStatus) || ![r.classCount,r.studentCount,r.pendingCount].every(isCount)
+        || r.pendingCount > r.classCount || (r.publishedAt != null && !time(r.publishedAt)))
+      || new Set(data.items.map(r=>r.facultyRoundId)).size !== data.items.length)
+    throw new Error('Danh sách đợt không đúng phạm vi Khoa.');
+  return data.items;
+}

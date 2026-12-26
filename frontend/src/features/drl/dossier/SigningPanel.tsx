@@ -1,14 +1,17 @@
+import { useRefreshOnReturn } from '../shared/useRefreshOnReturn';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { createIdempotencyKey } from '../../foundation/authz/authzAdminModel';
-import { PdfSigningWorkspace } from '../../../shared/ui/signing';
+import { AdvisorReader, advisorIdentity, classSigner, firstDocument, type AdvisorContext } from './AdvisorReader';
+import { FacultyReader, type FacultyContext } from '../faculty/FacultyReader';
+import { progressClassLabel } from '../shared/display';
 import { ModalDialog, StatePanel, StatusTag, kitStyles as kit } from '../../../shared/ui/kit';
 import { getSigningDocument, retrySigningSave, signSlot, type SigningDocument, type SigningState } from '../api/signing';
-import { useDrlRead } from '../shared/useDrlRead';
+import { useDrlRead, useScopeCheck } from '../shared/useDrlRead';
 import { classDate, classFailure } from '../classes/classModel';
 import styles from './Dossier.module.css';
-import pageStyles from '../personal/Personal.module.css';
+import pageStyles from '../scoring/Ballot.module.css';
 
 type Props = {
   client: AuthClient;
@@ -16,8 +19,10 @@ type Props = {
   documentId: string;
   documentType: SigningDocument['documentType'];
   minutesDocumentId?: string;
-  onBack: () => void;
-};
+} & (
+  | { faculty:FacultyContext; advisor?:never; onBack:()=>void }
+  | { advisor:AdvisorContext; faculty?:never; onBack?:never }
+);
 type Slot = SigningDocument['signingSlots'][number];
 type Intent = { documentId: string; slotId: string; attemptId?: string; key: string; tag: string; revision: number };
 const roles = { lop_truong: 'Lớp trưởng', gvcn: 'Giáo viên chủ nhiệm', khoa: 'Đại diện Khoa' };
@@ -52,8 +57,9 @@ function signingFailure(error: ApiError) {
   return messages[error.code] ?? classFailure(error);
 }
 
-export function SigningPanel({ client, classRoundId, documentId, documentType, minutesDocumentId, onBack }: Props) {
-  const [activeDocumentId, setActiveDocumentId] = useState(documentId);
+export function SigningPanel({ advisor, faculty, client, classRoundId, documentId, documentType, minutesDocumentId, onBack }: Props) {
+  const initial = advisor ? firstDocument(advisor.documents,advisor.item) : faculty && !faculty.row.facultySignedAt && minutesDocumentId ? minutesDocumentId : documentId;
+  const [activeDocumentId, setActiveDocumentId] = useState(initial);
   const [revision, setRevision] = useState(0);
   const [busySlot, setBusySlot] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -64,11 +70,15 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
   const [viewedMinutes, setViewedMinutes] = useState<string>();
   const writing = useRef<Intent | null>(null);
   const isMinutes = activeDocumentId === minutesDocumentId;
-  const expectedMinutes = isMinutes ? undefined : viewedMinutes;
+  const advisorView = !!advisor;
+  const expectedMinutes = !faculty || isMinutes ? undefined : viewedMinutes;
   const load = useCallback(async (signal: AbortSignal) => {
     const result = await getSigningDocument(client, activeDocumentId, signal);
     if (result.data.classRoundId !== classRoundId || result.data.documentType !== (isMinutes ? 'BIEN_BAN' : documentType)) {
       throw new Error('Văn bản không đúng loại hoặc không thuộc hồ sơ lớp này.');
+    }
+    if (advisorView && (!result.data.allowedActions.includes('viewAttachment') || !result.data.file.allowedActions.includes('viewAttachment'))) {
+      throw new Error('Bạn chưa được phép xem tài liệu của lớp.');
     }
     let minutesVerified = false;
     if (expectedMinutes && minutesDocumentId && result.data.documentType === 'BANG_TONG_HOP') {
@@ -77,15 +87,17 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
         && minutes.data.file.fileId !== result.data.file.fileId && documentKey(minutes) === expectedMinutes;
     }
     return { ...result, minutesVerified };
-  }, [client, activeDocumentId, classRoundId, isMinutes, documentType, expectedMinutes, minutesDocumentId]);
+  }, [client, activeDocumentId, classRoundId, isMinutes, documentType, expectedMinutes, minutesDocumentId, advisorView]);
   const signing = useDrlRead(load, true, revision);
+  useScopeCheck(signing.error, () => (faculty ?? advisor)?.lost());
   const view = signing.data?.data;
   const fingerprint = signing.data && documentKey(signing.data);
   const pending = pendingIntent?.documentId === activeDocumentId ? pendingIntent : undefined;
-  const assigned = view?.signingSlots.find(slot => slot.allowedActions.length > 0 || slot.slotId === pending?.slotId);
+  const ownSlot = (slot:Slot) => faculty ? slot.signerRole==='khoa' : slot.signerRole===classSigner(advisor.item);
+  const assigned = view?.signingSlots.find(slot => ownSlot(slot) && (slot.allowedActions.length > 0 || slot.slotId === pending?.slotId));
 
   useEffect(() => {
-    setActiveDocumentId(documentId);
+    setActiveDocumentId(initial);
     setViewedMinutes(undefined);
     setViewedKey(undefined);
     setConfirmSlot(undefined);
@@ -94,7 +106,7 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
     setWriteError(undefined);
     setPendingIntent(undefined);
     return () => { writing.current = null; };
-  }, [documentId, client]);
+  }, [initial, client]);
 
   useEffect(() => {
     if (pending && view?.signingSlots.some(slot => slot.slotId === pending.slotId && (slot.state === 'SIGNED'
@@ -110,17 +122,9 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
     setRevision(value => value + 1);
   }, []);
 
-  useEffect(() => {
-    const refresh = () => {
-      if (!writing.current && !document.hidden) reload();
-    };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [reload]);
+  useRefreshOnReturn(() => {
+    if (!writing.current) reload();
+  });
 
   function switchDocument(id: string) {
     if (id === minutesDocumentId) setViewedMinutes(undefined);
@@ -132,6 +136,8 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
   }
 
   function canSubmit(slot: Slot) {
+    if (!ownSlot(slot) || advisor?.item.roundStatus==='PUBLISHED') return false;
+    if (faculty && (faculty.archived || faculty.row.facultySignedAt || slot.signerRole !== 'khoa')) return false;
     if (busySlot || view?.provider !== 'REAL' || slot.state === 'SIGNED') {
       return false;
     }
@@ -152,6 +158,7 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
       documentId: activeDocumentId, slotId: slot.slotId, key: createIdempotencyKey(), tag: signing.data.etag, revision,
       attemptId: slot.allowedActions.includes('retrySave') ? view.activeAttempt?.attemptId : undefined,
     };
+    (faculty ?? advisor)?.busy(true);
     writing.current = intent;
     setBusySlot(slot.slotId);
     setNotice(undefined);
@@ -182,31 +189,29 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
       if (writing.current === intent) {
         writing.current = null;
         setConfirmSlot(undefined);
+        (faculty ?? advisor)?.busy(false);
         setBusySlot(undefined);
       }
     }
   }
 
-  return <section className={styles.section} aria-labelledby="drl-signing-title">
-    <div className={styles.readerHeader}>
-      <button type="button" className={kit.btn} disabled={!!busySlot} onClick={onBack}>Về danh sách văn bản</button>
-      <h2 id="drl-signing-title">{view?.title ?? 'Văn bản ký'}</h2>
-    </div>
-    {minutesDocumentId && <div role="group" className={styles.actions} aria-label="Văn bản trong hồ sơ">
-      <button type="button" className={kit.btn} disabled={isMinutes || !!busySlot} onClick={() => switchDocument(minutesDocumentId)}>Xem biên bản</button>
-      <button type="button" className={kit.btn} disabled={!isMinutes || !!busySlot} onClick={() => switchDocument(documentId)}>Xem bảng tổng hợp</button>
-    </div>}
+  const messages = <>
     {signing.loading && <StatePanel loading />}
     {signing.error && <div role="alert">{classFailure(signing.error)} <button type="button" className={kit.btn} onClick={signing.retry}>Đọc lại văn bản</button></div>}
     {notice && <p role="status" className={pageStyles.message}>{notice}</p>}
     {view && <>
+      {advisor && advisor.item.handover?.submittedAt && view.signingSlots.some(slot=>slot.signerRole==='khoa' && slot.allowedActions.length) &&
+        <button className={kit.btn} disabled={!!busySlot} onClick={()=>advisor.onNavigate('/don-vi/drl?classRoundId='+classRoundId)}>Xem tại Đơn vị →</button>}
       {assigned?.signerRole === 'khoa' && !assigned.allowedActions.includes('retrySave') && !signing.data?.minutesVerified &&
         <p role="status">Khoa cần mở và kiểm tra cả biên bản lẫn bảng tổng hợp trước khi ký.</p>}
       {(writeError || pending || view.activeAttempt) && <div role={writeError ? 'alert' : 'status'} className={pageStyles.message}>
         <span>{writeError ?? (view.activeAttempt ? 'Văn bản đang có lượt ký chưa hoàn tất.' : 'Hãy đọc lại trước khi đối chiếu lệnh đã gửi.')}</span>{' '}
         <button type="button" className={kit.btn} disabled={!!busySlot} onClick={reload}>Đọc lại văn bản</button>
       </div>}
-      <PdfSigningWorkspace key={fingerprint} pdf={{
+    </>}
+  </>;
+  const pdf = view && {
+        showDownload:view.allowedActions.includes('downloadPdf') && view.file.allowedActions.includes('downloadPdf'),
         client, fileId: view.file.fileId, title: view.title, fileName: view.file.fileName,
         initialPage: assigned?.page ?? undefined, expectedSha256: view.file.sha256,
         onReady: () => {
@@ -215,14 +220,14 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
             if (isMinutes) setViewedMinutes(fingerprint);
           }
         },
-      }} sidebar={<>
-        <h3>Thông tin ký số</h3>
+  };
+  const sidebar = view && <>
         {view.provider === 'STUB' && <p>Đây là bản mô phỏng, chưa xác minh chữ ký số thực.</p>}
-        {view.signingSlots.map(slot => {
+        {(advisor ? [...view.signingSlots].sort((a,b)=>Number(ownSlot(b))-Number(ownSlot(a))) : view.signingSlots).map(slot => {
           const replay = pending?.slotId === slot.slotId;
           const saving = slot.allowedActions.includes('retrySave') || !!(replay && pending?.attemptId);
           const busy = busySlot === slot.slotId;
-          return <section className={styles.section} key={slot.slotId}>
+          const info = <>
             <div className={styles.readerHeader}>
               <strong>{roles[slot.signerRole]}</strong>
               <StatusTag tone={slot.state === 'SIGNED' ? 'ok' : 'warn'} label={slot.state ? states[slot.state] : 'Chưa có thông tin'} />
@@ -232,21 +237,39 @@ export function SigningPanel({ client, classRoundId, documentId, documentType, m
               <p role="status">{identityWarning}</p>}
             {slot.signedBy && <p>Người ký · <strong>{slot.signedBy}</strong></p>}
             {slot.signedAt && <time dateTime={slot.signedAt}>{classDate(slot.signedAt)}</time>}
-            {slot.state !== 'SIGNED' && (slot.allowedActions.length > 0 || replay) &&
+          </>;
+          return <section className={styles.section} key={slot.slotId} data-primary-slot={advisor && ownSlot(slot)}>
+            {!ownSlot(slot) ? <details><summary>{roles[slot.signerRole]} · {slot.state && states[slot.state]}</summary>{info}</details> : info}
+            {ownSlot(slot) && advisor?.item.roundStatus!=='PUBLISHED' && (!faculty || !faculty.archived && !faculty.row.facultySignedAt) &&
+              slot.state !== 'SIGNED' && (slot.allowedActions.length > 0 || replay) &&
               <div className={styles.actions}>
                 <button type="button" className={kit.btn + ' ' + kit.btnPrimary} disabled={!canSubmit(slot)}
                   onClick={() => saving ? void submit(slot) : setConfirmSlot(slot)}>
-                  {busy ? (saving ? 'Đang lưu…' : 'Đang ký…') : replay ? 'Đối chiếu lệnh đã gửi' : saving ? 'Thử lưu lại' : 'Ký'}
+                  {busy ? (saving ? 'Đang lưu…' : 'Đang ký…') : replay ? 'Đối chiếu lệnh đã gửi' : saving ? 'Thử lưu lại' : advisor && isMinutes ? 'Ký biên bản' : 'Ký bảng tổng hợp'}
                 </button>
               </div>}
           </section>;
         })}
-      </>} />
+  </>;
+  return <section>
+    {advisor ? <AdvisorReader context={advisor} client={client} pdf={pdf} messages={messages} isMinutes={isMinutes}
+      busy={!!busySlot || !!pending} sidebar={sidebar} fingerprint={fingerprint}
+      current={view?.signingSlots.find(ownSlot)?.state}
+      change={minutes=>switchDocument(minutes ? minutesDocumentId! : documentId)}/> :
+      <FacultyReader context={faculty} client={client} onBack={onBack} pdf={pdf} messages={messages}
+      isMinutes={isMinutes} busy={!!busySlot} sidebar={sidebar} fingerprint={fingerprint}
+      openedMinutes={isMinutes ? !!viewedMinutes : !!signing.data?.minutesVerified}
+      signed={!!view?.signingSlots.some(slot=>slot.signerRole==='khoa' && slot.state==='SIGNED')}
+      change={minutes=>switchDocument(minutes ? minutesDocumentId! : documentId)}/>}
+    {view && <>
       {confirmSlot && <ModalDialog title="Xác nhận ký văn bản" busy={!!busySlot} onClose={() => setConfirmSlot(undefined)} footer={<>
         <button type="button" className={kit.btn} disabled={!!busySlot} onClick={() => setConfirmSlot(undefined)}>Hủy</button>
         <button type="button" className={kit.btn + ' ' + kit.btnPrimary} disabled={!canSubmit(confirmSlot)} onClick={() => void submit(confirmSlot)}>Xác nhận ký</button>
       </>}>
+        {advisor && <p>Lớp {advisorIdentity(advisor.item)} · {confirmSlot.assignedName}</p>}
+        {faculty && <p>Lớp {progressClassLabel(faculty.row)} · {faculty.semester}</p>}
         <p>{view.title} · {roles[confirmSlot.signerRole]}</p>
+        {faculty && !pending && <p>{confirmSlot.assignedName} · Sau khi ký thành công, hồ sơ sẽ tự động chuyển đến Phòng CTSV.</p>}
         {!pending && <p>Email ký số · <strong>{view.signingEmail}</strong></p>}
         <p>{pending ? 'Đối chiếu lệnh đã gửi với cùng mã yêu cầu và phiên bản PDF ban đầu.' : 'Hãy kiểm tra đúng bản PDF và vị trí được giao trước khi xác nhận.'}</p>
       </ModalDialog>}

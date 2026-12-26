@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+import { importTs } from './drl-import.mjs';
 
-const hook = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/review.ts');
-hook.deregister();
+const api = await importTs('../src/features/drl/api/review.ts');
 
 const signal = new AbortController().signal;
 const client = value => ({ request: async () => Response.json(value) });

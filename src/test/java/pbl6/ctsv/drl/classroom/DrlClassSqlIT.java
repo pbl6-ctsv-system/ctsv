@@ -92,6 +92,7 @@ class DrlClassSqlIT {
         assertThat(overview.path("selfConfirmedCount").asInt()).isEqualTo(1);
         assertThat(overview.path("scoreVisible").asBoolean()).isFalse();
         assertThat(overview.path("classScoredCount").isNull()).isTrue();
+        assertThat(overview.path("handover").isNull()).isTrue();
         assertThat(overview.path("expiredUnconfirmedCount").isNull()).isTrue();
         assertThat(overview.path("completedCount").isNull()).isTrue();
         assertThat(overview.path("blockerCount").isNull()).isTrue();
@@ -162,6 +163,10 @@ class DrlClassSqlIT {
         JsonNode result = tree(service.list(data.bothIdentity(), "ACTIVE", 0, 20));
         assertThat(result.path("page").path("totalElements").asInt()).isEqualTo(2);
         assertThat(result.path("items")).hasSize(2);
+        for (JsonNode item : result.path("items")) {
+            assertThat(item.path("readRoles").toString()).isEqualTo("[\"gvcn\"]");
+            assertThat(item.has("semesterCode")).isTrue();
+        }
         when(access.checkDynamic(LOP_TRUONG, DRL, "drl.class.read"))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));
         when(access.checkDynamic(GVCN, DRL, "drl.class.read"))
@@ -487,6 +492,8 @@ class DrlClassSqlIT {
         JsonNode overview = tree(service.overview(data.leaderIdentity(), data.classRound()));
         assertThat(overview.path("classLockedAt").isTextual()).isTrue();
         assertThat(overview.path("classScoredCount").asInt()).isEqualTo(1);
+        assertThat(overview.path("handover").path("leaderMinutes").isNull()).isTrue();
+        assertThat(overview.path("handover").path("leaderSummary").isNull()).isTrue();
         assertThat(overview.path("completedCount").asInt()).isEqualTo(3);
         assertThat(overview.path("blockerCount").asInt()).isZero();
         assertThat(overview.path("allowedActions")).isEmpty();

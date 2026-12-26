@@ -35,7 +35,7 @@ export function personalFixture(options = {}) {
     }
   }
   let detail = {
-    ballotId: '701', roundId: '601', semesterId: '2510', roundCode: 'DRL-2510-01', roundName: 'Đợt đánh giá học kỳ I', semesterName: 'Học kỳ I năm học 2025–2026',
+    ballotId: '701', roundId: '601', semesterId: '2510', semesterCode: '2510', roundCode: 'DRL-2510-01', roundName: 'Đợt đánh giá học kỳ I', semesterName: 'Học kỳ I năm học 2025–2026',
     roundStatus: 'OPEN', selfStartAt: new Date(now - 86400000).toISOString(), effectiveSelfDeadline: new Date(now + 86400000).toISOString(),
     selfConfirmed: false, selfConfirmedAt: null, classLockedAt: null, extendedDeadline: false,
     officeTotal: null, finalScore: null, classRating: null, finalRating: null, published: false, adjustmentReason: null, adjustedAt: null,

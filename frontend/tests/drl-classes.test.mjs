@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/classes.ts');
-const model = await import('../src/features/drl/classes/classModel.ts');
-resolver.deregister();
+import { importTs } from './drl-import.mjs';
+const api = await importTs('../src/features/drl/api/classes.ts');
+const display = await importTs('../src/features/drl/shared/display.ts');
+const model = await importTs('../src/features/drl/classes/classModel.ts');
+const { work } = await importTs('../src/features/drl/classes/advisorModel.ts');
 const context = {
   classRoundId: '81', roundId: '61', semesterId: '2510', classId: '21', facultyId: '9', classCode: '25T1', className: '25T1', facultyName: null, semesterName: null,
   roundCode: 'DRL', roundName: 'Đợt thử nghiệm', roundStatus: 'OPEN', classLeaderName: null, advisorName: null,
@@ -91,8 +91,8 @@ test('class score and close writes use empty 204 and no version or idempotency h
   for (const call of calls) { assert.equal(call.options.headers['If-Match'], undefined); assert.equal(call.options.headers['Idempotency-Key'], undefined); }
 });
 test('a normalized saved zero remains distinguishable from no class score and from no self assessment', () => {
-  assert.equal(model.scoreText('0.0'), '0,0'); assert.equal(model.scoreText(null), '—');
-  assert.equal(model.classSourceLabel('LT_CHAM'), 'LT chấm'); assert.equal(model.classSourceLabel('KHONG_TU_DANH_GIA'), 'Không tự đánh giá');
+  assert.equal(display.scoreText('0.0'), '0,0'); assert.equal(display.scoreText(null), '—');
+  assert.equal(display.classSourceLabel('LT_CHAM'), 'LT chấm'); assert.equal(display.classSourceLabel('KHONG_TU_DANH_GIA'), 'Không tự đánh giá');
 });
 
 test('class results distinguish a zero adjustment from null and reject invalid or missing projections', async () => {
@@ -108,4 +108,25 @@ test('class results distinguish a zero adjustment from null and reject invalid o
   for (const changed of [{ advisorConfirmed: 'true' }, { advisorConfirmedAt: 'not-a-date' }, { advisorConfirmedAt: '2026-02-30T12:00:00Z' }, { advisorConfirmedAt: '2026-12-22' }]) {
     await assert.rejects(api.getClass(client({ ...context, ...changed }), '81', signal()), /Dữ liệu/, JSON.stringify(changed));
   }
+});
+
+test('Lớp trưởng theo dõi đúng vị trí ký kể cả khi GVCN đã ký trước', () => {
+  const handover = { dossierCreatedAt: context.serverTime, advisorMinutes:'SIGNED', advisorSummary:'SIGNED',
+    leaderMinutes:'SIGNED', leaderSummary:'PREPARED' };
+  const row = { ...context, readRoles:['lop_truong'], classLockedAt:context.serverTime, advisorConfirmed:true, handover };
+  assert.equal(work(row).label,'Còn Bảng tổng hợp cần ký');
+  handover.leaderSummary='PENDING_SAVE';
+  assert.equal(work(row).label,'Chờ lưu bản ký');
+  handover.leaderSummary='SIGNED';
+  row.advisorConfirmed=false;
+  assert.equal(work(row).label,'Chờ GVCN ký');
+  handover.submittedAt=context.serverTime;
+  assert.equal(work(row).label,'Đã chuyển Khoa');
+});
+
+test('class labels prefer names and fall back to the code', () => {
+  assert.equal(display.classLabel({ className: ' 21T1 ', classCode: '1022' }), '21T1');
+  assert.equal(display.classLabel({ className: 'Lớp 1022', classCode: '1022' }), 'Lớp 1022');
+  assert.equal(display.progressClassLabel({ className: 'Lớp 1022', classCode: '1022' }), '1022');
+  assert.equal(display.classLabel({ className: null, classCode: null }), 'Lớp đánh giá');
 });
