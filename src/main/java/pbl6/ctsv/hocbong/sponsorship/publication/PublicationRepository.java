@@ -74,9 +74,11 @@ public class PublicationRepository {
    """,a.code(),a.year(),s.notice(),s.title(),a.amount(),now.atZoneSameInstant(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate(),Long.toString(a.application()),Long.valueOf(s.file().id()),actor,now,now);
   return byNotice(s.notice());
  }
- public Report report(String year,Long notice,int page,int size){
+ public Report report(String year,Long notice,int page,int size){return report(year,notice,null,page,size);}
+ public Report report(String year,Long notice,String query,int page,int size){
   var args=new ArrayList<Object>();String where=" WHERE p.thong_bao_tt_id IS NOT NULL";
   if(year!=null){where+=" AND p.nam_hoc_tt=?";args.add(year);}if(notice!=null){where+=" AND p.thong_bao_tt_id=?";args.add(notice);}
+  if(query!=null){where+=" AND CHARINDEX(?,p.tieu_de_tt COLLATE Vietnamese_100_CI_AI_SC)>0";args.add(query);}
   var all=jdbc.queryForMap("SELECT COUNT_BIG(*) publications,COALESCE(SUM(CONVERT(bigint,x.recipients)),0) recipients,COALESCE(SUM(x.total),0) total FROM ("+SELECT+where+") x",args.toArray());
   // The outer SELECT uses the projected publication columns, so no mutable notice joins enter reports.
   long count=((Number)all.get("publications")).longValue();var paged=new ArrayList<>(args);paged.add(Math.multiplyExact(page,size));paged.add(size);

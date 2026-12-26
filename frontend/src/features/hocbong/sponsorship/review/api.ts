@@ -1,5 +1,6 @@
 import type {AuthClient} from '../../../../shared/types/api';
 import type {Intent,Review,ReviewPage,StudentReview,AnnualLedger,LedgerBookPage} from './types';
+import {listFilterParams} from '../../api/list-filters.mjs';
 import {REVIEW_MEDIA,parseLedgerBook,parseAnnualLedger,parseReview,parseReviewPage,parseStudentReview,validateWritten} from './review-model.mjs';
 const base='/api/ctsv/hoc-bong/quan-ly/tai-tro/so-duyet';
 export async function reviewList(client:AuthClient,q:string,page:number,signal?:AbortSignal,noticeId='',stage=''):Promise<ReviewPage>{const r=await client.request(`${base}?q=${encodeURIComponent(q)}&page=${page}&size=20${noticeId?'&noticeId='+encodeURIComponent(noticeId):''}${stage?'&stage='+encodeURIComponent(stage):''}`,{headers:{Accept:REVIEW_MEDIA},signal});return parseReviewPage(await r.json(),page);}
@@ -10,4 +11,4 @@ export async function lookupReview(client:AuthClient,p:Intent):Promise<Review>{c
 
 export async function getAnnualLedger(client:AuthClient,id:string,signal?:AbortSignal):Promise<AnnualLedger>{const r=await client.request(base+'/'+id+'/tong-nam',{headers:{Accept:REVIEW_MEDIA},signal});return parseAnnualLedger(await r.json(),id,r.headers.get('ETag'));}
 
-export async function getLedgerBook(client:AuthClient,q:string,year:string,page:number,signal?:AbortSignal):Promise<LedgerBookPage>{const r=await client.request(base+'/so-da-nhan?q='+encodeURIComponent(q)+'&page='+page+'&size=20'+(year?'&academicYear='+encodeURIComponent(year):''),{headers:{Accept:REVIEW_MEDIA},signal});return parseLedgerBook(await r.json(),page);}
+export async function getLedgerBook(client:AuthClient,q:string,year:string,page:number,signal?:AbortSignal,entryType=''):Promise<LedgerBookPage>{const parameters=listFilterParams({q,academicYear:year,entryType});parameters.set('page',String(page));parameters.set('size','20');const r=await client.request(base+'/so-da-nhan?'+parameters,{headers:{Accept:REVIEW_MEDIA},signal});return parseLedgerBook(await r.json(),page);}

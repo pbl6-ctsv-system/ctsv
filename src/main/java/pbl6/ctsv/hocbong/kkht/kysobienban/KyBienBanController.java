@@ -24,7 +24,7 @@ public class KyBienBanController {
     public KyBienBanController(KyBienBanService service,AuthAccess auth,ObjectMapper json) { this(service,auth,json,KyBienBanDtos.MEDIA,3); }
     protected KyBienBanController(KyBienBanService service,AuthAccess auth,ObjectMapper json,String media,int stepCount) { this.service=service;this.auth=auth;http=new HocBongHttp(json);this.media=media;this.stepCount=stepCount; }
     @GetMapping public ResponseEntity<?> list(HttpServletRequest r) {
-        return response(200).body(service.list(HocBongHttp.caller(r,auth),()->{accept(r);var q=HocBongHttp.getQuery(r,"page","size");return HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));}));
+        return response(200).body(service.listFiltered(HocBongHttp.caller(r,auth),()->{accept(r);var q=HocBongHttp.getQuery(r,"page","size","academicYear","state");var page=HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));return new SigningListQuery(page[0],page[1],HocBongHttp.parameter(q,"academicYear"),HocBongHttp.parameter(q,"state"));}));
     }
     @GetMapping("/{reviewId}") public ResponseEntity<?> read(@PathVariable String reviewId,HttpServletRequest r) {
         var v=service.read(HocBongHttp.caller(r,auth),()->{accept(r);HocBongHttp.getQuery(r);return id("reviewId",reviewId);});return detail(200,v);

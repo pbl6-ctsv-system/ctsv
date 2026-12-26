@@ -1,5 +1,7 @@
 # Hội đồng và ký học bổng Tài trợ
 
+Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.
+
 ## Quy trình theo từng học bổng — cập nhật owner26/12/2026
 
 Hồ sơ và xét duyệt giữ danh sách tổng hợp. Chọn một học bổng rồi **Mở quy trình học bổng** để vào trang riêng, có tên/năm học, tiến độ từ backend và sáu bước: Hồ sơ và sơ duyệt → Danh sách trình Hội đồng → Kết quả Hội đồng → Ký biên bản → Danh sách nhận học bổng → Công bố. URL có `hocBongId` và `buoc`; mở lại/Back giữ ngữ cảnh. Chi tiết hồ sơ vẫn dùng modal ngắn. Chặn rời bước khi đang sửa, xác nhận, tải PDF hoặc đối chiếu thao tác chưa rõ; giữ CAS/intent/replay.

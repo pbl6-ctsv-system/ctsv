@@ -1,10 +1,11 @@
-.dialog{box-sizing:border-box;--hb-money-input-font-size:16px;--hb-money-input-width:18ch;padding:0;border:1px solid var(--color-border);border-radius:var(--radius-group);width:min(600px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);background:var(--color-surface);color:var(--color-text);font-family:var(--ed-font-sans,"Segoe UI",system-ui,sans-serif);font-size:14px;line-height:1.5;box-shadow:0 16px 64px color-mix(in srgb,var(--color-text) 18%,transparent)}
+.dialog{box-sizing:border-box;--hb-money-input-font-size:16px;--hb-money-input-width:18ch;padding:0;border:0;border-radius:12px;width:min(600px,calc(var(--hb-dialog-vw,100vw) - 24px));max-width:calc(var(--hb-dialog-vw,100vw) - 24px);max-height:calc(var(--hb-dialog-vh,100dvh) - 24px);background:var(--color-surface);color:var(--color-text);font-family:var(--ed-font-sans,"Segoe UI",system-ui,sans-serif);font-size:14px;line-height:1.5;box-shadow:0 16px 48px color-mix(in srgb,var(--color-text) 18%,transparent)}
 .dialog::backdrop{background:color-mix(in srgb,var(--color-text) 42%,transparent)}
-.frame{display:flex;flex-direction:column;max-height:calc(100dvh - 26px);min-height:0}
+.frame{display:flex;flex-direction:column;max-height:calc(var(--hb-dialog-vh,100dvh) - 26px);min-height:0}
 .header,.footer{flex-shrink:0;display:flex;align-items:center;gap:var(--ed-sp-3);padding:16px 20px;background:var(--color-surface)}
 .header{justify-content:space-between;border-bottom:1px solid var(--color-border)}.dialog[open] .header h2{font-size:18px;line-height:1.4;margin:0;overflow-wrap:anywhere}
-.body{overflow:auto;overscroll-behavior:contain;min-height:0;min-width:0;padding:16px 20px;display:grid;align-content:start;gap:12px}
-.footer{justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-block:12px;border-top:1px solid var(--color-border);background:var(--color-surface-muted)}.error{border-left:3px solid var(--color-danger);background:var(--color-error-bg);color:var(--color-error-text);padding:var(--space-3);overflow-wrap:anywhere}
+.header h2{flex:1;min-width:0}.header>[data-hb-hint],.header>button{flex:none}
+.body{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;min-height:0;min-width:0;padding:16px 20px;display:grid;align-content:start;gap:12px;scroll-padding-block:16px}
+.footer{justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-block:12px;border-top:1px solid var(--color-border);background:var(--color-surface-muted)}.error{border:1px solid #c78378;border-radius:8px;background:var(--color-error-bg);color:var(--color-error-text);padding:var(--space-3);overflow-wrap:anywhere}
 .footer [data-hb-modal-back]{margin-right:auto}
 .body :where(p,h3,h4,h5,dl){margin:0}
 .body :where(section,fieldset){min-width:0}
@@ -21,7 +22,7 @@
 .dialog[open] :is(.body,.footer) button{font-size:13px;line-height:1.4;min-height:var(--ed-ctrl-h,36px)}
 .dialog[open] button:has(>svg+span:empty){min-width:var(--ed-ctrl-h,36px)}
 .dialog[open] .body table :is(th,td){font-size:13px;padding:8px 10px}
-.dialog[open] .body table thead th{background:var(--hb-table-heading-bg,var(--color-secondary-bg));color:var(--color-text)}
+.dialog[open] .body table thead th{background:var(--hb-table-heading-bg,var(--color-primary));color:var(--hb-table-heading-text,#fff)}
 .body [data-hb-modal-section]{display:grid;gap:12px;min-width:0}
 .body [data-hb-modal-section]+[data-hb-modal-section]{padding-top:12px;border-top:1px solid var(--color-border)}
 .body [data-hb-modal-actions]{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
@@ -42,14 +43,20 @@
 .body [data-hb-modal-paging]>span{grid-column:2;white-space:nowrap}
 .body [data-hb-modal-paging]>div{grid-column:3;justify-self:end;display:flex;gap:6px}
 .dialog :is(button,select,input,summary,[tabindex]):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
-.compact{width:min(460px,calc(100vw - 24px))}
-.wide{width:min(680px,calc(100vw - 24px))}
-.fillHeight{box-sizing:border-box;height:calc(100dvh - 24px)}
+.compact{width:min(460px,calc(var(--hb-dialog-vw,100vw) - 24px))}
+.wide{width:min(820px,calc(var(--hb-dialog-vw,100vw) - 32px))}
+.wide.fillHeight,.wide:has(table){width:min(1040px,calc(var(--hb-dialog-vw,100vw) - 32px))}
+.fillHeight{box-sizing:border-box;height:calc(var(--hb-dialog-vh,100dvh) - 24px)}
 .fillHeight .frame{height:100%}
 .fillHeight .body{display:flex;flex-direction:column;flex:1;overflow:hidden}
 .closeNotice{padding:12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-secondary-bg)}.closeNotice p{margin:0 0 10px}.closeActions{display:flex;flex-wrap:wrap;gap:10px}
 @media(max-width:640px),(pointer:coarse){.dialog:not(.fillHeight) .body :is(input:not([type=checkbox]):not([type=radio]),select){height:44px;min-height:44px;font-size:16px}.dialog:not(.fillHeight) .body :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}.dialog:not(.fillHeight) .body input[type=file]{height:auto}.dialog[open] :is(.body,.footer) button{min-height:44px}.dialog[open] button:has(>svg+span:empty){min-width:44px}}
 @media(max-width:640px){.header,.footer{padding-inline:16px}.body{padding:14px 16px}.body [data-hb-modal-summary]{padding:10px}.body [data-hb-modal-list]>li{padding:10px}}
-@media(prefers-reduced-motion:no-preference){.dialog[open]{animation:hb-dialog-in 140ms ease-out}.dialog[open]::backdrop{animation:hb-backdrop-in 140ms ease-out}}
-@keyframes hb-dialog-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:480px){.footer>button,.footer>[data-hb-hint]{flex:1 1 150px}.footer>[data-hb-hint]>button{width:100%}.footer [data-hb-modal-back]{margin-right:0}}
+@media(prefers-reduced-motion:no-preference){.dialog[open]{animation:hb-dialog-in var(--hb-motion-overlay,160ms) var(--hb-ease,cubic-bezier(.16,1,.3,1))}.dialog[open]::backdrop{animation:hb-backdrop-in var(--hb-motion-overlay,160ms) ease-out}}
+@keyframes hb-dialog-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
 @keyframes hb-backdrop-in{from{opacity:0}to{opacity:1}}
+
+.dialog[open] .body table thead th+th{border-inline-start:1px solid var(--hb-table-heading-divider,rgb(255 255 255 / .28))}
+
+.dialog[open] .body table tbody tr>:is(th,td)+:is(th,td){border-inline-start:1px solid var(--color-border)}

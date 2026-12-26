@@ -40,3 +40,6 @@
 .choices label{display:flex;gap:8px;align-items:center}
 .error{color:var(--color-danger,#ab2f28);font-size:13px}
 @media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr)}.panel,.field{padding:14px}.option{grid-template-columns:minmax(0,1fr)}.filters label{min-width:0;width:100%}}
+
+.renderer{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 28px}.answer{align-content:start}.answer:has(textarea),.answer:has(input[type=file]),.answer:has(fieldset),.renderer>fieldset{grid-column:1/-1}
+@media(max-width:700px){.renderer{grid-template-columns:minmax(0,1fr);gap:22px}.answer{grid-column:1}}

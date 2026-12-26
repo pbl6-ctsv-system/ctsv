@@ -236,11 +236,11 @@ export function Navbar({
                     const key = `${group.id}--${section.id}`;
                     const active = section.items.some(item => isItemActive(item.path, pathname));
                     const open = toggled[key] ?? (defaultExpandAll || active);
-                    return <div key={key} className={styles.subgroup}>
+                    return <div key={key} className={styles.subgroup} data-navigation-section={section.id}>
                       <button type="button" className={styles.subgroupTrigger} aria-expanded={open} aria-controls={`nav-section-${key}`} onClick={() => setToggled(previous => ({ ...previous, [key]: !open }))}>
                         <span>{section.label}</span><Icon name="chevron" size={12} />
                       </button>
-                      <div id={`nav-section-${key}`} hidden={!open}>{section.items.map(renderSubLink)}</div>
+                      <div id={`nav-section-${key}`} className={styles.subgroupLinks} hidden={!open}>{section.items.map(renderSubLink)}</div>
                     </div>;
                   });
                 })()}

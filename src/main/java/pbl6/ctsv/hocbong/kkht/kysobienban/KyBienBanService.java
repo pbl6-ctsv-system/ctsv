@@ -42,9 +42,14 @@ public class KyBienBanService {
         access.read(actor,source,steps);return new Frame(actor,source,q,steps);
     }
     public Page list(HocBongAccess.Caller caller,Supplier<int[]> parse) {
-        access.online(caller);return tx.execute(s->{var a=access.actor(caller);var page=parse.get();
-            var items=repo.list(a,page).stream().map(source->{var f=load(source.context().id(),a,false);return new Item(""+source.context().id(),""+source.context().round(),""+source.run(),source.name(),state(f),f.current());}).toList();
-            return new Page(items,page[0],page[1],repo.count(a));});
+        return listFiltered(caller,()->SigningListQuery.all(parse.get()));
+    }
+    public Page listFiltered(HocBongAccess.Caller caller,Supplier<SigningListQuery> parse) {
+        access.online(caller);return tx.execute(s->{var a=access.actor(caller);var query=parse.get();
+            var filtered=query.filtered()?repo.readFiltered(a,query):null;
+            var sources=filtered!=null?filtered.items():repo.list(a,query.paging());
+            var items=sources.stream().map(source->{var f=load(source.context().id(),a,false);return new Item(""+source.context().id(),""+source.context().round(),""+source.run(),source.name(),state(f),f.current());}).toList();
+            return new Page(items,query.page(),query.size(),filtered!=null?filtered.total():repo.count(a));});
     }
     public Detail read(HocBongAccess.Caller caller,Supplier<Long> parse) {
         access.online(caller);return tx.execute(s->{var a=access.actor(caller);return view(load(parse.get(),a,false));});

@@ -499,6 +499,16 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Tìm literal theo tên, trim/rỗng là tất cả; không diễn giải ký tự %/_ thành wildcard.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
           }
         ],
         "responses": {

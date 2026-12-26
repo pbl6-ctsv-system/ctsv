@@ -41,7 +41,8 @@ public class PublicationService {
   return new Written(publication,false);
  }
  public Publication lookup(UUID key,Actor a){requireManagement(a);var receipt=repo.receipt(a.userId(),key);if(receipt==null||receipt.notice()==0)throw new HocBongFailure(404,"NOT_FOUND");return repo.byNotice(receipt.notice());}
- public Report report(String year,Long notice,int page,int size,Actor a){requireManagement(a);return repo.report(AwardRules.yearFilter(year),notice,page,size);}
+ public Report report(String year,Long notice,int page,int size,Actor a){return report(year,notice,null,page,size,a);}
+ public Report report(String year,Long notice,String query,int page,int size,Actor a){requireManagement(a);return repo.report(AwardRules.yearFilter(year),notice,pbl6.ctsv.hocbong.web.HocBongListFilters.search(query),page,size);}
  public OwnPage own(int page,int size,Actor a){requireStudent(a);return repo.own(a.studentId(),page,size);}
  private Publication readable(long id,boolean management,Actor a){if(management){requireManagement(a);return repo.get(id);}requireStudent(a);return repo.ownPublication(id,a.studentId());}
  /** Storage read is outside SQL; re-identify and reauthorize after the network call. */

@@ -1,5 +1,7 @@
 # Công bố và kết quả HB Tài trợ — T11.15/T11.16
 
+Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.
+
 Contract `sponsored-publication-1`. Chuyên viên công bố phiên Hội đồng mới nhất đã xác nhận, sau biên bản CV→PHT và danh sách PP→PHT đều đủ ký. PDF công bố là đúng output đã kiểm toàn vẹn của bước PHT ký danh sách. Không tạo PDF, không xác nhận chuyển khoản, không nhập tiền riêng.
 
 Giao dịch công bố dùng notice fence chung với nộp/rút/chốt/ký, command fence theo actor/key và ledger fence Exclusive theo MSSV/năm (thứ tự ổn định). Kiểm quyền/creator/ETag và exact request/phiên/output. Một thông báo chỉ công bố một lần. Chép tiền phải bằng GiaTriHB đã đóng băng trong căn cứ lần nộp của quyết định; chỉ CAP, không DA_RUT. Ghi `hb_cong_bo`, sổ `hbtt_hoc_bong_da_nhan` và audit/receipt cùng transaction. `HBTT_MODULE`/application ID là khóa nguồn sổ đang dùng; không ghi trùng khi replay. Thông báo, tiền, năm và kết quả lịch sử không đổi theo cấu hình về sau.

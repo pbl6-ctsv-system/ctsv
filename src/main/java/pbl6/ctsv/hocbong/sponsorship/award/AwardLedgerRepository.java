@@ -10,11 +10,14 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 public class AwardLedgerRepository {
  private final JdbcTemplate jdbc;
  public AwardLedgerRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
- public AwardLedgerDtos.BookPage book(String search,String year,int page,int size,OffsetDateTime asOf){
+ public AwardLedgerDtos.BookPage book(String search,String year,int page,int size,OffsetDateTime asOf){return book(search,year,null,page,size,asOf);}
+ public AwardLedgerDtos.BookPage book(String search,String year,String entryType,int page,int size,OffsetDateTime asOf){
   if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Ledger requires caller TX");
   AwardRules.yearFilter(year);var args=new ArrayList<Object>();args.add(asOf);args.add(asOf);
   String where=" WHERE l.trang_thai_xac_nhan='DA_XAC_NHAN' AND l.ghi_nhan_luc<=? AND l.xac_nhan_luc<=?";
   if(year!=null){where+=" AND l.nam_hoc=?";args.add(year);}
+  pbl6.ctsv.hocbong.web.HocBongListFilters.entryType(entryType);
+  if(entryType!=null)where+=" AND l.ban_ghi_dieu_chinh_cho_id IS "+("grant".equals(entryType)?"NULL":"NOT NULL");
   if(search!=null&&!search.isBlank()){where+=" AND(CHARINDEX(?,l.ma_sv COLLATE Vietnamese_100_CI_AS_SC)>0 OR CHARINDEX(?,l.ten_hb)>0)";args.add(search);args.add(search);}
   long total=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_hoc_bong_da_nhan l"+where,Long.class,args.toArray());
   args.add(Math.multiplyExact(page,size));args.add(size);

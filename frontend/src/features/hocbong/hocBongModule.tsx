@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import type {SubsystemAreaPageProps,SubsystemModulePlugin} from '../../shared/authz/authzTypes';
 import {apiJson,downloadBlob} from '../../shared/api/http';
 import {HocBongButton as Button} from './components/HocBongButton';
-import {Alert} from '../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './components/HocBongFeedback';
 import {createHocBongClient} from './api/authz-client.mjs';
 import {HocBongWorkspace} from './HocBongWorkspace';
 import {HocBongPermissions} from './access/HocBongPermissions';

@@ -1,5 +1,7 @@
 # HB Tài trợ — sơ duyệt và đối chiếu bản gốc (review-1)
 
+Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.
+
 T11.9–T11.12, mở rộng **Tài trợ → Hồ sơ và xét duyệt**. Tái sử dụng Auth/Foundation,
 application/supplement và Shared UI; không tạo menu hoặc kho tệp riêng.
 [OpenAPI/schema](hoc-bong-sponsored-review.openapi.json).

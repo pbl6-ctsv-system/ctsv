@@ -1,0 +1,5 @@
+.button { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:36px; padding:4px 0; border:0; color:inherit; background:transparent; font:inherit; font-weight:inherit; text-align:inherit; cursor:pointer; }
+.button svg { flex:none; }
+.button:hover { text-decoration:underline; text-underline-offset:3px; }
+.button:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:2px; }
+@media(pointer:coarse) { .button { min-height:44px; } }

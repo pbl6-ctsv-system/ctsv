@@ -20,9 +20,9 @@ class KyDanhSachHttpTest {
         mvc=MockMvcBuilders.standaloneSetup(new KyDanhSachController(facade,auth,new ObjectMapper())).setControllerAdvice(new HocBongErrors()).build();
     }
     @Test void listUsesTwoStepMediaAndExistingReadEngine()throws Exception{
-        when(engine.list(any(),any())).thenReturn(new KyBienBanDtos.Page(List.of(),0,20,0));
+        when(engine.listFiltered(any(),any())).thenReturn(new KyBienBanDtos.Page(List.of(),0,20,0));
         mvc.perform(get("/api/ctsv/hoc-bong/kkht/ky-danh-sach").header("Authorization","Bearer token").accept(KyDanhSachService.MEDIA)).andExpect(status().isOk()).andExpect(content().contentType(KyDanhSachService.MEDIA));
-        verify(engine).list(any(),any());
+        verify(engine).listFiltered(any(),any());
     }
     @Test void completionIsRoutedToTheBusinessGate()throws Exception{
         when(facade.completion(any(),any())).thenReturn(new KyDanhSachService.Completion("8",false,false,false,null,"\"hb-awards-8-new-AAAAAAAAAAA\""));
@@ -30,8 +30,21 @@ class KyDanhSachHttpTest {
     }
     @Test void publicPublicationRouteNeverReadsAnUnpublishedSigningDossier()throws Exception{
         var controller=new KetQuaCongBoController(facade,auth);var publicMvc=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new HocBongErrors()).build();
-        when(facade.publishedList(any(),any())).thenReturn(new KyDanhSachService.PublishedPage(List.of(),0,20,0));
+        when(facade.publishedFilteredList(any(),any())).thenReturn(new KyDanhSachService.PublishedPage(List.of(),0,20,0));
         publicMvc.perform(get("/api/ctsv/hoc-bong/kkht/ket-qua-cong-bo").header("Authorization","Bearer token").accept(KyDanhSachService.MEDIA)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        verifyNoInteractions(engine);
+    }
+    @Test void publishedListParsesOptionalYearAndLiteralSearchButRejectsDuplicateOrFakeState()throws Exception{
+        var publicMvc=MockMvcBuilders.standaloneSetup(new KetQuaCongBoController(facade,auth)).setControllerAdvice(new HocBongErrors()).build();
+        when(facade.publishedFilteredList(any(),any())).thenAnswer(i->{
+            java.util.function.Supplier<KyDanhSachService.PublishedQuery> parse=i.getArgument(1);var query=parse.get();
+            assertThat(query.academicYear()).isEqualTo("2026-2027");assertThat(query.q()).isEqualTo("NITORI");
+            return new KyDanhSachService.PublishedPage(List.of(),0,20,0);
+        });
+        String path="/api/ctsv/hoc-bong/kkht/ket-qua-cong-bo";
+        publicMvc.perform(get(path+"?academicYear=2026-2027&q=NITORI").header("Authorization","Bearer token").accept(KyDanhSachService.MEDIA)).andExpect(status().isOk());
+        for(String query:List.of("academicYear=2026-2028","academicYear=2026-2027&academicYear=2026-2027","state=completed"))
+            publicMvc.perform(get(path+"?"+query).header("Authorization","Bearer token").accept(KyDanhSachService.MEDIA)).andExpect(status().isBadRequest());
         verifyNoInteractions(engine);
     }
     private KyBienBanDtos.Detail detail(){return new KyBienBanDtos.Detail("8","1","2","Round",null,"TEST","unprepared","\"hb-awards-8-new-AAAAAAAAAAA\"",1,false,false,false,true,null,null,List.of());}

@@ -1,0 +1,9 @@
+export type ChartPoint={id:string;label:string};
+export type ChartSeries={id:string;label:string;values:string[]};
+export type RankingRow={id:string;label:string;value:string};
+export function rankRows(rows:RankingRow[]):(RankingRow&{units:bigint})[];
+export type Axis={min:bigint;max:bigint;step:bigint;ticks:bigint[]};
+export function unitsDecimal(value:bigint):string;
+export function makeAxis(values:string[]):Axis;
+export function axisRatio(value:bigint,axis:Axis):number;
+export function colorIndex(id:string):number;

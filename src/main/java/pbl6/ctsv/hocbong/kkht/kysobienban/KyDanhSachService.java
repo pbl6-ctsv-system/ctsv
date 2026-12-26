@@ -109,7 +109,8 @@ public class KyDanhSachService {
         });
     }
     private Publication publicationForReview(long review){return publications(" WHERE p.kiem_tra_id=?",review).stream().findFirst().orElse(null);}
-    private List<Publication> publications(String where,Object... args){return jdbc.query("SELECT p.id,p.kiem_tra_id,d.ten_dot,p.cong_bo_luc,p.tep_danh_sach_id FROM dbo.hb_cong_bo p JOIN dbo.hb_kiem_tra_ket_qua r ON r.id=p.kiem_tra_id JOIN dbo.kkht_dot_xet d ON d.id=r.dot_xet_id"+where,(r,n)->new Publication(""+r.getLong(1),""+r.getLong(2),r.getString(3),r.getObject(4,java.time.OffsetDateTime.class).toInstant().toString(),signing.file(r.getLong(5))),args);}
+    private static final String PUBLICATION_FROM=" FROM dbo.hb_cong_bo p JOIN dbo.hb_kiem_tra_ket_qua r ON r.id=p.kiem_tra_id JOIN dbo.kkht_dot_xet d ON d.id=r.dot_xet_id";
+    private List<Publication> publications(String where,Object... args){return jdbc.query("SELECT p.id,p.kiem_tra_id,d.ten_dot,p.cong_bo_luc,p.tep_danh_sach_id"+PUBLICATION_FROM+where,(r,n)->new Publication(""+r.getLong(1),""+r.getLong(2),r.getString(3),r.getObject(4,java.time.OffsetDateTime.class).toInstant().toString(),signing.file(r.getLong(5))),args);}
     void reader(HocBongAccess.Caller caller){
         var i=identities.identify(caller.principal(),false);if(caller.trustedIdentity()!=null&&caller.trustedIdentity().userId()!=i.userId())throw new HocBongFailure(403,"FORBIDDEN");
         if(permitted(i.userId(),READ))return;
@@ -117,7 +118,24 @@ public class KyDanhSachService {
         throw new HocBongFailure(403,"FORBIDDEN");
     }
     public record PublishedPage(List<Publication> items,int page,int size,long totalElements){}
-    public PublishedPage publishedList(HocBongAccess.Caller caller,Supplier<int[]> parse){signing.access.online(caller);return signing.tx.execute(s->{reader(caller);var page=parse.get();return new PublishedPage(publications(" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Math.multiplyExact(page[0],page[1]),page[1]),page[0],page[1],jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_cong_bo WHERE kiem_tra_id IS NOT NULL",Long.class));});}
+    public record PublishedQuery(int page,int size,String academicYear,String q){
+        public PublishedQuery { academicYear=pbl6.ctsv.hocbong.web.HocBongListFilters.year(academicYear);q=pbl6.ctsv.hocbong.web.HocBongListFilters.search(q); }
+    }
+    public PublishedPage publishedList(HocBongAccess.Caller caller,Supplier<int[]> parse){return publishedFilteredList(caller,()->{var p=parse.get();return new PublishedQuery(p[0],p[1],null,null);});}
+    public PublishedPage publishedFilteredList(HocBongAccess.Caller caller,Supplier<PublishedQuery> parse){
+        signing.access.online(caller);return signing.tx.execute(s->{reader(caller);var query=parse.get();var args=new java.util.ArrayList<Object>();String where=" WHERE p.kiem_tra_id IS NOT NULL";
+            if(query.academicYear()!=null){
+                var ids=jdbc.queryForList("SELECT DISTINCT d.hoc_ky_foundation_id"+PUBLICATION_FROM+" WHERE d.hoc_ky_foundation_id IS NOT NULL",Long.class);
+                var matching=signing.repo.semestersForYear(ids,query.academicYear());
+                if(matching.isEmpty())where+=" AND 1=0";
+                else{where+=" AND d.hoc_ky_foundation_id IN("+String.join(",",java.util.Collections.nCopies(matching.size(),"?"))+")";args.addAll(matching);}
+            }
+            if(query.q()!=null){where+=" AND CHARINDEX(?,d.ten_dot COLLATE Vietnamese_100_CI_AI_SC)>0";args.add(query.q());}
+            long count=jdbc.queryForObject("SELECT COUNT_BIG(*)"+PUBLICATION_FROM+where,Long.class,args.toArray());
+            args.add(Math.multiplyExact(query.page(),query.size()));args.add(query.size());
+            return new PublishedPage(publications(where+" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",args.toArray()),query.page(),query.size(),count);
+        });
+    }
     public Publication publishedOne(HocBongAccess.Caller caller,Supplier<Long> parse){signing.access.online(caller);return signing.tx.execute(s->{reader(caller);return publication(parse.get());});}
     private Publication publication(long id){return publications(" WHERE p.id=?",id).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
     public ManagedFiles.Pdf publishedPdf(HocBongAccess.Caller caller,Supplier<Long> parse){
