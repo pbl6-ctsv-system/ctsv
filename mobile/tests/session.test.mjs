@@ -11,6 +11,153 @@ const logout = '/api/xac-thuc/dang-xuat';
 const account = '00000000-0000-4000-8000-000000000001';
 const deadline = '2030-01-01T10:00:00Z';
 
+test('late write cannot block or publish into a new login on the same path', async () => {
+  const events = [];
+  const first = Promise.withResolvers();
+  let writes = 0;
+  const { session } = fixture(path => {
+    if (path === login) return token('example');
+    if (++writes === 1) return first.promise;
+    return new Response(null, { status: 204 });
+  });
+  const path = '/api/ctsv/drl/ca-nhan/phieu/1/nhap';
+  session.onResponse = event => events.push(event);
+  await session.login('sv', 'pw');
+  const pending = session.write(path, 'PUT', { scores: [] });
+  await session.login('sv', 'pw');
+  await session.write(path, 'PUT', { scores: [] });
+  first.resolve(new Response(null, { status: 204, headers: { 'X-Authz-Revision': 'old' } }));
+  await assert.rejects(pending, { code: 'SESSION_CHANGED' });
+  assert.deepEqual(events, [{ path, status: 204, revision: null, action: 'NONE' }]);
+});
+
+test('a write with a malformed receipt is not replayed or reported as confirmed', async () => {
+  const { session, calls } = fixture(path => path === login ? token('first') : new Response('not-json'));
+  await session.login('sv', 'pw');
+  await assert.rejects(session.write('/api/ctsv/example', 'PATCH', { selected: true }), { code: 'INVALID_RESPONSE' });
+  assert.equal(calls.length, 2);
+  assert.equal(session.accountId, account);
+});
+
+test('writes near the access deadline share one rotation and use the new bearer', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000 });
+  const { session, calls } = fixture(path => {
+    if (path === login) return token('first');
+    if (path === refresh) return token('next');
+    return Response.json({ saved: true });
+  });
+  await session.login('sv', 'pw');
+  t.mock.timers.tick(890_000);
+  const path = '/api/ctsv/drl/ca-nhan/phieu/';
+  const first = session.write(path + '1/nhap', 'PUT', {});
+  const second = session.write(path + '2/nhap', 'PUT', {});
+  await Promise.all([first, second]);
+  assert.deepEqual(calls.map(item=>item.path), [login, refresh, path + '1/nhap', path + '2/nhap']);
+  assert.ok(calls.slice(2).every(item=>item.headers.Authorization === 'Bearer next'));
+});
+
+test('failed preflight never sends the command and signals session end once', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000 });
+  const { session, calls } = fixture(path => path === login ? token('first') : failure('REFRESH_INVALID'));
+  let count = 0;
+  session.onInvalidated = () => { count++; };
+  await session.login('sv', 'pw');
+  t.mock.timers.tick(900_000);
+  await assert.rejects(session.write('/api/ctsv/drl/ca-nhan/phieu/1/nhap', 'PUT', {}), { code: 'REFRESH_INVALID' });
+  assert.deepEqual(calls.map(item=>item.path), [login, refresh]);
+  assert.equal(count, 1);
+});
+
+test('generic transport supports preconditions, single submission and empty 204', async () => {
+  const gate = Promise.withResolvers();
+  const { session, calls } = fixture(path => path === login ? token('first') : gate.promise);
+  await session.login('sv', 'pw');
+  const path = '/api/ctsv/example';
+  const headers = { 'If-Match': '"v1"', 'Idempotency-Key': account, 'X-Request-Id': account };
+  const pending = session.write(path, 'PUT', { scores: [] }, headers);
+  await assert.rejects(session.write(path, 'PUT', {}), { status: 409, code: 'WRITE_BUSY' });
+  gate.resolve(new Response(null, { status: 204, headers: { ETag: '"v2"' } }));
+  assert.deepEqual(await pending, { value: null, etag: '"v2"' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].method, 'PUT');
+  assert.equal(calls[1].credentials, 'omit');
+  assert.deepEqual(calls[1].headers, { ...headers, 'Content-Type': 'application/json', Authorization: 'Bearer first' });
+  assert.deepEqual(JSON.parse(calls[1].body), { scores: [] });
+});
+
+test('a failed write is never replayed on 401 or transport failure', async () => {
+  for (const expired of [true, false]) {
+    const { session, calls } = fixture(path => {
+      if (path === login) return token('first');
+      if (expired) return failure('TOKEN_EXPIRED');
+      throw Error('response lost');
+    });
+    await session.login('sv', 'pw');
+    await assert.rejects(session.write('/api/ctsv/example', 'POST', undefined),
+      { code: expired ? 'TOKEN_EXPIRED' : 'NETWORK_ERROR' });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].body, undefined);
+    assert.equal(calls[1].headers['Content-Type'], undefined);
+    assert.equal(session.accountId, expired ? null : account);
+  }
+});
+
+test('write blocks non-API paths and credential, method or header injection', async () => {
+  const { session, calls } = fixture(() => token('first'));
+  await session.login('sv', 'pw');
+  const path = '/api/ctsv/drl/ca-nhan/phieu/1/nhap';
+  for (const name of [self, logout, 'https://example.org/', '/api/ctsv/drl/../me']) {
+    await assert.rejects(session.write(name, 'POST', {}), { code: 'INVALID_API_PATH' });
+  }
+  for (const headers of [{ Authorization: 'bad' }, { cookie: 'bad' }, { 'Origin': 'bad' },
+    { 'If-Match': 'bad\r\nX: injected' }, { 'X-Request-Id': 2 }]) {
+    await assert.rejects(session.write(path, 'POST', {}, headers), { code: 'INVALID_HEADER' });
+  }
+  await assert.rejects(session.write(path, 'GET', {}), { code: 'INVALID_METHOD' });
+  assert.equal(calls.length, 1);
+});
+
+test('403 reload and validated score issues are reported without raw server metadata', async () => {
+  const events = [];
+  const issue = { scope: 'CELL', field: 'scores', code: 'OUT_OF_RANGE', message: 'Điểm không hợp lệ', criterionId: '4' };
+  const { session } = fixture(path => path === login ? token('first') : path === self
+    ? failure('FORBIDDEN', 403, 'RELOAD_CAPABILITIES')
+    : Response.json({ errorCode: 'INVALID_SCORE', errors: [
+      { ...issue, privateDetail: 'never' }, null, 'bad', { field: 'invalid' },
+    ] }, { status: 422, headers: { 'X-Authz-Revision': 'v2' } }));
+  session.onResponse = event => events.push(event);
+  await session.login('sv', 'pw');
+  await assert.rejects(session.get(self), { status: 403 });
+  const path = '/api/ctsv/drl/ca-nhan/phieu';
+  await assert.rejects(session.get(path), { status: 422, code: 'INVALID_SCORE', errors: [issue] });
+  assert.deepEqual(events, [
+    { path: self, status: 403, action: 'RELOAD_CAPABILITIES', revision: null },
+    { path, status: 422, action: 'NONE', revision: 'v2' },
+  ]);
+});
+
+test('read returns ETag and only reports the current account’s HTTP metadata', async () => {
+  const events = [];
+  const pending = Promise.withResolvers();
+  const { session } = fixture(path => {
+    if (path === login) return token('signed-in');
+    if (path === self) return pending.promise;
+    return Response.json({ ok: true }, { headers: { ETag: '"r1"', 'X-Authz-Revision': 'v1' } });
+  });
+  session.onResponse = event => events.push(event);
+  let ended = 0;
+  session.onInvalidated = () => ended++;
+  await session.login('sv', 'pw');
+  const path = '/api/ctsv/drl/ca-nhan/phieu';
+  assert.deepEqual(await session.read(path), { value: { ok: true }, etag: '"r1"' });
+  const before = session.get(self);
+  await session.login('sv', 'pw');
+  pending.resolve(failure('FORBIDDEN', 403, 'RELOAD_CAPABILITIES'));
+  await assert.rejects(before, { code: 'SESSION_CHANGED' });
+  assert.deepEqual(events, [{ path, status: 200, action: 'NONE', revision: 'v1' }]);
+  assert.equal(ended, 1);
+});
+
 test('an expired seven-day refresh cookie forces login and is never retried', async () => {
   const {session,calls,restart}=fixture(path=>path===login ? token('first') : failure('REFRESH_INVALID'));
   await session.login('sv','pw');

@@ -1,14 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
-import {File, Paths} from 'expo-file-system';
-import {Session, SessionError} from './session';
-import {rotationMarker} from './marker';
+import {SessionError} from './session';
+import type {Rights} from './rights';
+import type {client} from './client';
 import {probe} from './probe';
-
-const api = process.env.EXPO_PUBLIC_CTSV_API;
-const origin = process.env.EXPO_PUBLIC_CTSV_ORIGIN;
-const session = api && origin ? new Session(fetch,api,origin,
-  rotationMarker(new File(Paths.document,'rotation-pending'))) : null;
 
 type Result = Awaited<ReturnType<typeof probe>>;
 
@@ -21,12 +16,13 @@ function describe(error:unknown) {
   return 'Yêu cầu bị từ chối · ' + error.status + ' · ' + error.code;
 }
 
-export function SessionCheck() {
+export function SessionCheck({session,access}:NonNullable<typeof client>) {
+  const state = useSyncExternalStore(access.subscribe,access.getState);
   const [user,setUser] = useState('');
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(true);
   const [message,setMessage] = useState('');
-  const [result,setResult] = useState<Result>();
+  const [result,setResult] = useState<Result & {rights:Rights}>();
   const [notice,setNotice] = useState('');
   const [retryLogout,setRetryLogout] = useState(false);
   const lock = useRef(false);
@@ -56,7 +52,12 @@ export function SessionCheck() {
       if (action === 'parallel') {
         await Promise.all(Array.from({length:5},()=>session.get('/api/xac-thuc/toi')));
       }
-      setResult(await probe(session));
+      await access.load();
+      const loaded = access.getState();
+      if (loaded.status !== 'ready') return;
+      const data = await probe(session,loaded.rights);
+      if (!access.isCurrent(loaded.rights)) return;
+      setResult({...data,rights:loaded.rights});
       setNotice(({restore:'Đã khôi phục phiên',login:'Đăng nhập thành công',refresh:'Đã làm mới phiên',
         parallel:'5 lượt đọc thành công',check:'Đã kiểm tra quyền'})[action]);
     } catch (e) {
@@ -79,7 +80,6 @@ export function SessionCheck() {
       <Text style={[styles.buttonText,secondary && styles.dark]}>{label}</Text>
     </Pressable>;
   }
-  if (!session) return <Text style={styles.page}>Thiếu cấu hình kết nối CTSV.</Text>;
   return <KeyboardAvoidingView behavior="height" style={{flex:1}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <View style={styles.brand}><View style={styles.logo}><Text style={styles.buttonText}>DUT</Text></View>
@@ -88,7 +88,9 @@ export function SessionCheck() {
       <Text style={styles.intro}>Trường Đại học Bách khoa · Đại học Đà Nẵng</Text>
       {busy && <ActivityIndicator size="large" color="#12569b" accessibilityLabel="Đang kiểm tra phiên"/>}
       {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
-      {!!notice && <Text style={styles.success}>{notice}</Text>}
+      {state.status === 'denied' && <Text style={styles.error}>Tài khoản chưa có quyền sinh viên.</Text>}
+      {state.status === 'error' && <Text style={styles.error}>Chưa tải được quyền. Hãy kiểm tra lại.</Text>}
+      {!!notice && (!result || access.isCurrent(result.rights)) && <Text style={styles.success}>{notice}</Text>}
       {!busy && retryLogout && button('Thử đăng xuất lại','logout',true)}
       {!busy && (!session.accountId ? <>
         <Text style={styles.label}>Tài khoản</Text>
@@ -101,7 +103,7 @@ export function SessionCheck() {
           onSubmitEditing={()=>void run('login')}/>
         {button('Đăng nhập','login')}
       </> : <>
-        {result && <View style={styles.panel}>
+        {result && access.isCurrent(result.rights) && <View style={styles.panel}>
           <Text style={styles.label}>Danh tính · {result.student?'Sinh viên':'Chưa liên kết sinh viên'}</Text>
           <Text style={styles.line}>ĐRL cá nhân · {result.drl}</Text>
           <Text style={styles.line}>Lớp trưởng · {result.leader}</Text>
@@ -112,7 +114,7 @@ export function SessionCheck() {
         {button('Kiểm tra 5 lượt đọc','parallel',true)}
         {button('Đăng xuất mọi thiết bị','logout',true)}
       </>)}
-      <Text style={styles.foot}>CTSV MOBILE    /    ANDROID DEV    /    G0.2</Text>
+      <Text style={styles.foot}>CTSV MOBILE    /    ANDROID DEV    /    G1</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }

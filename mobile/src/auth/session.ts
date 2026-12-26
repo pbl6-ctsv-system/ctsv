@@ -1,20 +1,47 @@
 type Marker = { read(): Promise<boolean>; write(blocked: boolean): Promise<void> };
-type Token = { accountId: string; accessToken: string; refreshExpiresAt: string };
+type Token = { accountId: string; accessToken: string; refreshExpiresAt: string; expiresAt: number };
+type Result<T> = { value: T; etag: string | null };
+type WriteMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+type ResponseEvent = { path: string; status: number; revision: string | null; action: string };
+type FieldError = {
+  field: string; code: string; message: string;
+  scope?: string; column?: string; groupId?: string; criterionId?: string; ballotId?: string;
+};
+
+function fieldErrors(raw: unknown): FieldError[] {
+  if (!Array.isArray(raw)) return [];
+  const errors: FieldError[] = [];
+  for (const item of raw) {
+    if (typeof item?.field !== 'string' || typeof item.code !== 'string' || typeof item.message !== 'string') continue;
+    const issue: FieldError = { field: item.field, code: item.code, message: item.message };
+    for (const key of ['scope', 'column', 'groupId', 'criterionId', 'ballotId'] as const) {
+      if (typeof item[key] === 'string') issue[key] = item[key];
+    }
+    errors.push(issue);
+  }
+  return errors;
+}
 
 export class SessionError extends Error {
   readonly status: number;
   readonly code: string;
   readonly authzAction: string;
+  readonly errors: FieldError[];
+  readonly revision: string | null;
 
-  constructor(status: number, code: string, action = 'NONE') {
+  constructor(status: number, code: string, action = 'NONE', errors: FieldError[] = [], revision: string | null = null) {
     super(code);
     this.status = status;
     this.code = code;
     this.authzAction = action;
+    this.errors = errors;
+    this.revision = revision;
   }
 }
 
 export class Session {
+  onResponse?: (event: ResponseEvent) => void;
+  onInvalidated?: () => void;
   private readonly transport: typeof fetch;
   private readonly baseURL: string;
   private readonly origin: string;
@@ -24,6 +51,7 @@ export class Session {
   private changing: Promise<void> | null = null;
   private rotating: Promise<void> | null = null;
   private loggedOut = false;
+  private readonly pendingWrites = new Set<string>();
 
   constructor(transport: typeof fetch, baseURL: string, origin: string, marker: Marker) {
     if (![baseURL, origin].every(value => /^https:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(value))) {
@@ -47,7 +75,9 @@ export class Session {
       });
       // Expo fetch resolves at the headers. Keep the timer through body consumption.
       const value = response.status === 204 ? null : await response.json().catch(() => {
-        if (response.ok && options.method === 'GET') throw new SessionError(502, 'INVALID_RESPONSE');
+        if (response.ok && options.credentials !== 'include') {
+          throw new SessionError(502, 'INVALID_RESPONSE');
+        }
         return null;
       });
       if (controller.signal.aborted) throw new SessionError(0, 'TIMEOUT');
@@ -56,9 +86,13 @@ export class Session {
         const action = value?.authzAction;
         throw new SessionError(response.status,
           typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(code) ? code : 'REQUEST_FAILED',
-          action === 'RELOGIN' || action === 'RELOAD_CAPABILITIES' ? action : 'NONE');
+          action === 'RELOGIN' || action === 'RELOAD_CAPABILITIES' ? action : 'NONE',
+          fieldErrors(value?.errors), response.headers.get('X-Authz-Revision'));
       }
-      return {status: response.status, value};
+      return {
+        status: response.status, value, etag: response.headers.get('ETag'),
+        revision: response.headers.get('X-Authz-Revision'),
+      };
     } catch (error) {
       if (controller.signal.aborted) throw new SessionError(0, 'TIMEOUT');
       if (error instanceof SessionError) throw error;
@@ -69,8 +103,10 @@ export class Session {
   }
 
   private invalidate() {
+    const active = this.token !== null;
     this.generation++;
     this.token = null;
+    if (active) this.onInvalidated?.();
   }
 
   private check(generation: number) {
@@ -108,6 +144,7 @@ export class Session {
       this.check(generation);
       // A crash after dispatch could leave an already consumed cookie in the native jar.
       await this.setBlocked(true);
+      const started = Date.now();
       const {status, value} = await this.cookie(credentials ? 'dang-nhap' : 'lam-moi-token', credentials);
       this.check(generation);
       if (status !== 200 || value?.tokenType !== 'Bearer' || value.expiresIn !== 900 ||
@@ -124,7 +161,10 @@ export class Session {
       }
       await this.setBlocked(false);
       this.check(generation);
-      this.token = value;
+      this.token = {
+        accountId: value.accountId, accessToken: value.accessToken, refreshExpiresAt: value.refreshExpiresAt,
+        expiresAt: started + value.expiresIn * 1000,
+      };
       this.loggedOut = false;
     } catch (error) {
       if (generation === this.generation) this.invalidate();
@@ -181,26 +221,64 @@ export class Session {
   }
 
   async get<T>(path: string): Promise<T> {
+    return (await this.read<T>(path)).value;
+  }
+
+  async read<T>(path: string): Promise<Result<T>> {
+    return this.authorized<T>(path, 'GET', {});
+  }
+
+  async write<T>(path: string, method: WriteMethod, body: unknown, headers: Record<string, string> = {}): Promise<Result<T>> {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new SessionError(400, 'INVALID_METHOD');
+    const safe: Record<string, string> = {};
+    for (const [key, value] of Object.entries(headers)) {
+      if (!['If-Match', 'Idempotency-Key', 'X-Request-Id'].includes(key) ||
+          typeof value !== 'string' || /[\r\n\0]/.test(value)) {
+        throw new SessionError(400, 'INVALID_HEADER');
+      }
+      safe[key] = value;
+    }
+    if (body !== undefined) safe['Content-Type'] = 'application/json';
+    const key = this.generation + ':' + path;
+    if (this.pendingWrites.has(key)) throw new SessionError(409, 'WRITE_BUSY');
+    this.pendingWrites.add(key);
+    try {
+      return await this.authorized<T>(path, method, safe, JSON.stringify(body));
+    } finally {
+      this.pendingWrites.delete(key);
+    }
+  }
+
+  private async authorized<T>(path: string, method: 'GET' | WriteMethod, headers: Record<string, string>,
+                              body?: string): Promise<Result<T>> {
+    if (method !== 'GET' && path.startsWith('/api/xac-thuc/')) throw new SessionError(400, 'INVALID_API_PATH');
     if (!/^\/api\/(?:xac-thuc\/toi|(?:ctsv|shcn)\/[\w/-]+)(?:\?[^#\s\\]*)?$/.test(path)) {
       throw new SessionError(400, 'INVALID_API_PATH');
     }
     const generation = this.generation;
+    // Like the web client, reserve ten seconds before dispatching a non-replayable command.
+    if (method !== 'GET' && this.token && (this.rotating || Date.now() >= this.token.expiresAt - 10_000)) {
+      await this.refresh();
+    }
     for (let attempt = 0; ; attempt++) {
       this.check(generation);
       const sent = this.token;
       if (!sent) throw new SessionError(401, 'LOGIN_REQUIRED', 'RELOGIN');
       try {
         const response = await this.request(path, {
-          method: 'GET', credentials: 'omit',
-          headers: { Authorization: 'Bearer ' + sent.accessToken },
+          method, body, credentials: 'omit',
+          headers: { ...headers, Authorization: 'Bearer ' + sent.accessToken },
         });
-        if (response.status === 204) throw new SessionError(502, 'INVALID_RESPONSE');
+        if (method === 'GET' && response.status === 204) throw new SessionError(502, 'INVALID_RESPONSE');
         this.check(generation);
-        return response.value;
+        if (sent === this.token) {
+          this.onResponse?.({ path, status: response.status, revision: response.revision, action: 'NONE' });
+        }
+        return { value: response.value, etag: response.etag };
       } catch (error) {
         this.check(generation);
         if (!(error instanceof SessionError)) throw error;
-        if (attempt === 0 && error.status === 401 &&
+        if (method === 'GET' && attempt === 0 && error.status === 401 &&
             (error.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_MISSING')) {
           // A late 401 can arrive after a different GET already refreshed this session.
           if (sent === this.token) await this.refresh();
@@ -210,6 +288,8 @@ export class Session {
             error.authzAction === 'RELOGIN')) {
           this.invalidate();
           await this.setBlocked(true);
+        } else if (sent === this.token && error.status > 0) {
+          this.onResponse?.({ path, status: error.status, revision: error.revision, action: error.authzAction });
         }
         throw error;
       }
