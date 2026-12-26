@@ -7,6 +7,7 @@ import {destinations,tasks,type Destination} from './model';
 import {visibleRoute,backTarget,type Route} from './navigation';
 import {Mark} from './Mark';
 import {Personal} from '../drl/PersonalScreen';
+import {ClassesScreen} from '../drl/ClassesScreen';
 
 export type Services=NonNullable<typeof client>;
 export type ScreenProps={client:Services;rights:Rights;back:()=>void};
@@ -64,6 +65,7 @@ export function Shell({client,rights,username,logout}:Props){
   }
 
   if(route==='personal')return <Personal client={client} rights={rights} back={back} initialId={ballot}/>;
+  if(route==='class')return <ClassesScreen client={client} rights={rights} back={back}/>;
   if(current)return <View style={ui.page}>
     <Button title="‹  Trang chủ" onPress={back} secondary/>
     <Text style={ui.h1}>{current.title}</Text>
