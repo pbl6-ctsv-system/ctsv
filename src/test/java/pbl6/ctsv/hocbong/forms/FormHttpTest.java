@@ -153,6 +153,41 @@ class FormHttpTest {
         var row=repo.get(1);row.setDefinition(row.getDefinition().replace("\"schemaVersion\":1","\"schemaVersion\":2"));
         assertThatThrownBy(()->service.get(1,new HocBongAccess.Actor(301,null,null))).isInstanceOf(HocBongFailure.class).extracting(e->((HocBongFailure)e).code()).isEqualTo("FORM_INTEGRITY_FAILED");
     }
+    @Test void deleteDraftRequiresExactVersionAndReturnsDurableSnapshot()throws Exception{
+        mvc.perform(command(delete(base+"/1"),"",UUID.randomUUID().toString()).header("If-Match",tag(1)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value("1")).andExpect(header().string("Idempotency-Replayed","false"));
+    }
+    @Test void deletedDraftCanReplayAndLookupWithoutReadingTheRemovedRow()throws Exception{
+        String key=UUID.randomUUID().toString();
+        var first=mvc.perform(command(delete(base+"/1"),"",key).header("If-Match",tag(1))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        when(repo.get(1)).thenThrow(new HocBongFailure(404,"NOT_FOUND"));
+        mvc.perform(command(delete(base+"/1"),"",key).header("If-Match",tag(1))).andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed","true")).andExpect(content().json(first));
+        mvc.perform(as(get(base+"/lenh/"+key+"?kind=TAI_TRO_HO_SO"),"tt")).andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("delete")).andExpect(jsonPath("$.detail.id").value("1"));
+        verify(repo,times(1)).removeDraft(any());
+        mvc.perform(command(delete(base+"/1"),"",key).header("If-Match",tag(9))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("KEY_REUSED"));
+    }
+    @Test void successfulUpdateCanReplayAfterTheDraftIsDeleted()throws Exception{
+        String key=UUID.randomUUID().toString(),body="{\"name\":\"Tên mới\",\"fields\":"+FIELDS+"}";
+        String first=mvc.perform(command(put(base+"/1"),body,key).header("If-Match",tag(1))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        when(repo.get(1)).thenThrow(new HocBongFailure(404,"NOT_FOUND"));
+        mvc.perform(command(put(base+"/1"),body,key).header("If-Match",tag(1))).andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed","true")).andExpect(content().json(first));
+        verify(repo,times(1)).save(any());
+    }
+    @Test void deleteRejectsPublishedReferencedStaleAndMissingVersionDrafts()throws Exception{
+        mvc.perform(command(delete(base+"/2"),"",UUID.randomUUID().toString()).header("If-Match",tag(2))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FORM_IMMUTABLE"));
+        mvc.perform(command(delete(base+"/1"),"",UUID.randomUUID().toString())).andExpect(status().isPreconditionRequired());
+        mvc.perform(command(delete(base+"/1"),"",UUID.randomUUID().toString()).header("If-Match",tag(9))).andExpect(status().isPreconditionFailed());
+        when(repo.referenced(1)).thenReturn(true);
+        mvc.perform(command(delete(base+"/1"),"",UUID.randomUUID().toString()).header("If-Match",tag(1))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FORM_IN_USE"));
+        verify(repo,never()).removeDraft(any());verifyNoInteractions(audit);
+    }
+    @Test void deleteChecksKindPermissionAndRejectsUnexpectedBodyOrQuery()throws Exception{
+        mvc.perform(as(delete(base+"/BAD"),"kkht")).andExpect(status().isForbidden());
+        mvc.perform(as(delete(base+"/3"),"tt").header("If-Match",tag(3)).header("Idempotency-Key",UUID.randomUUID())).andExpect(status().isForbidden());
+        mvc.perform(command(delete(base+"/1"),"{}",UUID.randomUUID().toString()).header("If-Match",tag(1))).andExpect(status().isBadRequest());
+        mvc.perform(command(delete(base+"/1?extra=1"),"",UUID.randomUUID().toString()).header("If-Match",tag(1))).andExpect(status().isBadRequest());
+        verify(repo,never()).removeDraft(any());
+    }
     @Test void createsWithoutAnyUserSuppliedCodesAndReplayKeepsGeneratedCodes()throws Exception{
         String key=UUID.randomUUID().toString();
         String body="{\"kind\":\"TAI_TRO_HO_SO\",\"name\":\"Biểu mẫu tự động\",\"fields\":[{\"clientId\":\"draft_00000000000000000000000000000001\",\"label\":\"Họ tên\",\"type\":\"TEXT\",\"required\":true}]}";

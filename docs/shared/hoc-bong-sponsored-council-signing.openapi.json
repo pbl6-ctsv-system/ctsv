@@ -1,0 +1,2753 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CTSV HBTT Council and shared signing",
+    "version": "1.1.0",
+    "description": "T11.13/14. Council revision ID is signing dossier ID. Minutes CV→PHT; awards PP→PHT. No KKHT PP-confirmation, publication or official ledger write. Signing/storage REAL verification remains deployment-specific. Workflow UI refinement: separate pre-meeting roster export and post-meeting decisions."
+  },
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}": {
+      "get": {
+        "summary": "Read consistent current roster, revision and history; decision.manage + CV",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-council-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-council-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouncilView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/lenh/{key}": {
+      "get": {
+        "summary": "Actor-scoped command recovery",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-council-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-council-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouncilReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}/chot-danh-sach": {
+      "post": {
+        "summary": "chot-danh-sach; atomic receipt; replay same actor/key/body/ETag",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-council-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-council-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouncilView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}/luu": {
+      "post": {
+        "summary": "luu; atomic receipt; replay same actor/key/body/ETag",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-council-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-council-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouncilView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouncilSave"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}/xac-nhan": {
+      "post": {
+        "summary": "xac-nhan; atomic receipt; replay same actor/key/body/ETag",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-council-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-council-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouncilView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}/excel": {
+      "get": {
+        "summary": "Direct CAP recipients workbook after confirmed Council and fully signed minutes; no export-history write",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban": {
+      "get": {
+        "summary": "List visible confirmed TT Council dossiers",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}": {
+      "get": {
+        "summary": "Read exact TT dossier signing state",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/lenh/{requestId}": {
+      "get": {
+        "summary": "Actor/key lookup before replay",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/chuan-bi": {
+      "post": {
+        "summary": "Freeze latest PDF and prepare two Shared signing positions",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/buoc/{order}": {
+      "post": {
+        "summary": "Accept signer consent and exact input for Shared worker",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/phuc-hoi": {
+      "post": {
+        "summary": "Explicitly resume only a known safe phase",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/tep/{fileId}/noi-dung": {
+      "get": {
+        "summary": "Read only source/input/output PDFs of this dossier",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/tai-pdf": {
+      "get": {
+        "summary": "Contextual upload capability",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCapability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      },
+      "post": {
+        "summary": "CV upload through Shared files outside SQL TX, then exact intent rebind",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PDF, max 10MiB; Shared validates bytes, not extension"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-bien-ban/{reviewId}/gan-tep": {
+      "post": {
+        "summary": "Recover exact actor-owned committed upload; no new storage POST",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach": {
+      "get": {
+        "summary": "List visible confirmed TT Council dossiers",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}": {
+      "get": {
+        "summary": "Read exact TT dossier signing state",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/lenh/{requestId}": {
+      "get": {
+        "summary": "Actor/key lookup before replay",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/chuan-bi": {
+      "post": {
+        "summary": "Freeze latest PDF and prepare two Shared signing positions",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/buoc/{order}": {
+      "post": {
+        "summary": "Accept signer consent and exact input for Shared worker",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/phuc-hoi": {
+      "post": {
+        "summary": "Explicitly resume only a known safe phase",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/tep/{fileId}/noi-dung": {
+      "get": {
+        "summary": "Read only source/input/output PDFs of this dossier",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/pdf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/tai-pdf": {
+      "get": {
+        "summary": "Contextual upload capability",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCapability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        }
+      },
+      "post": {
+        "summary": "CV upload through Shared files outside SQL TX, then exact intent rebind",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PDF, max 10MiB; Shared validates bytes, not extension"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ky-danh-sach/{reviewId}/gan-tep": {
+      "post": {
+        "summary": "Recover exact actor-owned committed upload; no new storage POST",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Business/key/source conflict"
+          },
+          "412": {
+            "description": "Stale If-Match"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/{noticeId}/excel-truoc-hoi-dong": {
+      "get": {
+        "summary": "Export all frozen provisional proposals before offline Council meeting; decision.manage + CV; read-only",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact ETag from current Council GET; 412 when stale, 428 when missing."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; no-store. DTO ETag must equal response ETag when present.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission/role denied"
+          },
+          "404": {
+            "description": "Not found or invisible"
+          },
+          "409": {
+            "description": "Roster has not been frozen"
+          },
+          "412": {
+            "description": "Current Council ETag changed"
+          },
+          "428": {
+            "description": "If-Match required"
+          },
+          "503": {
+            "description": "Dependency unavailable/unknown provider outcome"
+          }
+        },
+        "description": "Requires a frozen roster and its current If-Match. Includes all active frozen applications, including unsuccessful and waiting-Council proposals. Uses provisional outcome and frozen notice amount, never later Council decisions. Does not require confirmation or signatures and creates no export history."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]*$"
+      },
+      "Geometry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "File": {
+        "type": "object",
+        "required": [
+          "id",
+          "fileName",
+          "sha256"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "Step": {
+        "type": "object",
+        "required": [
+          "order",
+          "role",
+          "email",
+          "state",
+          "actorId",
+          "signedAt",
+          "output",
+          "geometry",
+          "errorCode"
+        ],
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2
+          },
+          "role": {
+            "enum": [
+              "cv_ctsv",
+              "pho_truong_phong",
+              "pho_hieu_truong"
+            ]
+          },
+          "email": {
+            "enum": [
+              "officer.e@dut.udn.vn",
+              "staff.c@dut.udn.vn"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown"
+            ]
+          },
+          "actorId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Geometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "roundId",
+          "runId",
+          "roundName",
+          "state",
+          "currentStep"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unprepared",
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown",
+              "stopped"
+            ]
+          },
+          "currentStep": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "roundId",
+          "runId",
+          "roundName",
+          "state",
+          "currentStep",
+          "requestId",
+          "mode",
+          "etag",
+          "canPrepare",
+          "canSign",
+          "canRecover",
+          "configured",
+          "original",
+          "input",
+          "steps"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unprepared",
+              "waiting",
+              "queued",
+              "upload_intent",
+              "uploaded",
+              "sign_intent",
+              "receipt",
+              "completed",
+              "unknown",
+              "stopped"
+            ]
+          },
+          "currentStep": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "const": "TEST"
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hb-tt-(minutes|awards)-[1-9][0-9]*-(new-)?[A-Za-z0-9_-]{11}\"$"
+          },
+          "canPrepare": {
+            "type": "boolean"
+          },
+          "canSign": {
+            "type": "boolean"
+          },
+          "canRecover": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Sign": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "geometry",
+          "confirmReviewed"
+        ],
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/Geometry"
+          },
+          "confirmReviewed": {
+            "const": true
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reviewId",
+          "order"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "CouncilRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "applicationId",
+          "studentId",
+          "studentCode",
+          "fullName",
+          "className",
+          "facultyName",
+          "submissionId",
+          "candidateId",
+          "provisional",
+          "waitingCouncil",
+          "frozenAmount",
+          "ready",
+          "decision",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "applicationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "studentId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "studentCode": {
+            "type": "string"
+          },
+          "fullName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "className": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facultyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submissionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "candidateId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provisional": {
+            "anyOf": [
+              {
+                "enum": [
+                  "TRUNG_TUYEN",
+                  "KHONG_TRUNG_TUYEN",
+                  "CHO_HOI_DONG"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitingCouncil": {
+            "type": "boolean"
+          },
+          "frozenAmount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,19}$"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "decision": {
+            "enum": [
+              "CAP",
+              "KHONG_CAP"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,19}$"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Revision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "number",
+          "createdAt",
+          "confirmedAt",
+          "count",
+          "datasetHash"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "datasetHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "CouncilView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "noticeId",
+          "title",
+          "academicYear",
+          "etag",
+          "withdrawalLocked",
+          "canFreeze",
+          "canSave",
+          "canConfirm",
+          "canExport",
+          "current",
+          "history",
+          "rows"
+        ],
+        "properties": {
+          "noticeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{4}$"
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"hbtt-council-[A-Za-z0-9_-]{43}\"$"
+          },
+          "withdrawalLocked": {
+            "type": "boolean"
+          },
+          "canFreeze": {
+            "type": "boolean"
+          },
+          "canSave": {
+            "type": "boolean"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Revision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Revision"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CouncilRow"
+            }
+          }
+        }
+      },
+      "CouncilDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "applicationId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "applicationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "decision": {
+            "enum": [
+              "CAP",
+              "KHONG_CAP"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CouncilSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": {
+              "$ref": "#/components/schemas/CouncilDecision"
+            }
+          }
+        }
+      },
+      "CouncilReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "noticeId",
+          "revisionId",
+          "hash"
+        ],
+        "properties": {
+          "operation": {
+            "enum": [
+              "freeze",
+              "save",
+              "confirm"
+            ]
+          },
+          "noticeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revisionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "UploadCapability": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "canUpload",
+          "minutesCompleted"
+        ],
+        "properties": {
+          "canUpload": {
+            "type": "boolean"
+          },
+          "minutesCompleted": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

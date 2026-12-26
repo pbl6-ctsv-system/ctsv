@@ -11,4 +11,5 @@ public interface TepHocBongAccess {
  default Tep requireBindableForDecision(Actor actor,long fileId,String expectedHash){throw new IllegalStateException("Decision file binding is not configured");}
  default Tep requireBindableForStudent(Actor actor,long fileId,String expectedHash){throw new IllegalStateException("Student file binding is not configured");}
  default Tep describeForStudent(Actor actor,long fileId){throw new IllegalStateException("Student file reading is not configured");}
+ default Tep describeForSponsoredRecord(Actor actor,long fileId){throw new IllegalStateException("Sponsored record file reading is not configured");}
 }

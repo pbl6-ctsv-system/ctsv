@@ -13,7 +13,18 @@ interface NavbarProps {
   onNavigate: (href: string) => void;
 }
 
-function mapIconName(icon: NavIconName) {
+function mapIconName(icon: NavIconName, groupId: string) {
+  switch (groupId) {
+    case 'area-quan-ly-drl':
+      return 'clipboard-check' as const;
+    case 'area-quan-ly-hoc-bong':
+      return 'graduation-cap' as const;
+    case 'area-quan-ly-mghp':
+      return 'badge-percent' as const;
+    case 'legacy-shcn':
+    case 'area-quan-ly-shcn':
+      return 'users' as const;
+  }
   switch (icon) {
     case 'home':
       return 'home' as const;
@@ -160,7 +171,7 @@ export function Navbar({
         </span>
       ) : (
         groups.map((group) => {
-          const icon = <Icon name={mapIconName(group.icon)} size={16} />;
+          const icon = <Icon name={mapIconName(group.icon, group.id)} size={16} />;
           if (group.kind === 'link' && group.href && group.path) {
             const active = isItemActive(group.path, pathname);
             return (

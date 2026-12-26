@@ -38,7 +38,7 @@ class SponsoredApplicationSqlIT {
         if(!Boolean.getBoolean("hocbong.applications.test.enabled"))throw new IllegalStateException("Explicit applications TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(133,134);
+        assertThat(version).isBetween(133,139);
         historyVersion=version;
         tables=jdbc.queryForList("""
             SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -46,11 +46,11 @@ class SponsoredApplicationSqlIT {
              'hoc_ky','khoa_hoc','don_vi','nganh_quoc_gia','chuong_trinh_dao_tao','sinh_vien','du_lieu_hoc_vu_dong_bo','hoc_phi_sinh_vien_ky','diem_ky_hoc',
              'lop_sinh_hoat','luot_tai_tep','lan_kiem_tra_tep','nguoi_dung','he_thong_ngoai','hoc_phan','phan_quyen_nguoi_dung','phan_quyen_nguoi_dung_tu_choi','authz_idempotency_receipt') ORDER BY name
             """,String.class);
-        for(String table:tables)oldColumns.put(table,jdbc.queryForList("SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(?) ORDER BY column_id",String.class,"dbo."+table));
-        baseline=fingerprints();history=history();
-        if(version==133){
+        // Metadata and preservation reads share one short-lived connection (no network/migration in it).
+        snapshot(()->{for(String table:tables)oldColumns.put(table,jdbc.queryForList("SELECT name FROM sys.columns WHERE object_id=OBJECT_ID(?) ORDER BY column_id",String.class,"dbo."+table));baseline=fingerprints();history=history();return null;});
+        if(version<139){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
-            String backup=Path.of(folder,"hb-applications-test-v133-"+UUID.randomUUID()+".bak").toString();
+            String backup=Path.of(folder,"hb-applications-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
                 for(String sql:List.of("BACKUP DATABASE [ctsv_hocbong_nctdt07_fresh_test] TO DISK=? WITH COPY_ONLY,CHECKSUM","RESTORE VERIFYONLY FROM DISK=? WITH CHECKSUM")){
                     try(var statement=c.prepareStatement(sql)){statement.setQueryTimeout(60);statement.setString(1,backup);statement.execute();}
@@ -58,7 +58,7 @@ class SponsoredApplicationSqlIT {
             }
             System.out.println("APPLICATIONS_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("134").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("139").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -81,7 +81,7 @@ class SponsoredApplicationSqlIT {
         context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class,pbl6.ctsv.hocbong.sponsorship.application.ApplicationConfiguration.class,pbl6.ctsv.hocbong.files.TepHocBongConfiguration.class,pbl6.ctsv.foundation.repository.StudentClassRepository.class);context.refresh();
         service=context.getBean(pbl6.ctsv.hocbong.sponsorship.notice.NoticeService.class);formService=context.getBean(FormService.class);applications=context.getBean(pbl6.ctsv.hocbong.sponsorship.application.ApplicationService.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("APPLICATIONS_TEST_READY=134 PRESERVED="+tables.size());
+        System.out.println("APPLICATIONS_TEST_READY=139 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();
@@ -97,8 +97,10 @@ class SponsoredApplicationSqlIT {
             result.put(table,java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(rows.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }return result;
     }
-    private void assertPreserved()throws Exception{assertThat(fingerprints()).isEqualTo(baseline);assertThat(history()).isEqualTo(history);}
-    private void fixture(Consumer<HocBongAccess.Actor> action){
+    @FunctionalInterface private interface Snapshot<T>{T read()throws Exception;}
+    private <T>T snapshot(Snapshot<T> action)throws Exception{try(var connection=source.getConnection()){var previous=jdbc;jdbc=new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));jdbc.setQueryTimeout(20);try{return action.read();}finally{jdbc=previous;}}}
+    private void assertPreserved()throws Exception{snapshot(()->{assertThat(fingerprints()).isEqualTo(baseline);assertThat(history()).isEqualTo(history);return null;});}
+    void fixture(Consumer<HocBongAccess.Actor> action){
         tx.executeWithoutResult(status->{try{
             long user=jdbc.queryForObject("INSERT dbo.nguoi_dung(dia_chi_email,dang_hoat_dong) OUTPUT INSERTED.id VALUES(?,1)",Long.class,"syn-hb-forms-"+UUID.randomUUID()+"@example.invalid");
             long faculty=jdbc.queryForObject("INSERT dbo.don_vi(ma,ten) OUTPUT INSERTED.id VALUES(CONVERT(nvarchar(64),NEWID()),N'SYN faculty')",Long.class);
@@ -109,8 +111,8 @@ class SponsoredApplicationSqlIT {
     }
 
 
-    private record Setup(long noticeId,long formId,String nameField,String fileField) {}
-    private Setup setupNotice(HocBongAccess.Actor a){
+    record Setup(long noticeId,long formId,String nameField,String fileField) {}
+    Setup setupNotice(HocBongAccess.Actor a){
         try{
             var fields=FormSchema.fields(json.readTree("[{\"code\":\"name\",\"label\":\"Tên\",\"type\":\"TEXT\",\"required\":true},{\"code\":\"proof\",\"label\":\"Minh chứng\",\"type\":\"FILE\",\"required\":false}]"));
             var f=formService.create(new Create(Kind.TAI_TRO_HO_SO,"syn_application","SYN form",fields),UUID.randomUUID(),a).detail();
@@ -122,18 +124,18 @@ class SponsoredApplicationSqlIT {
             return new Setup(Long.parseLong(n.id()),Long.parseLong(f.id()),f.fields().get(0).code(),f.fields().get(1).code());
         }catch(Exception e){throw new IllegalStateException(e);}
     }
-    private long file(long owner){
+    long file(long owner){
         String hash="a".repeat(64),asset="syn-application-"+UUID.randomUUID();
         long id=jdbc.queryForObject("INSERT dbo.tep_dinh_kem(ten_tep,kich_thuoc_tep,sha256,trang_thai_luu_tru,nguoi_so_huu_id,loai_tai_nguyen,kieu_phan_phoi,pham_vi_hien_thi) OUTPUT INSERTED.id VALUES(N'SYN evidence.pdf',10,?,'available',?,'raw','authenticated',N'module:hoc_bong')",Long.class,hash,owner);
         jdbc.update("INSERT dbo.luot_tai_tep(id,nguoi_dung_id,ten_cloud,ma_cong_khai,loai_tep,kich_thuoc,sha256,trang_thai,tep_id,ma_tai_nguyen,doi_soat_sau) VALUES(?,?,N'SYN',?,'evidence',10,?,'committed',?,?,SYSUTCDATETIME())",UUID.randomUUID(),owner,asset,hash,id,asset);return id;
     }
-    private pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.Submit input(Setup n,Long file){
+    pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.Submit input(Setup n,Long file){
         var answers=json.createObjectNode().put(n.nameField(),"SYN answer");var links=new ArrayList<pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.FileInput>();
         if(file!=null){answers.putArray(n.fileField()).add(file.toString());links.add(new pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.FileInput(n.fileField(),file,"a".repeat(64)));}
         return new pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.Submit(n.formId(),answers,links);
     }
-    @Test void upgrade134ValidatesSevenEntitiesAndRegistersStudentInteraction(){
-        assertThat(context.getBean(EntityManagerFactory.class).getMetamodel().getEntities()).hasSize(7);
+    @Test void upgradeValidatesSponsoredEntitiesAndRegistersStudentInteraction(){
+        assertThat(context.getBean(EntityManagerFactory.class).getMetamodel().getEntities()).hasSize(11);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='134' AND success=1",Integer.class)).isEqualTo(1);
     }
     @Test void firstCommandWithNoPriorSqlBeginsBeforeTransactionApplock(){
@@ -192,7 +194,7 @@ class SponsoredApplicationSqlIT {
     static class Persistence {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source){
             var factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(source);
-            factory.setPackagesToScan(FormVersion.class.getPackageName(),NhatKyHocBong.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.notice.entity.Sponsor.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.application.entity.SponsoredApplication.class.getPackageName());
+            factory.setPackagesToScan(FormVersion.class.getPackageName(),NhatKyHocBong.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.notice.entity.Sponsor.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.application.entity.SponsoredApplication.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.review.entity.OriginalDocumentCheck.class.getPackageName(),pbl6.ctsv.hocbong.sponsorship.award.entity.SponsoredAwardLedgerEntry.class.getPackageName());
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate","hibernate.jdbc.time_zone","UTC"));return factory;
         }

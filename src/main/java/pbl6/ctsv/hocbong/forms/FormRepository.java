@@ -58,6 +58,15 @@ public class FormRepository {
         tx(); if (row.getId()==null) em.persist(row);
         em.flush(); em.refresh(row);
     }
+    public boolean referenced(long id) {
+        tx();return jdbc.queryForObject("""
+            SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.hb_form_phien_ban WHERE phien_cha_id=?)
+              OR EXISTS(SELECT 1 FROM dbo.hbtt_thong_bao WHERE form_id=?)
+              OR EXISTS(SELECT 1 FROM dbo.hbtt_ho_so WHERE form_id=?)
+              OR EXISTS(SELECT 1 FROM dbo.hbtt_lan_nop_ho_so WHERE form_id=?) THEN 1 ELSE 0 END
+            """,Integer.class,id,id,id,id)==1;
+    }
+    public void removeDraft(FormVersion row) { tx();em.remove(row);em.flush(); }
     public CommandRecord receipt(long actor, UUID key) {
         tx(); var rows=jdbc.queryForList("SELECT du_lieu_sau FROM dbo.hb_nhat_ky WHERE nguoi_dung_id=? AND correlation_id=? AND loai_doi_tuong=N'hb_form_phien_ban'",String.class,actor,key);
         if (rows.isEmpty()) return null;

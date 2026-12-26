@@ -11,14 +11,19 @@ import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanState.*;
 
 /** HB business projections over the shared signing ledger. Every write is in the caller transaction. */
 public class KyBienBanRepository {
-    private final EntityManager em;
-    private final JdbcTemplate jdbc;
+    protected final EntityManager em;
+    protected final JdbcTemplate jdbc;
     final KyHoSoPlan plan;
     public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc) { this(em,jdbc,KyHoSoPlan.MINUTES); }
     public KyBienBanRepository(EntityManager em,JdbcTemplate jdbc,KyHoSoPlan plan) { this.em=em;this.jdbc=jdbc;this.plan=plan; }
     public KyHoSoPlan plan(){return plan;}
     private void tx() { if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Signing requires caller transaction"); }
-    public record Source(KiemTraKetQua review,long run,String name,long file) {}
+    /** Neutral dossier identity lets TT bind a real Council revision without fabricating a KKHT review. */
+    public record Context(long id,long round,long revision,long sender,Long reviewer,byte[] version) {}
+    public record Source(KiemTraKetQua review,long run,String name,long file,Context context) {
+        public Source(KiemTraKetQua review,long run,String name,long file){this(review,run,name,file,new Context(review.getId(),review.getDotXetId(),review.getPhienId(),review.getNguoiGuiId(),review.getNguoiKiemTraId(),review.getPhienBan()));}
+        public Source(Context context,long run,String name,long file){this(null,run,name,file,context);}
+    }
     private static final String FROM=" from KiemTraKetQua r,PhienKetQuaHoiDong h,DotXet d,PhienBanVanBanHocBong v where r.phienId=h.id and r.dotXetId=d.id and r.phienVanBanId=v.id and r.trangThai='confirmed'";
     private static final String SELECT="select r,h.lanXetId,d.name,v.tepId";
     public Source source(long review) {
@@ -67,7 +72,7 @@ public class KyBienBanRepository {
         WHERE q.phien_ban_adapter=?
         """;
 
-    private String requestSql() {
+    protected String requestSql() {
         return plan==KyHoSoPlan.MINUTES?REQUEST:REQUEST.replace("JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=v.id", "JOIN dbo.hb_tai_lieu_nghiep_vu h ON h.van_ban_id=v.van_ban_id AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round' JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_id=h.phien_ket_qua_id");
     }
     private String visibleSql() {
@@ -81,7 +86,7 @@ public class KyBienBanRepository {
         if(plan==KyHoSoPlan.MINUTES||source.file()==0)return source.review().getPhienBan();
         return jdbc.queryForObject("SELECT h.phien_ban_ky_thuat FROM dbo.hb_tai_lieu_nghiep_vu h WHERE h.phien_ket_qua_id=? AND h.loai_tai_lieu=N'DANH_SACH_KET_QUA' AND h.loai_pham_vi=N'round'",byte[].class,source.review().getPhienId());
     }
-    void prepareDocument(long review,long actor) {
+    protected void prepareDocument(long review,long actor) {
         if(plan==KyHoSoPlan.MINUTES)return;
         if(!minutesCompleted(review))throw new HocBongFailure(409,"MINUTES_NOT_SIGNED");
         long version=version(review);
@@ -125,14 +130,15 @@ public class KyBienBanRepository {
         tx();em.flush();
         if(entity instanceof Request q) {
             prepareDocument(q.review,q.actor);
+            var source=source(q.review);
+            if(source.context().sender()!=q.actor)throw new HocBongFailure(403,"FORBIDDEN");
             q.id=jdbc.queryForObject("""
                 DECLARE @ids TABLE(id bigint);
                 INSERT dbo.yeu_cau_ky(ma_yeu_cau,phien_ban_van_ban_id,he_thong_cung_cap_id,che_do_thuc_hien,danh_muc_ca_id,trang_thai,nguoi_yeu_cau_id,ma_lenh_noi_bo,thoi_diem_yeu_cau,thoi_diem_tao,thoi_diem_cap_nhat,phien_ban_adapter)
                 OUTPUT inserted.id INTO @ids
                 SELECT NEWID(),?,h.id,?,?,N'prepared',?,?,?,?,?,?
-                FROM dbo.hb_kiem_tra_ket_qua r CROSS JOIN dbo.he_thong_ngoai h
-                WHERE r.id=? AND r.trang_thai='confirmed' AND r.nguoi_gui_id=? AND h.ma=N'CA_DUT';SELECT id FROM @ids;
-                """,Long.class,version(q.review),q.mode,q.category,q.actor,q.key,q.created,q.created,q.updated,plan.adapter,q.review,q.actor);
+                FROM dbo.he_thong_ngoai h WHERE h.ma=N'CA_DUT';SELECT id FROM @ids;
+                """,Long.class,version(q.review),q.mode,q.category,q.actor,q.key,q.created,q.created,q.updated,plan.adapter);
         } else {
             var b=(Step)entity;
             b.id=jdbc.queryForObject("""

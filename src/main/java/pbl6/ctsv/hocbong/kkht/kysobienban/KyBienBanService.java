@@ -18,24 +18,24 @@ import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanDtos.*;
 /** Short SQL transactions end before every CA/storage network operation. */
 public class KyBienBanService {
     public static final String SCOPE="module:hoc_bong";
-    final KyBienBanRepository repo;
-    final KyHoSoPlan plan;
-    final KyBienBanAccess access;
-    final KyBienBanOptions options;
-    final ObjectProvider<ManagedFiles> storage;
-    final ObjectProvider<CaDutClient> ca;
-    final ObjectMapper json;
-    final NhatKyHocBongWriter audit;
-    final TransactionTemplate tx;
+    protected final KyBienBanRepository repo;
+    protected final KyHoSoPlan plan;
+    protected final KyBienBanAccess access;
+    protected final KyBienBanOptions options;
+    protected final ObjectProvider<ManagedFiles> storage;
+    protected final ObjectProvider<CaDutClient> ca;
+    protected final ObjectMapper json;
+    protected final NhatKyHocBongWriter audit;
+    protected final TransactionTemplate tx;
     public KyBienBanService(KyBienBanRepository repo,KyBienBanAccess access,KyBienBanOptions options,ObjectProvider<ManagedFiles> storage,
                            ObjectProvider<CaDutClient> ca,ObjectMapper json,NhatKyHocBongWriter audit,PlatformTransactionManager manager) {
         this.repo=repo;this.plan=repo.plan()==null?KyHoSoPlan.MINUTES:repo.plan();this.access=access;this.options=options;this.storage=storage;this.ca=ca;this.json=json;this.audit=audit;tx=new TransactionTemplate(manager);
     }
-    record Frame(KyBienBanAccess.Actor actor,KyBienBanRepository.Source source,Request request,List<KyBienBanState.Step> steps) {
+    protected record Frame(KyBienBanAccess.Actor actor,KyBienBanRepository.Source source,Request request,List<KyBienBanState.Step> steps) {
         int current() { return steps.isEmpty()?1:KyBienBanPolicy.next(steps.stream().map(s->s.phase).toList()); }
         KyBienBanState.Step step(int order) { return steps.get(order-1); }
     }
-    Frame load(long id,KyBienBanAccess.Actor actor,boolean lock) {
+    protected Frame load(long id,KyBienBanAccess.Actor actor,boolean lock) {
         if(lock)repo.lock(id);
         var source=repo.source(id);var q=repo.request(id).orElse(null);var steps=q==null?List.<KyBienBanState.Step>of():repo.steps(q.id);
         if(q!=null&&steps.size()!=plan.size)throw new HocBongFailure(503,"SIGNING_PLAN_INVALID");
@@ -43,7 +43,7 @@ public class KyBienBanService {
     }
     public Page list(HocBongAccess.Caller caller,Supplier<int[]> parse) {
         access.online(caller);return tx.execute(s->{var a=access.actor(caller);var page=parse.get();
-            var items=repo.list(a,page).stream().map(source->{var f=load(source.review().getId(),a,false);return new Item(""+source.review().getId(),""+source.review().getDotXetId(),""+source.run(),source.name(),state(f),f.current());}).toList();
+            var items=repo.list(a,page).stream().map(source->{var f=load(source.context().id(),a,false);return new Item(""+source.context().id(),""+source.context().round(),""+source.run(),source.name(),state(f),f.current());}).toList();
             return new Page(items,page[0],page[1],repo.count(a));});
     }
     public Detail read(HocBongAccess.Caller caller,Supplier<Long> parse) {
@@ -65,7 +65,7 @@ public class KyBienBanService {
             HocBongEtagGuard.match(tag(f),c.etag());if(f.request()!=null)throw new HocBongFailure(409,"SIGNING_ALREADY_PREPARED");
             var q=new Request();q.review=c.review();q.category=options.category();q.mode="TEST";q.actor=a.user();q.key=c.key();q.created=repo.now();q.updated=q.created;repo.save(q);
             for(int order=1;order<=plan.size;order++){var step=new KyBienBanState.Step();step.request=q.id;step.order=order;step.role=plan.role(order);step.email=plan.email(order);step.phase="waiting";step.created=q.created;step.updated=q.created;repo.save(step);}
-            repo.touch(q);event(a,plan==KyHoSoPlan.MINUTES?1:0,"minutes-signing.prepared",c.review(),c.key(),Map.of("reviewId",""+c.review(),"mode","TEST"));
+            repo.touch(q);event(a,plan.minutes()?1:0,"minutes-signing.prepared",c.review(),c.key(),Map.of("reviewId",""+c.review(),"mode","TEST"));
             return new Saved(view(load(c.review(),a,false)),false);
         });
     }
@@ -129,32 +129,32 @@ public class KyBienBanService {
         var info=files().describeScoped(file);if(!SCOPE.equals(info.scope())||!info.file().ready())throw new HocBongFailure(409,"FILE_NOT_READY");
         return new File(""+file,info.file().name(),info.file().sha256());
     }
-    ManagedFiles files() { var f=storage.getIfAvailable();if(f==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");return f; }
+    protected ManagedFiles files() { var f=storage.getIfAvailable();if(f==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");return f; }
     File input(Frame f) { int order=f.current();return order<=1?file(f.source().file()):file(f.step(order-1).output); }
     private void ready(Frame f,int order) {
         if(f.request()==null||f.current()!=order||!"waiting".equals(f.step(order).phase))throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
         if(!options.configured()||!options.workerEnabled()||ca.getIfAvailable()==null)throw new HocBongFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
     }
     String state(Frame f) { if(f.request()==null)return "unprepared";if(f.current()==0)return "completed";var step=f.step(f.current());return step.error!=null?"stopped":step.phase; }
-    String tag(Frame f) {
-        byte[] version=f.request()==null?(plan==KyHoSoPlan.MINUTES?f.source().review().getPhienBan():repo.contextVersion(f.source())):f.request().version;
-        return "\""+plan.etag+"-"+f.source().review().getId()+"-"+(f.request()==null?"new-":"")+Base64.getUrlEncoder().withoutPadding().encodeToString(version)+"\"";
+    protected String tag(Frame f) {
+        byte[] version=f.request()==null?repo.contextVersion(f.source()):f.request().version;
+        return "\""+plan.etag+"-"+f.source().context().id()+"-"+(f.request()==null?"new-":"")+Base64.getUrlEncoder().withoutPadding().encodeToString(version)+"\"";
     }
-    Detail view(Frame f) {
+    protected Detail view(Frame f) {
         int current=f.current();var active=current==0||f.steps().isEmpty()?null:f.step(current);
         boolean configured=options.configured()&&options.workerEnabled()&&ca.getIfAvailable()!=null&&storage.getIfAvailable()!=null;
         boolean signer=current>0&&access.signer(f.actor(),f.source(),current);
         var steps=f.steps().stream().map(s->new KyBienBanDtos.Step(s.order,s.role,s.email,s.phase,s.actor==null?null:s.actor.toString(),s.signedAt==null?null:s.signedAt.toInstant().toString(),s.output==null?null:file(s.output),box(s),s.error)).toList();
-        return new Detail(""+f.source().review().getId(),""+f.source().review().getDotXetId(),""+f.source().run(),f.source().name(),f.request()==null?null:f.request().id.toString(),"TEST",state(f),tag(f),current,
-            f.request()==null&&f.source().file()>0&&f.actor().cv()!=null&&f.source().review().getNguoiGuiId()==f.actor().user(),configured&&active!=null&&signer&&"waiting".equals(active.phase),active!=null&&signer&&Objects.equals(active.actor,f.actor().user())&&active.error!=null&&KyBienBanPolicy.resumable(active.phase,active.receipt!=null),configured,
+        return new Detail(""+f.source().context().id(),""+f.source().context().round(),""+f.source().run(),f.source().name(),f.request()==null?null:f.request().id.toString(),"TEST",state(f),tag(f),current,
+            f.request()==null&&f.source().file()>0&&f.actor().cv()!=null&&f.source().context().sender()==f.actor().user(),configured&&active!=null&&signer&&"waiting".equals(active.phase),active!=null&&signer&&Objects.equals(active.actor,f.actor().user())&&active.error!=null&&KyBienBanPolicy.resumable(active.phase,active.receipt!=null),configured,
             f.source().file()==0?null:file(f.source().file()),f.source().file()==0?null:current==0?file(f.step(plan.size).output):input(f),steps);
     }
     CaPdfPreflight.Box box(KyBienBanState.Step step) { return step.geometry==null?null:decode(step.geometry,CaPdfPreflight.Box.class); }
     private static boolean overlap(CaPdfPreflight.Box a,CaPdfPreflight.Box b) { return a!=null&&a.page()==b.page()&&a.x()<b.x()+b.width()&&b.x()<a.x()+a.width()&&a.y()<b.y()+b.height()&&b.y()<a.y()+a.height(); }
-    byte[] hash(Sign c) { return HexFormat.of().parseHex(CaPdfPreflight.sha256(encode(List.of(plan==KyHoSoPlan.MINUTES?"hb:minutes-sign:1":"hb:awards-sign:1",c.review(),c.order(),c.command())).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+    byte[] hash(Sign c) { return HexFormat.of().parseHex(CaPdfPreflight.sha256(encode(List.of(plan.sponsored()?plan.adapter:plan==KyHoSoPlan.MINUTES?"hb:minutes-sign:1":"hb:awards-sign:1",c.review(),c.order(),c.command())).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
     String encode(Object value) { try{return json.writeValueAsString(value);}catch(java.io.IOException e){throw new IllegalStateException("Cannot encode signing state",e);} }
     <T>T decode(String value,Class<T> type) { try{return json.readValue(value,type);}catch(java.io.IOException e){throw new IllegalStateException("Invalid persisted signing state",e);} }
-    void event(KyBienBanAccess.Actor a,int order,String action,long id,UUID correlation,Object data) {
-        audit.ghi(new NhatKyHocBongWriter.SuKien(a.user(),a.role(order==0?1:plan.roleOrder(order)),plan==KyHoSoPlan.MINUTES?"hb_ky_bien_ban":"hb_danh_sach_ky",id,"HOC_BONG",action.replace("minutes-signing",plan.event),null,data,repo.now(),correlation));
+    protected void event(KyBienBanAccess.Actor a,int order,String action,long id,UUID correlation,Object data) {
+        audit.ghi(new NhatKyHocBongWriter.SuKien(a.user(),a.role(order==0?1:plan.roleOrder(order)),plan.minutes()?"hb_ky_bien_ban":"hb_danh_sach_ky",id,"HOC_BONG",action.replace("minutes-signing",plan.event),null,data,repo.now(),correlation));
     }
 }

@@ -1,3 +1,45 @@
+## HBTT sổ tổng năm — V137 (T11.11/T11.12)
+
+`SponsoredAwardLedgerEntry`/`hbtt_hoc_bong_da_nhan` là bảng mới duy nhất, khởi tạo rỗng, không backfill.
+Append-only, unique nguồn/khóa, tiền decimal19 signed cho delta; FK notice/file/user/self hiện có,
+parent chỉ khoản gốc cùng ma_sv/năm/thông báo. Window balance kiểm không âm tại mọi cutoff.
+Reader callerTX/shared applock SV/năm trước clock cutoff + HOLDLOCK range; không mạng hoặc ghi cấp.
+Phiên dự kiến mới chụp total/entries/scope ASSESSED, giữ rowversion/receipt cũ; phiên cũ NULL/NOT_ASSESSED
+vẫn bất biến. Threshold dùng căn cứ thông báo của latest submission; giữ manual outcome và bật flag Chờ HĐ.
+Current ledger là DTO quản lý, không bảng mới. FK design-only hb_hoc_bong/publicationTT chưa có nên
+không tạo giả; T11.15 mới nối writer/FK công bố nguyên tử. Không thay Entity/schema Foundation.
+[Contract/API/UI](hoc-bong-sponsored-review.md).
+
+---
+
+## HBTT sơ duyệt và đối chiếu gốc — V136
+
+| Entity/projection | Bảng | Thay đổi |
+| --- | --- | --- |
+| OriginalDocumentCheck | hbtt_doi_chieu_ban_goc | Lịch hẹn append; xác nhận đối chiếu một lần trên lịch mới nhất/lần nộp hiện tại |
+| SponsoredProvisionalResult | hbtt_ket_qua_du_kien | Kết quả dự kiến append/version; FK root/comparison/user; lần nộp trong JSON căn cứ, không FK submission |
+| Precheck (native projection) | hbtt_ho_so | Nullable số lần nộp/note/actor/time đủ hồ sơ; tận dụng revision/rowversion V135 |
+| Receipt (DTO) | hb_nhat_ky | Filtered unique actor/key cho hbtt_review_command; không bảng receipt mới |
+
+Các phiên V136 giữ `tong_da_nhan_nam_hoc` NULL/NOT_ASSESSED; V137 thêm reader và snapshot mới ASSESSED.
+Root và mọi ghi/audit/receipt cùng caller TX; không gọi storage/provider mạng trong TX.
+Các Entity mới mapping-only, SQL ở ReviewRepository; schema validate cùng các Entity form/notice/application.
+[Contract và giới hạn](hoc-bong-sponsored-review.md).
+
+## HBTT bổ sung hồ sơ — V135
+
+| Entity/projection | Bảng | Thay đổi |
+| --- | --- | --- |
+| SupplementRequest | hbtt_yeu_cau_bo_sung | Bảng mới duy nhất; scalar FK root/base submission/requester, content/deadline/state/timestamps |
+| SponsoredApplication | hbtt_ho_so | Revision bổ sung, rowversion có sẵn tiếp tục làm CAS |
+| ApplicationSubmission | hbtt_lan_nop_ho_so | Nullable yeu_cau_bo_sung_id; bản đầu NULL, bản sau gắn exact request; append-only |
+| ApplicationAttachment | hbtt_tep_ho_so | Không cột mới; unique mỗi snapshot/file, reuse chỉ cùng root dưới guard |
+
+Repository Học bổng sở hữu TX/SQL; Foundation profile/roles qua public ports, Shared tệp
+giữ metadata/ledger/bytes; không Entity nguồn, bảng ký hoặc bảng receipt mới.
+RequestView/SubmissionView/Snapshot/Workspace chỉ DTO, không phải bảng.
+[Contract](hoc-bong-sponsored-supplements.md) · [Persistence](persistence.md).
+
 ## Học bổng — ký biên bản dùng ledger chung V128
 
 Xem thêm [HBTT nhà tài trợ/thông báo V133](#hbtt-nhà-tài-trợthông-báo--v133) cho hai Entity mới, độc lập ledger ký.
@@ -601,3 +643,15 @@ same fence cho nộp/rút/khóa; chưa có HTTP Hội đồng riêng trong task 
 caller TX; nativeSQL chỉ command/root/file fencing, receipt và resolver link thật.
 StudentClassRepository bổ sung public profile projection; FoundationSecurity bổ sung audit role
 lookup, không đổi Entity/schema nguồn. [Contract/OpenAPI](hoc-bong-sponsored-applications.md).
+# HBTT Council/signing — V138 additive inventory
+
+Không thêm bảng hoặc Entity tệp/ký riêng. Mở rộng `hb_phien_ket_qua_hoi_dong` với `thong_bao_tt_id`, `tt_xac_nhan_luc`, `tt_nguoi_xac_nhan_id`, `tt_rowversion`; `hb_ket_qua_cuoi` với `ho_so_tt_id`, `du_kien_tt_id`; `hb_tai_lieu_nghiep_vu` với `thong_bao_tt_id`. Các cột nguồn KKHT tương ứng nullable có CHECK XOR và guard cha/con cùng nguồn. Unique theo phiên/thông báo/hồ sơ được lọc nguồn; dữ liệu/hashes KKHT giữ nguyên.
+
+TT Council và signing repository dùng protocol SQL trên những bảng chung: receipt nguyên tử, append-only, fence và CAS; căn cứ lần nộp tham chiếu qua JSON của dự kiến bất biến, không thêm FK lần nộp. Các repository JPA KKHT lọc nguồn KKHT trước hydrate để không đọc cột nguồn TT NULL vào primitive. Năm bảng ký Shared và public `ManagedSigning` giữ nguồn duy nhất của state/lease/receipt/output; không khôi phục bảng ký Học bổng riêng đã gỡ ở V128. [Chi tiết](hoc-bong-sponsored-council-signing.md).
+
+
+## Học bổng — xóa biểu mẫu chưa phát hành, V139
+
+V139 chỉ ALTER `tr_hb_form_immutable`: cho xóa NHAP, giữ chặn xóa/sửa PHAT_HANH và bảo vệ metadata/parent. Không thêm Entity/bảng/cột/quyền. Service kiểm tham chiếu, CAS, khóa họ và command; xóa row cùng audit `form.delete` trong một transaction. Receipt trong `hb_nhat_ky` giữ snapshot đã lưu, không xóa theo row; replay/lookup vẫn đọc được sau xóa. [Contract](hoc-bong-forms.md).
+
+Upgrade138→139 trên đúng TEST NCTDT07 đã backup/VERIFYONLY, Flyway validate139; rerun4SQL đạt, Hibernate validate và đối chiếu62bảng/history gốc không đổi. V1–138 giữ checksum. FreshV1→139 và HTTP/UAT DEV chưa kiểm; không migrate DEV.

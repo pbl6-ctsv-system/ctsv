@@ -9,6 +9,17 @@
   border-bottom: 1px solid var(--ed-border);
 }
 
+.tabListScrollable {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 8px;
+}
+.tabListScrollable .tabBtn { flex: 0 0 auto; min-height: 44px; }
+
 .tabBtn {
   position: relative;
   display: inline-flex;

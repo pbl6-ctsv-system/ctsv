@@ -10,7 +10,7 @@ export function createHocBongClient(client, {apiJson,downloadBlob}, {student=fal
   if(personal&&!student)throw new Error('Khu vực Học bổng cá nhân không phù hợp.');
   const url=profile||personal?path:publicRead&&student?LEGACY+'/ca-nhan'+path.slice(LEGACY.length):path===MANAGEMENT||path.startsWith(MANAGEMENT+'/')||path.startsWith(MANAGEMENT+'?')?path:MANAGEMENT+path.slice(LEGACY.length);
   const multipart=typeof FormData!=='undefined'&&init.body instanceof FormData?init.body:null;
-  if(multipart&&(!(url===MANAGEMENT+'/tep'||student&&url===LEGACY+'/ca-nhan/tai-tro/tep'||new RegExp('^'+MANAGEMENT+'/kkht/ky-danh-sach/[1-9][0-9]*/tai-len$').test(url))||init.method!=='POST'))throw new Error('Dữ liệu tải PDF Học bổng không hợp lệ.');
+  if(multipart&&(!(url===MANAGEMENT+'/tep'||student&&url===LEGACY+'/ca-nhan/tai-tro/tep'||new RegExp('^'+MANAGEMENT+'/kkht/ky-danh-sach/[1-9][0-9]*/tai-len$').test(url)||new RegExp('^'+MANAGEMENT+'/tai-tro/(?:ky-bien-ban|ky-danh-sach)/[1-9][0-9]*/tai-pdf$').test(url))||init.method!=='POST'))throw new Error('Dữ liệu tải PDF Học bổng không hợp lệ.');
   let receivedHeaders=new Headers();
   const observed={...client,request:async(p,o)=>{const response=await client.request(p,multipart?{...o,body:multipart}:o);receivedHeaders=new Headers(response.headers);return response;}};
   const inputHeaders=new Headers(init.headers),accept=inputHeaders.get('Accept')??'';

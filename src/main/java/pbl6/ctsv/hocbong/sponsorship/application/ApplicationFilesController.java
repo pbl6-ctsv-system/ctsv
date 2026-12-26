@@ -23,7 +23,7 @@ import pbl6.ctsv.shared.files.*;
 import static pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.*;
 
 /** Shared storage owns bytes/ledger. Online authorization is repeated after all network I/O. */
-@RestController @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
+@RestController("hbttApplicationFilesController") @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 @RequestMapping(ApplicationController.BASE+"/tep")
 public class ApplicationFilesController {
     private final AuthAccess auth;private final FoundationAccess identities;private final ApplicationService service;

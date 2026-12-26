@@ -81,9 +81,10 @@ public class FormService implements BieuMauAccess {
         return update(id,command.name(),command.fields(),hash("update",""+id,etag,command),key,etag,actor);
     }
     private Written update(long id,String name,List<InputField> input,String hash,UUID key,String etag,HocBongAccess.Actor actor) {
-        var current=repo.get(id); require(actor,Kind.valueOf(current.getKind()));
+        requireAny(actor);
         repo.commandLock(actor.userId(),key);
         var previous=replay(hash,key,actor); if (previous!=null) return previous;
+        var current=repo.get(id); require(actor,Kind.valueOf(current.getKind()));
         repo.familyLock(current.getCode()); var row=repo.locked(id); var before=codec.detail(row);
         HocBongEtagGuard.match(before.etag(),etag); draft(row);
         var fields=allocate(input,before.fields());
@@ -91,6 +92,18 @@ public class FormService implements BieuMauAccess {
             row.setName(name); codec.apply(row,fields); row.setUpdatedAt(OffsetDateTime.now(clock)); repo.save(row);
         }
         return record("update",""+id,hash,key,actor,before,codec.detail(row));
+    }
+    public Written delete(long id,UUID key,String etag,HocBongAccess.Actor actor) {
+        requireAny(actor);String hash=hash("delete",""+id,etag,Map.of());repo.commandLock(actor.userId(),key);
+        // Replay precedes the row read: the original successful command removed that row.
+        var previous=replay(hash,key,actor);if(previous!=null)return previous;
+        var current=repo.get(id);require(actor,Kind.valueOf(current.getKind()));
+        repo.familyLock(current.getCode());var row=repo.locked(id);var before=codec.detail(row);
+        HocBongEtagGuard.match(before.etag(),etag);draft(row);
+        if(repo.referenced(id))throw new HocBongFailure(409,"FORM_IN_USE");
+        repo.removeDraft(row);
+        // The immutable command receipt retains the deleted draft's exact last saved representation.
+        return record("delete",""+id,hash,key,actor,before,before);
     }
     private List<Field> allocate(List<InputField> input,List<Field> existing) {
         var known=new HashSet<String>();existing.forEach(f->known.add(f.code()));var used=new HashSet<>(known);

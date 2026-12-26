@@ -27,19 +27,19 @@ public class TaiLieuRepository {
   Integer lock=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode=?,@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"hocbong:documents:run:"+run,mode);
   if(lock==null||lock<0)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
  }
- public TaiLieuNghiepVu doc(long id){tx();return Optional.ofNullable(em.find(TaiLieuNghiepVu.class,id)).orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
+ public TaiLieuNghiepVu doc(long id){tx();return em.createQuery("from TaiLieuNghiepVu where id=:id and lanXetId is not null",TaiLieuNghiepVu.class).setParameter("id",id).getResultStream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
  public TaiLieuNghiepVu khoaTaiLieu(long id){
   tx();em.flush();var rows=jdbc.queryForList("SELECT id FROM dbo.hb_tai_lieu_nghiep_vu WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Long.class,id);
   if(rows.isEmpty())throw new HocBongFailure(404,"NOT_FOUND");var row=doc(id);em.refresh(row);return row;
  }
- public Optional<TaiLieuNghiepVu> lenh(long actor,UUID key){tx();return em.createQuery("from TaiLieuNghiepVu where nguoiTaoId=:actor and requestId=:key",TaiLieuNghiepVu.class).setParameter("actor",actor).setParameter("key",key).getResultStream().findFirst();}
+ public Optional<TaiLieuNghiepVu> lenh(long actor,UUID key){tx();return em.createQuery("from TaiLieuNghiepVu where nguoiTaoId=:actor and requestId=:key and lanXetId is not null",TaiLieuNghiepVu.class).setParameter("actor",actor).setParameter("key",key).getResultStream().findFirst();}
  public List<TaiLieuNghiepVu> danhSach(long round,long run,int[] page){tx();return em.createQuery("from TaiLieuNghiepVu where dotXetId=:round and lanXetId=:run order by id desc",TaiLieuNghiepVu.class).setParameter("round",round).setParameter("run",run).setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();}
  public long dem(long round,long run){tx();return em.createQuery("select count(d) from TaiLieuNghiepVu d where dotXetId=:round and lanXetId=:run",Long.class).setParameter("round",round).setParameter("run",run).getSingleResult();}
  public List<PhienBanVanBanHocBong> cacPhien(long document,int[] page){tx();return em.createQuery("from PhienBanVanBanHocBong where vanBanId=:document order by soPhienBan desc",PhienBanVanBanHocBong.class).setParameter("document",document).setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();}
  public long demPhien(long document){tx();return em.createQuery("select count(v) from PhienBanVanBanHocBong v where vanBanId=:document",Long.class).setParameter("document",document).getSingleResult();}
  public PhienBanVanBanHocBong phien(long document,int number){tx();return em.createQuery("from PhienBanVanBanHocBong where vanBanId=:document and soPhienBan=:number",PhienBanVanBanHocBong.class).setParameter("document",document).setParameter("number",number).getResultStream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
  public PhienBanVanBanHocBong moiNhat(long document){return cacPhien(document,new int[]{0,1}).stream().findFirst().orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE"));}
- public List<TaiLieuNghiepVu> thamChieuTep(long file){tx();return em.createQuery("select distinct d from TaiLieuNghiepVu d,PhienBanVanBanHocBong v where d.vanBanId=v.vanBanId and v.tepId=:file",TaiLieuNghiepVu.class).setParameter("file",file).getResultList();}
+ public List<TaiLieuNghiepVu> thamChieuTep(long file){tx();return em.createQuery("select distinct d from TaiLieuNghiepVu d,PhienBanVanBanHocBong v where d.vanBanId=v.vanBanId and v.tepId=:file and d.lanXetId is not null",TaiLieuNghiepVu.class).setParameter("file",file).getResultList();}
  public void them(Object row){tx();em.persist(row);em.flush();if(row instanceof TaiLieuNghiepVu)em.refresh(row);}
  public VanBanHocBong vanBan(long id){tx();var row=em.find(VanBanHocBong.class,id);if(row==null||!"HOC_BONG".equals(row.getMaPhanHe()))throw new HocBongFailure(404,"NOT_FOUND");return row;}
  public TaiLieuNghiepVu doi(long id,byte[] expected,String state,OffsetDateTime at){

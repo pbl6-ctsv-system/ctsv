@@ -38,7 +38,7 @@ class FormSqlIT {
         if(!Boolean.getBoolean("hocbong.forms.test.enabled"))throw new IllegalStateException("Explicit forms TEST opt-in required");
         source=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(20);
         int version=jdbc.queryForObject("SELECT MAX(TRY_CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class);
-        assertThat(version).isBetween(131,134);
+        assertThat(version).isBetween(131,135);
         historyVersion=version;
         tables=jdbc.queryForList("""
             SELECT name FROM sys.tables WHERE name LIKE 'hb[_]%' OR name LIKE 'hbtt[_]%' OR name LIKE 'kkht[_]%' OR name IN
@@ -47,7 +47,7 @@ class FormSqlIT {
              'nguoi_dung','he_thong_ngoai','hoc_phan') ORDER BY name
             """,String.class);
         preservation=new MigrationDataSnapshot(jdbc,tables);baseline=preservation.fingerprints(jdbc);history=history();
-        if(version<134){
+        if(version<135){
             String folder=jdbc.queryForObject("SELECT CONVERT(nvarchar(4000),SERVERPROPERTY('InstanceDefaultBackupPath'))",String.class);
             String backup=Path.of(folder,"hb-forms-test-v"+version+"-"+UUID.randomUUID()+".bak").toString();
             try(var c=source.getConnection()){
@@ -57,7 +57,7 @@ class FormSqlIT {
             }
             System.out.println("FORMS_TEST_BACKUP_VERIFIED="+backup);
         }
-        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("134").load().migrate();
+        Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).target("135").load().migrate();
         Flyway.configure().dataSource(source).cleanDisabled(true).baselineOnMigrate(false).load().validate();
         assertPreserved();
         context=new AnnotationConfigApplicationContext();
@@ -74,7 +74,7 @@ class FormSqlIT {
         context.register(Persistence.class,FormConfiguration.class);context.refresh();
         service=context.getBean(FormService.class);repo=context.getBean(FormRepository.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
-        System.out.println("FORMS_TEST_READY=134 PRESERVED="+tables.size());
+        System.out.println("FORMS_TEST_READY=135 PRESERVED="+tables.size());
     }
     @AfterAll void close()throws Exception{
         if(context!=null)context.close();

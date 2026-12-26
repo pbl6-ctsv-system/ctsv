@@ -16,6 +16,7 @@ public class SponsoredApplication {
     @Nationalized @Column(name="ma_sv",nullable=false,length=64) private String studentCode;
     @Nationalized @Column(name="ten_hb",nullable=false,length=200) private String title;
     @Column(name="trang_thai",nullable=false,length=16) private String status;
+    @Column(name="phien_bo_sung",nullable=false) private int supplementRevision;
     @Column(name="nop_luc",columnDefinition="datetimeoffset(7)") private OffsetDateTime submittedAt;
     @Column(name="rut_luc",columnDefinition="datetimeoffset(7)") private OffsetDateTime withdrawnAt;
     @Nationalized @Column(name="ly_do_rut",length=2000) private String reason;
@@ -34,6 +35,8 @@ public class SponsoredApplication {
     public String getTitle(){return title;}
     public void setTitle(String v){title=v;}
     public String getStatus(){return status;}
+    public int getSupplementRevision(){return supplementRevision;}
+    public void advanceSupplement(){supplementRevision=Math.incrementExact(supplementRevision);}
     public void setStatus(String v){status=v;}
     public OffsetDateTime getSubmittedAt(){return submittedAt;}
     public void setSubmittedAt(OffsetDateTime v){submittedAt=v;}

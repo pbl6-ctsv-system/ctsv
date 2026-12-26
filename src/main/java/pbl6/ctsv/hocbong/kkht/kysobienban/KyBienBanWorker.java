@@ -58,7 +58,7 @@ public class KyBienBanWorker {
                 CaSignerBinding.requireConsent(new CaSignerBinding.Consent("CTSV minutes operation "+work.operation(),work.email(),cert.id(),work.hash(),work.order()),signer,work.hash(),work.order());
                 if(document==null) {
                     dispatch(work,"upload_intent");posting=true;
-                    var uploaded=ca.upload(CaPdfPreflight.inspect(input.bytes(),work.box()),(service.plan==KyHoSoPlan.MINUTES?"Bien ban KKHT ":"Danh sach KKHT ")+work.review()+" - buoc "+work.order(),work.category());
+                    var uploaded=ca.upload(CaPdfPreflight.inspect(input.bytes(),work.box()),(service.plan.sponsored()?(service.plan.minutes()?"Bien ban HBTT ":"Danh sach HBTT "):(service.plan.minutes()?"Bien ban KKHT ":"Danh sach KKHT "))+work.review()+" - buoc "+work.order(),work.category());
                     if(!uploaded.fileHash().equals(work.hash())||!uploaded.category().equals(work.category()))throw new CaFailure("CA_UPLOAD_MISMATCH",201,true);
                     document=uploaded.id();UUID uploadedId=document;update(work,b->{b.document=uploadedId;b.phase="uploaded";});posting=false;safePhase="uploaded";
                 } else if(!CaPdfPreflight.sha256(ca.download(document)).equals(work.hash()))throw new CaFailure("CA_INPUT_HASH_MISMATCH");
@@ -73,7 +73,7 @@ public class KyBienBanWorker {
             var committed=service.files().committed(work.operation(),work.actor(),receipt.signedPdfHash());
             byte[] output=committed.isPresent()?service.files().read(committed.get().id()).bytes():ca.download(receipt.document());
             CaSignedPdf.verify(input.bytes(),output,receipt);
-            var stored=service.files().store(KyBienBanService.SCOPE,work.operation(),work.actor(),output,(service.plan==KyHoSoPlan.MINUTES?"bien-ban-kkht-":"danh-sach-kkht-")+work.review()+"-buoc-"+work.order()+".pdf");
+            var stored=service.files().store(KyBienBanService.SCOPE,work.operation(),work.actor(),output,(service.plan.sponsored()?(service.plan.minutes()?"bien-ban-hbtt-":"danh-sach-hbtt-"):(service.plan.minutes()?"bien-ban-kkht-":"danh-sach-kkht-"))+work.review()+"-buoc-"+work.order()+".pdf");
             if(!stored.ready()||!stored.sha256().equals(receipt.signedPdfHash())||!Objects.equals(stored.owner(),work.actor()))throw new CaFailure("CA_STORED_RESULT_MISMATCH");
             var completed=receipt;
             tx.executeWithoutResult(s->{repo.lock(work.review());var b=owned(work);var q=repo.request(work.review()).orElseThrow();

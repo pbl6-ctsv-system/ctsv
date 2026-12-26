@@ -73,6 +73,10 @@ public class NoticeService implements ThongBaoTaiTroAccess {
         }else{if(!row.getStatus().equals("DANG_HIEN"))throw new HocBongFailure(409,"NOTICE_STATE_CONFLICT");row.setStatus("DA_AN");}
         row.setUpdatedAt(now());repo.save(row);return record(new Receipt("notice",operation,Long.toString(id),null,detail(row)),before,hash,key,a);
     }
+    @Override public DanhMucHoSo danhMucHoSo(int page,int size,Actor actor){
+        require(actor,"hocbong.taitro.record.manage");
+        return new DanhMucHoSo(repo.notices(null,null,page,size).stream().map(n->new LuaChonHoSo(n.getId().toString(),n.getTitle(),n.getAcademicYear())).toList(),page,size,repo.noticeCount(null,null));
+    }
     @Override public CanCu chotCanCuTiepNhan(long id){
         var row=repo.notice(id,true);
         if(row.getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");
@@ -84,7 +88,7 @@ public class NoticeService implements ThongBaoTaiTroAccess {
     @Override public void kiemTraDuocRut(long id){if(repo.notice(id,true).getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");}
     @Override public boolean daKhoaRut(long id){return repo.notice(id,false).getWithdrawalLockedAt()!=null;}
     @Override public void khoaRut(long id,Actor a){
-        require(a,MANAGE);var row=repo.notice(id,true);if(row.getWithdrawalLockedAt()!=null)return;
+        if(!authz.checkManagement(a.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,MANAGE).allowed())require(a,"hocbong.taitro.decision.manage");var row=repo.notice(id,true);if(row.getWithdrawalLockedAt()!=null)return;
         var before=detail(row);row.setWithdrawalLockedAt(now());row.setWithdrawalLocker(a.userId());row.setUpdatedAt(now());repo.save(row);
         long role=roles.findActiveGlobalRole(a.userId(),"HOC_BONG","cv_ctsv").orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE")).roleId();
         audit.ghi(new NhatKyHocBongWriter.SuKien(a.userId(),role,"hbtt_thong_bao",id,"HOC_BONG","withdrawal.lock",before,Map.of("lockedAt",time(row.getWithdrawalLockedAt())),now(),UUID.randomUUID()));
