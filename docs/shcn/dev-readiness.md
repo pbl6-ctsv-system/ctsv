@@ -1,5 +1,7 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+> 27/12/2026 — Đã sửa FE Thư ký dùng quyền gộp từ Authz CTSV, kiểm thêm bằng chứng soạn theo khoa/đợt; giữ PDF-only cho Chuyên viên/Trưởng khoa. **364 kiểm thử frontend PASS**, build PASS; Chrome kiểm bốn tài khoản, thao tác nháp là fixture RAM với Authz thật, không ghi DB/gọi CA. [Phạm vi và bằng chứng](secretary-frontend-authz-20261227.md).
+
 > 27/12/2026 — Đã seed mô phỏng HK2/2520: **396/396 biên bản hoàn tất, 9/9 báo cáo khoa đã gửi CTSV, 791 kiến nghị**. Giữ biên bản/PDF ký thật 16, không gọi CA hoặc tạo artifact ký giả. Nguồn Thư ký DEV bền vững đã bật, 9 tài khoản/32 kiểm HTTP và Chrome thật PASS. [Kết quả, công cụ, backup và giới hạn PDF](full2520-simulated-reports-20261227.md).
 
 > 27/12/2026 — Thư ký khoa giả lập: code/canonical permission `shcn.baoCaoKhoa.manage`, nguồn DEV có thời hạn và migration V141 đã được chuẩn bị. **Chưa triển khai DEV** theo lựa chọn owner tự đồng bộ main/migrate. Cần V135–V140 trước V141, sau đó chạy công cụ cấu hình và smoke. [Danh sách 9 tài khoản, lệnh và giới hạn](secretary-dev-authz-20261227.md).
