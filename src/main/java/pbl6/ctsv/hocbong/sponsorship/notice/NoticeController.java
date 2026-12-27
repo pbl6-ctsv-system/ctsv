@@ -24,7 +24,7 @@ public class NoticeController {
     public NoticeController(AuthAccess auth,HocBongAccess access,NoticeService service,ObjectMapper json){this.auth=auth;this.access=access;this.service=service;http=new HocBongHttp(json);}
     private <T>T run(HttpServletRequest r,Function<HocBongAccess.Actor,T> action){return access.execute(HocBongHttp.caller(r,auth),MANAGE,a->{accept(r);return action.apply(a);});}
     static void accept(HttpServletRequest r){if(!Collections.list(r.getHeaders("Accept")).equals(List.of(MEDIA)))throw HocBongFailure.invalid("Accept");}
-    static int[] page(Map<String,String[]> q){var p=HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));if(p[1]>50)throw HocBongFailure.invalid("size");return p;}
+    static int[] page(Map<String,String[]> q){var p=HocBongRequestValidator.sponsoredPage(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));return p;}
     static String query(Map<String,String[]> q){String v=HocBongHttp.parameter(q,"q");if(v!=null&&v.length()>200)throw HocBongFailure.invalid("q");return v==null?null:v.trim();}
     private UUID key(HttpServletRequest r){return HocBongHttp.requestId(r);}
     private long id(String v){return HocBongRequestValidator.id("id",v);}

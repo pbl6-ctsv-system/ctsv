@@ -32,12 +32,13 @@ public final class KetQuaService {
    }
   }
   int first=Math.min(ids.size(),Math.multiplyExact(page[0],page[1]));var selected=ids.subList(first,Math.min(ids.size(),first+page[1]));
+  var ranks=pageRanks(m,selected);
   var values=results.cacDong(id,r.getPublishedGeneration(),selected);var labels=classes.labels(values.stream().map(KetQuaRepository.Dong::studentId).distinct().toList());
-  return new Trang(""+id,r.getResultHash(),m.groups().stream().map(g->summary(g,g.eligibleCount(),TongTienHocBong.doc(g.totalAmount()))).toList(),values.stream().map(row->item(row,m).withClassName(labels.get(row.studentId()))).toList(),page[0],page[1],ids.size());
+  return new Trang(""+id,r.getResultHash(),m.groups().stream().map(g->summary(g,g.eligibleCount(),TongTienHocBong.doc(g.totalAmount()))).toList(),values.stream().map(row->item(row,ranks.get(row.id())).withClassName(labels.get(row.studentId()))).toList(),page[0],page[1],ids.size());
  }
  public ChiTiet doc(long round,long id,long result){var r=run(round,id);var m=proofs.manifest(r);if(m.groups().stream().noneMatch(g->g.resultIds().contains(result)))throw new HocBongFailure(404,"NOT_FOUND");var row=results.cacDong(id,r.getPublishedGeneration(),List.of(result)).getFirst();
   var source=json.createObjectNode();var original=tree(row.sourceBasis());for(String f:List.of("sourceRevision","academicId","tuitionId","graduationEligible","programType","courses","tuition","academic","fundContribution"))if(original.has(f))source.set(f,original.get(f));
-  return new ChiTiet(r.getResultHash(),item(row,m).withClassName(classes.labels(List.of(row.studentId())).get(row.studentId())),row.conditions(),tree(row.classification()),row.amountBasis()==null?null:tree(row.amountBasis()),source);
+  return new ChiTiet(r.getResultHash(),item(row,pageRanks(m,List.of(result)).get(result)).withClassName(classes.labels(List.of(row.studentId())).get(row.studentId())),row.conditions(),tree(row.classification()),row.amountBasis()==null?null:tree(row.amountBasis()),source);
  }
  public XemTruoc xemTruoc(long round,long id,LuaChon command){var r=run(round,id);var m=proofs.manifest(r);if(!r.getResultHash().equals(command.resultHash()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
   var eligible=new LinkedHashSet<Long>();m.groups().forEach(g->eligible.addAll(g.eligibleResultIds()));var requested=new HashSet<>(command.resultIds());if(!command.mode().equals("all")&&!eligible.containsAll(requested))throw HocBongFailure.invalid("resultIds");
@@ -59,9 +60,24 @@ public final class KetQuaService {
  private DaLuu saved(LuaChonXuat row){try{var p=json.readValue(row.getTongHopJson(),XemTruoc.class);var ids=json.readValue(row.getResultIdsJson(),new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});
   if(!p.runId().equals(""+row.getLanXetId())||!p.resultHash().equals(row.getResultHash())||!p.resultIds().equals(ids)||p.selectedCount()!=ids.size())throw new IllegalStateException("Selection reference mismatch");
   return new DaLuu(row.getId().toString(),""+row.getLanXetId(),row.getPhienBan(),row.getRequestId(),row.getResultHash(),ids,p.groups(),p.selectedCount(),p.totalAmount(),""+row.getNguoiTaoId(),row.getTaoLuc());}catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}
- private SinhVien item(KetQuaRepository.Dong r,XepHangKetQua.Manifest m){var g=m.groups().stream().filter(n->n.resultIds().contains(r.id())).findFirst().orElseThrow();int index=g.eligibleResultIds().indexOf(r.id());var source=tree(r.sourceBasis());
+ // Keep only ranks requested for this page. Ranks restart for each group.
+ static Map<Long,Integer> pageRanks(XepHangKetQua.Manifest manifest,List<Long> selected){
+  if(selected.isEmpty())return Map.of();
+  var wanted=new HashSet<>(selected);
+  if(wanted.size()!=selected.size())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  var ranks=new HashMap<Long,Integer>();
+  for(var group:manifest.groups()){
+   int rank=0;
+   for(var id:group.eligibleResultIds()){
+    rank++;
+    if(wanted.contains(id)&&ranks.putIfAbsent(id,rank)!=null)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+   }
+  }
+  return ranks;
+ }
+ private SinhVien item(KetQuaRepository.Dong r,Integer rank){var source=tree(r.sourceBasis());
   var reasons=new ArrayList<String>();source.path("academic").path("issues").forEach(v->reasons.add(v.asText()));
-  return new SinhVien(""+r.id(),""+r.studentId(),source.path("studentNumber").isTextual()?source.path("studentNumber").textValue():null,source.path("studentName").isTextual()?source.path("studentName").textValue():null,""+r.programmeId(),""+r.cohortId(),""+r.groupId(),r.status(),r.reason(),TienHocBong.canonical(r.average()),TienHocBong.canonical(r.conduct()),TienHocBong.canonical(r.tuition()),r.level(),TienHocBong.canonical(r.multiplier()),TienHocBong.canonical(r.amount()),index<0?null:index+1,!reasons.isEmpty(),reasons);
+  return new SinhVien(""+r.id(),""+r.studentId(),source.path("studentNumber").isTextual()?source.path("studentNumber").textValue():null,source.path("studentName").isTextual()?source.path("studentName").textValue():null,""+r.programmeId(),""+r.cohortId(),""+r.groupId(),r.status(),r.reason(),TienHocBong.canonical(r.average()),TienHocBong.canonical(r.conduct()),TienHocBong.canonical(r.tuition()),r.level(),TienHocBong.canonical(r.multiplier()),TienHocBong.canonical(r.amount()),rank,!reasons.isEmpty(),reasons);
  }
  private TongHopNhom summary(XepHangKetQua.Nhom g,int count,BigDecimal amount){var f=g.fund();return new TongHopNhom(f.group(),f.cohortId(),f.groupId(),f.versionId(),g.studentCount(),g.eligibleCount(),g.failedCount(),g.notAssessedCount(),count,f.totalTuition(),f.budget(),TienHocBong.canonical(amount),TienHocBong.canonical(TongTienHocBong.conLai(f.budget(),amount)));}
  private JsonNode tree(String s){try{return json.readTree(s);}catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}

@@ -26,10 +26,9 @@ public class ReviewRepository {
  public record Selection(List<SponsoredApplication> applications,long total){}
  /** Only identifiers and the initial submission date cross the Foundation read boundary. */
  public List<pbl6.ctsv.foundation.api.StudentAcademicSource.AtDate> academicCandidates(String search,Long notice,String stage){
-  tx();ReviewRules.stage(stage);var args=new ArrayList<Object>();String where=" WHERE 1=1";
-  if(notice!=null){where+=" AND a.thong_bao_tt_id=?";args.add(notice);}
+  tx();ReviewRules.stage(stage);var args=new ArrayList<Object>();
+  String where=reviewScope(search,notice,args);
   if(stage!=null){where+=" AND "+STAGE_SQL+"=?";args.add(stage);}
-  if(search!=null&&!search.isBlank()){where+=" AND(CHARINDEX(?,a.ma_sv)>0 OR CHARINDEX(?,a.ten_hb)>0)";args.add(search);args.add(search);}
   return jdbc.query("SELECT a.id,a.sinh_vien_id,a.nop_luc "+PROGRESS_FROM+where,(r,n)->SponsoredAcademicReader.request(r.getLong(1),r.getLong(2),r.getObject(3,OffsetDateTime.class)),args.toArray());
  }
  public List<SponsoredApplication> academicPage(List<Long> ids){
@@ -38,11 +37,17 @@ public class ReviewRepository {
   var indexed=new HashMap<Long,SponsoredApplication>();rows.forEach(a->indexed.put(a.getId(),a));
   return ids.stream().map(id->{var row=indexed.get(id);if(row==null)throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");return row;}).toList();
  }
- public Map<String,Long> stageCounts(String search,Long notice){
-  tx();em.flush();var args=new ArrayList<Object>();String where=" WHERE 1=1";
+ // The active tab narrows the page, never the counters for its sibling tabs.
+ private static String reviewScope(String search,Long notice,List<Object> args){
+  String where=" WHERE 1=1";
   if(notice!=null){where+=" AND a.thong_bao_tt_id=?";args.add(notice);}
   if(search!=null&&!search.isBlank()){where+=" AND(CHARINDEX(?,a.ma_sv)>0 OR CHARINDEX(?,a.ten_hb)>0)";args.add(search);args.add(search);}
-  var counts=new LinkedHashMap<String,Long>();counts.put("ALL",0L);ReviewRules.STAGES.stream().sorted().forEach(stage->counts.put(stage,0L));
+  return where;
+ }
+ public Map<String,Long> stageCounts(String search,Long notice){
+  tx();em.flush();var args=new ArrayList<Object>();
+  String where=reviewScope(search,notice,args);
+  var counts=emptyCounts();
   jdbc.query("SELECT stage,COUNT_BIG(*) AS total FROM(SELECT "+STAGE_SQL+" AS stage "+PROGRESS_FROM+where+") classified GROUP BY stage",(org.springframework.jdbc.core.RowCallbackHandler)r->{long total=r.getLong(2);counts.put(r.getString(1),total);counts.compute("ALL",(key,old)->Math.addExact(old,total));},args.toArray());
   return counts;
  }

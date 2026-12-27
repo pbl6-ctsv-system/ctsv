@@ -17,16 +17,28 @@ public class SponsoredAcademicReader {
         return readRequests(requests);
     }
     public Map<String,Academic> readRequests(List<StudentAcademicSource.AtDate> requests){
+        var remaining=requestIds(requests);
         var values=new LinkedHashMap<String,Academic>();
-        for(var row:source.read(requests)){String id=Long.toString(row.reference());if(values.put(id,map(row))!=null||requests.stream().noneMatch(q->q.reference()==row.reference()))throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");}
-        if(values.size()!=requests.size())throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+        for(var row:source.read(requests)){
+            if(!remaining.remove(row.reference()))throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");
+            values.put(Long.toString(row.reference()),map(row));
+        }
+        if(!remaining.isEmpty())throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         return values;
     }
     public List<StudentAcademicSource.Scores> page(List<StudentAcademicSource.AtDate> candidates,String metric,String direction,int page,int size){
+        var allowed=requestIds(candidates);
         var rows=source.pageByScore(candidates,"average".equals(metric)?StudentAcademicSource.Metric.AVERAGE:StudentAcademicSource.Metric.CONDUCT,"asc".equals(direction)?StudentAcademicSource.Direction.ASC:StudentAcademicSource.Direction.DESC,page,size);
-        var keys=new HashSet<Long>();var allowed=new HashSet<Long>();candidates.forEach(c->allowed.add(c.reference()));
-        if(rows.size()!=Math.min(size,Math.max(0,candidates.size()-Math.multiplyExact(page,size)))||rows.stream().anyMatch(r->!allowed.contains(r.reference())||!keys.add(r.reference())))throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+
+        if(rows.size()!=Math.min(size,Math.max(0,candidates.size()-Math.multiplyExact(page,size)))||rows.stream().anyMatch(r->!allowed.remove(r.reference())))throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         return rows;
+    }
+    private static Set<Long> requestIds(List<StudentAcademicSource.AtDate> requests){
+        var ids=new HashSet<Long>();
+        for(var request:requests){
+            if(!ids.add(request.reference()))throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");
+        }
+        return ids;
     }
     public static Academic map(StudentAcademicSource.Scores s){return new Academic(s.referenceDate().toString(),s.semesterId()==null?null:s.semesterId().toString(),s.semesterName(),s.academicYear(),s.average()==null?null:s.average().toPlainString(),s.conduct()==null?null:s.conduct().toPlainString(),s.status());}
 }

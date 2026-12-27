@@ -1,10 +1,11 @@
+import {pageParams} from '../api/validation.mjs';
 import type {AuthClient} from '../../../shared/types/api';
 import {FORM_MEDIA,formId,parseDetail,parsePage,parseValidation} from './form-model.mjs';
 import type {FormDetail,FormKind,FormPage,FormPending,FormFieldInput,FormValidation} from './types';
 const BASE='/api/ctsv/hoc-bong/quan-ly/bieu-mau';
 const headers={Accept:FORM_MEDIA};
 export async function listForms(client:AuthClient,kind:FormKind,page:number,signal?:AbortSignal):Promise<FormPage>{
- const r=await client.request(`${BASE}?kind=${kind}&page=${page}&size=20`,{headers,signal});
+ const r=await client.request(`${BASE}?kind=${kind}&${pageParams(page,20,50)}`,{headers,signal});
  return parsePage(await r.json(),kind,page);
 }
 export async function readForm(client:AuthClient,id:string,signal?:AbortSignal):Promise<FormDetail>{

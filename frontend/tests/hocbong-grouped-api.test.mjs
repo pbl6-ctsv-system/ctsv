@@ -78,7 +78,7 @@ test('HSI07-API11 a rejected or unknown response never triggers an automatic sec
 
 test('HB-LIST-API12 list accepts semester/paging and rejects removed options before issuing HTTP',async()=>{
  const f=fixture({items:[{id:round.id,semesterId:semester.id,number:round.number,name:round.name,status:round.status,inputModel:'GROUPED'}],page:1,size:20,totalElements:21});
- await api.listGroupedRounds(f.client,semester.id,{page:1});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
+ await api.listGroupedRounds(f.client,semester.id,{page:1,size:20});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
  assert.equal(q.get('semesterId'),semester.id);assert.equal(q.get('page'),'1');assert.equal(q.get('size'),'20');assert(!q.has('number'));
  await assert.rejects(()=>api.listGroupedRounds(f.client,semester.id,{number:1}));assert.equal(f.calls.length,1);
 });

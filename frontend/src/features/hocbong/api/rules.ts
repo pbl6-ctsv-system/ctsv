@@ -1,6 +1,6 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {RuleDetail,RulePage,RuleV2,RuleCommand,RuleView,RuleVersionPage} from '../types/rule';
-import {id,integer,invalid,record,requestSignal} from './validation.mjs';
+import {id,integer,invalid,record,requestSignal,pageParams} from './validation.mjs';
 
 const BASE='/api/ctsv/hoc-bong/kkht/phien-quy-tac';
 const date=(v:unknown)=>typeof v==='string'&&/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -29,8 +29,8 @@ function rule(value:unknown):value is RuleDetail{
   &&!!rounding&&rounding.stage==='FINAL_AMOUNT'&&rounding.scale===0&&rounding.mode==='HALF_UP';
 }
 export async function listRules(client:AuthClient,page=0,size=100,signal?:AbortSignal):Promise<RulePage>{
- if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang phiên quy tắc không hợp lệ.');
- const response=await client.request(BASE+'?'+new URLSearchParams({formatVersion:'2',page:String(page),size:String(size)}),{signal:requestSignal(signal)});
+
+ const response=await client.request(BASE+'?'+new URLSearchParams({formatVersion:'2',...Object.fromEntries(pageParams(page,size))}),{signal:requestSignal(signal)});
  const body=record(await response.json());
  if(response.status!==200||!body||body.page!==page||body.size!==size||!integer(body.totalElements,0,2147483647)||!Array.isArray(body.items)
   ||!body.items.every(v=>rule(v)&&v.formatVersion===2)||new Set(body.items.map(v=>v.id)).size!==body.items.length
@@ -62,8 +62,8 @@ export async function readRuleView(client:AuthClient,ruleId:string,signal?:Abort
  return{rule:body,etag};
 }
 export async function listRuleVersions(client:AuthClient,format:1|2,page=0,size=20,signal?:AbortSignal):Promise<RuleVersionPage>{
- if(![1,2].includes(format)||!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang phiên quy tắc không hợp lệ.');
- const response=await client.request(BASE+'?'+new URLSearchParams({formatVersion:String(format),page:String(page),size:String(size)}),{signal:requestSignal(signal)});
+ if(![1,2].includes(format))throw new Error('Trang phiên quy tắc không hợp lệ.');
+ const response=await client.request(BASE+'?'+new URLSearchParams({formatVersion:String(format),...Object.fromEntries(pageParams(page,size))}),{signal:requestSignal(signal)});
  const body=record(await response.json());
  if(response.status!==200||!body||body.page!==page||body.size!==size||!integer(body.totalElements,0,2147483647)||!Array.isArray(body.items)
   ||!body.items.every(v=>rule(v)&&v.formatVersion===format)||new Set(body.items.map(v=>v.id)).size!==body.items.length

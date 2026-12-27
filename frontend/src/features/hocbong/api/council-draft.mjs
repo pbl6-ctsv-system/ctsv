@@ -15,8 +15,22 @@ export function commandInput(v){
 }
 /** Preserve automatic A/B/C and previously adjusted money while changing decisions. */
 export function rowDecision(row,selection,changes,exportIds=[]){
- const a=row.autoResult,selected=selection.mode==='all'||selection.mode==='previous'&&row.decision==='CAP'||selection.mode==='explicit'&&selection.resultIds.includes(row.resultId)||selection.mode==='export'&&exportIds.includes(row.resultId),edit=changes.find(c=>c.resultId===row.resultId);
- return {...row,decision:selected?'CAP':'KHONG_CAP',finalAmount:selected?(edit?.finalAmount??(row.decision==='CAP'?row.finalAmount:a.automaticAmount)):'0',reason:edit?.reason??(row.decision===(selected?'CAP':'KHONG_CAP')?row.reason:null)};
+ return indexDecisions(selection,changes,exportIds)(row);
+}
+export function indexDecisions(selection,changes,exportIds=[]){
+ const ids=selection.mode==='explicit'?selection.resultIds:selection.mode==='export'?exportIds:[];
+ const chosen=new Set(ids);
+ if(chosen.size!==ids.length)throw invalid();
+ const edits=new Map();
+ for(const change of changes){
+  if(edits.has(change.resultId))throw invalid();
+  edits.set(change.resultId,change);
+ }
+ return row=>{
+  const a=row.autoResult,edit=edits.get(row.resultId);
+  const selected=selection.mode==='all'||selection.mode==='previous'&&row.decision==='CAP'||chosen.has(row.resultId);
+  return {...row,decision:selected?'CAP':'KHONG_CAP',finalAmount:selected?(edit?.finalAmount??(row.decision==='CAP'?row.finalAmount:a.automaticAmount)):'0',reason:edit?.reason??(row.decision===(selected?'CAP':'KHONG_CAP')?row.reason:null)};
+ };
 }
 /** Called only by a selection operation needing concrete IDs, never ordinary page navigation. */
 export async function collectIds(load,key){const result=[],seen=new Set();let total=null;for(let page=0;page<=5000;page++){

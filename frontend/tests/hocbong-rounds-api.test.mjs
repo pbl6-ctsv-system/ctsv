@@ -5,7 +5,7 @@ import {listRounds,readRound,readScholarshipGroups} from '../src/features/hocbon
 
 const summary={id:'9007199254740993',sourceSemesterId:'21',semesterId:'501',academicYear:'2025-2026',semesterOrder:2,number:1,name:'Đợt xét KKHT lần 1',status:'draft'};
 const detail={id:summary.id,sourceSemesterId:'21',number:1,name:summary.name,status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:null,applyGraduationEligibility:null,programTypeFilter:null,inputRevision:0};
-const page={items:[summary],page:0,size:20,totalElements:1};
+const page={items:[summary],page:0,size:10,totalElements:1};
 test('HB-START-ONLY: round detail preserves null semester end and its ETag',async()=>{
  const body={...detail,semester:{...detail.semester,endDate:null}};
  const result=await readRound(fixture(body,{ETag:'"start-only"'}).client,body.id);
@@ -35,7 +35,7 @@ test('HB-T021-03: list preserves bigint strings and sends only documented server
 test('HB-T021-03: no filter is omitted instead of sending empty query values',async()=>{
  const {client,calls}=fixture(page);
  await listRounds(client);
- assert.deepEqual(Object.fromEntries(new URL(calls[0].path,'https://fixture.invalid').searchParams),{page:'0',size:'20'});
+ assert.deepEqual(Object.fromEntries(new URL(calls[0].path,'https://fixture.invalid').searchParams),{page:'0',size:'10'});
 });
 
 test('HB-T021-04: detail keeps the persisted representation, nullable fields and strong ETag',async()=>{

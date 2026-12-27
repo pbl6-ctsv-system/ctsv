@@ -1,6 +1,6 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {PdfGeometry} from '../../../shared/ui/pdf';
-import {id,record,integer,invalid,requestSignal} from './validation.mjs';
+import {id,record,integer,invalid,requestSignal,pageParams} from './validation.mjs';
 import {uuid} from './council-draft.mjs';
 import {listFilterParams,type ListReadFilters} from './list-filters.mjs';
 export type SigningKind='minutes'|'awards'|'tt-minutes'|'tt-awards';
@@ -46,7 +46,7 @@ async function detail(r:Response,review:string,kind:SigningKind='minutes'):Promi
  return d as MinutesDetail;
 }
 export async function listMinutes(client:AuthClient,p=0,signal?:AbortSignal,kind:SigningKind='minutes',filters:ListReadFilters={}):Promise<MinutesPage>{
- if(!integer(p,0,5000))throw invalid();const params=new URLSearchParams({page:String(p),size:'20'});for(const [key,value] of listFilterParams(filters))params.set(key,value);
+ const params=pageParams(p);for(const [key,value] of listFilterParams(filters))params.set(key,value);
  const r=await client.request(base(kind)+'?'+params,{headers:media(kind),signal:requestSignal(signal)}),v=record(await r.json());
  if(!v||v.page!==p||v.size!==20||!integer(v.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.items)||v.items.length!==Math.min(20,Math.max(0,(v.totalElements as number)-p*20))||!v.items.every(x=>item(x,kind)&&(!filters.state||x.state===filters.state))||new Set(v.items.map(x=>x.reviewId)).size!==v.items.length)throw invalid();return v as MinutesPage;
 }
