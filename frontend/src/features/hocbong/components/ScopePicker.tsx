@@ -52,7 +52,7 @@ export function ScopePicker({client,sourceId,value,onChange,onCatalog,onForbidde
     {value?.mode==='all'?<p className={styles.hint}>Phạm vi được chụp tại lúc lưu; CTĐT mới xuất hiện sau đó không tự thêm vào đợt.</p>:value?.mode==='groups'&&<>
      <div className={styles.filters}>
       <label>Ngành<select aria-label="Ngành" value={major} onChange={e=>{setMajor(e.target.value);setPage(0);}}><option value="">Chọn Ngành</option>{majors.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-      <label>Tìm CTĐT<input value={q} disabled={!major} onChange={e=>{setQ(e.target.value);setPage(0);}} maxLength={128} placeholder="Mã hoặc tên CTĐT"/></label>
+      <label>Tìm CTĐT<input type="search" value={q} disabled={!major} onChange={e=>{setQ(e.target.value);setPage(0);}} maxLength={128} placeholder="Mã hoặc tên CTĐT"/></label>
      </div>
      <div className={styles.actions}>
       <Button icon="check" variant="secondary" disabled={!shown.length||new Set([...keys,...shown.map(pairKey)]).size>2000} onClick={()=>choose([...new Map([...value.groups,...shown.map(g=>({nationalMajorId:g.nationalMajorId,programId:g.programId}))].map(p=>[pairKey(p),p])).values()])}>Chọn tất cả CTĐT đang lọc</Button>

@@ -162,7 +162,7 @@ class SponsoredReviewSqlIT extends SponsoredApplicationSqlIT {
   long roots=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_ho_so",Long.class),events=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_nhat_ky",Long.class);
   assertThatThrownBy(()->managed(a->{
    var c=submitted(a);var broken=mock(NhatKyHocBongWriter.class);doThrow(new IllegalStateException("SYN audit fail")).when(broken).ghi(any());
-   var r=new ReviewService(context.getBean(ReviewRepository.class),context.getBean(ApplicationRepository.class),context.getBean(SupplementRepository.class),applications,context.getBean(SupplementService.class),context.getBean(pbl6.ctsv.hocbong.api.ThongBaoTaiTroAccess.class),context.getBean(pbl6.ctsv.foundation.api.FoundationRoleAccess.class),broken,json,Clock.systemUTC(),context.getBean(pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository.class));
+   var r=new ReviewService(context.getBean(ReviewRepository.class),context.getBean(ApplicationRepository.class),context.getBean(SupplementRepository.class),applications,context.getBean(SupplementService.class),context.getBean(pbl6.ctsv.hocbong.api.ThongBaoTaiTroAccess.class),context.getBean(pbl6.ctsv.foundation.api.FoundationRoleAccess.class),broken,json,Clock.systemUTC(),context.getBean(pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository.class),context.getBean(pbl6.ctsv.hocbong.sponsorship.application.SponsoredAcademicReader.class));
    r.complete(c.id(),new ReviewRules.Complete(1,null),UUID.randomUUID(),c.application().etag(),cv(a));
   })).hasMessage("SYN audit fail");
   assertThat(jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_ho_so",Long.class)).isEqualTo(roots);

@@ -22,6 +22,8 @@ try{
   }
  });
  for(const view of ['minutes','awards','tt-minutes','tt-awards'])await run(view+' year and real signing state reach API; clear returns all rows',view,async p=>{
+  if(view.startsWith('tt-'))assert.deepEqual(await p.getByLabel('Trạng thái ký',{exact:true}).locator('option').evaluateAll(es=>es.map(e=>e.value)),['','unprepared','waiting','completed','unknown','stopped']);
+  const heights=await p.locator('[data-hb-filter-toolbar]').first().locator('select, input:not([type=checkbox]), button[data-hb-button], button[aria-haspopup]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().height));assert(Math.max(...heights)-Math.min(...heights)<=1.5,'filter control heights match');
   await chooseAcademicYear(p,'2026-2027');await p.getByLabel('Trạng thái ký',{exact:true}).selectOption('completed');
   await expect(p.getByRole('table').locator('tbody tr')).toHaveCount(1);
   const params=new URLSearchParams(await lastQuery(p));assert.equal(params.get('academicYear'),'2026-2027');assert.equal(params.get('state'),'completed');assert.equal(params.get('page'),'0');

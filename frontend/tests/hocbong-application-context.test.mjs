@@ -1,0 +1,12 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {parseAcademic,parseApplicationContext,formatAcademicScore,academicIssue} from '../src/features/hocbong/sponsorship/components/application-context.mjs';
+import {reviewList} from '../src/features/hocbong/sponsorship/review/api.ts';
+import {STAGES} from '../src/features/hocbong/sponsorship/review/review-model.mjs';
+const academic={referenceDate:'2026-12-25',semesterId:'12',semesterName:'Kỳ 1',academicYear:'2026-2027',average:'8.2500000000',conduct:'90',status:'AVAILABLE'};
+test('academic context accepts precise study scores and formats missing values distinctly',()=>{assert.deepEqual(parseAcademic(academic),academic);assert.equal(formatAcademicScore(academic.average),'8,25');assert.equal(formatAcademicScore(null),'—');assert.equal(formatAcademicScore('0'),'0');});
+test('absent and ambiguous source are explicit, never invented zero',()=>{for(const status of ['SEMESTER_UNAVAILABLE','SEMESTER_AMBIGUOUS','ACADEMIC_UNAVAILABLE','ACADEMIC_AMBIGUOUS']){assert.equal(parseAcademic({...academic,average:null,conduct:null,status}).average,null);assert(academicIssue(status));assert.throws(()=>parseAcademic({...academic,status}));}});
+test('rejects invalid ranges, response identity and malformed notice data',()=>{for(const a of [{...academic,average:'10.01'},{...academic,conduct:'101'},{...academic,average:'NaN'},{...academic,status:'mystery'}])assert.throws(()=>parseAcademic(a));const value={applicationId:'77',academic,notice:{content:'Nội dung',conditions:'Điều kiện'}};assert.equal(parseApplicationContext(value,'77'),value);assert.throws(()=>parseApplicationContext(value,'78'));assert.throws(()=>parseApplicationContext({...value,notice:{content:3,conditions:''}},'77'));});
+test('server-side score sort retains all filters and page parameters',async()=>{
+ const calls=[],stageCounts={ALL:0,...Object.fromEntries(Object.keys(STAGES).map(k=>[k,0]))};const client={request:async path=>{calls.push(path);return Response.json({items:[],page:2,size:20,totalElements:0,stageCounts});}};
+ await reviewList(client,'1022',2,undefined,'7','CHUA_SO_DUYET',{key:'average',direction:'desc'});const q=new URL(calls[0],'https://fixture.invalid').searchParams;for(const [key,value] of Object.entries({q:'1022',page:'2',size:'20',noticeId:'7',stage:'CHUA_SO_DUYET',sortBy:'average',sortDirection:'desc'}))assert.equal(q.get(key),value);
+});

@@ -2,8 +2,10 @@ import type {AuthClient} from '../../../shared/types/api';
 import type {StatsCatalogue,StatsCounts,StatsFunds,StatsGroup,StatsRound,StatsSemester,StatsReport,StatsFilters} from '../types/statistics';
 import {id,record,integer,invalid,requestSignal} from './validation.mjs';
 import {statsDecimal,statsUnits} from './statistics-math.mjs';
+import type {TableOrder} from '../components/table-order.mjs';
 export const STATS_MEDIA='application/vnd.ctsv.hocbong.statistics-1+json';
 const BASE='/api/ctsv/hoc-bong/kkht/thong-ke',headers={Accept:STATS_MEDIA};
+const XLSX_MEDIA='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const year=(s:unknown):s is string=>typeof s==='string'&&/^20[0-9]{2}-[0-9]{4}$/.test(s)&&Number(s.slice(5))===Number(s.slice(0,4))+1;
 const text=(v:unknown)=>typeof v==='string'&&v.length<=2000;
 const optional=(v:unknown)=>v===null||text(v);
@@ -28,6 +30,16 @@ function query(filters:StatsFilters){
  if(!year(filters.academicYear))throw invalid();const params=new URLSearchParams({academicYear:filters.academicYear});
  for(const key of ['semesterId','roundId','cohortId','facultyId','groupId','programmeId'] as const){const v=filters[key];if(v!==null){if(!id(v))throw invalid();params.set(key,v);}}
  return params;
+}
+export async function downloadStatsExcel(client:AuthClient,filters:StatsFilters,order:TableOrder,signal?:AbortSignal){
+ const params=query(filters);
+ if(order){if(!['recipients','awards','amount','openingBalance','tuitionPaid','generatedFund','budget','grantedAmount','remaining'].includes(order.key)||!['asc','desc'].includes(order.direction))throw invalid();params.set('sort',order.key);params.set('direction',order.direction);}
+ const r=await client.request(BASE+'/chi-tiet.xlsx?'+params,{headers:{Accept:XLSX_MEDIA},signal:requestSignal(signal)});
+ const disposition=r.headers.get('Content-Disposition'),encoded=disposition?.match(/(?:^|;)\s*filename\*=UTF-8''([^;]+)/i)?.[1];
+ if(r.status!==200||r.headers.get('Content-Type')?.split(';')[0]!==XLSX_MEDIA||!disposition?.startsWith('attachment;')||!encoded)throw invalid();
+ let filename:string;try{filename=decodeURIComponent(encoded);}catch{throw invalid();}
+ if(filename!==`ThongKe_KKHT_${filters.academicYear}.xlsx`)throw invalid();
+ const blob=await r.blob();if(!blob.size)throw invalid();return{blob,filename};
 }
 export async function readStatsCatalogue(client:AuthClient,academicYear?:string,signal?:AbortSignal):Promise<StatsCatalogue>{
  if(academicYear!==undefined&&!year(academicYear))throw invalid();const q=academicYear?'?'+new URLSearchParams({academicYear}):'';

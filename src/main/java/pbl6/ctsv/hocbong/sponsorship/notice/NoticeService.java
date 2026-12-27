@@ -77,6 +77,7 @@ public class NoticeService implements ThongBaoTaiTroAccess {
         require(actor,"hocbong.taitro.record.manage");
         return new DanhMucHoSo(repo.notices(null,null,page,size).stream().map(n->new LuaChonHoSo(n.getId().toString(),n.getTitle(),n.getAcademicYear())).toList(),page,size,repo.noticeCount(null,null));
     }
+    @Override public NoiDungHoSo noiDungHoSo(long id){var row=repo.notice(id,false);return new NoiDungHoSo(row.getContent(),conditions(row));}
     @Override public CanCu chotCanCuTiepNhan(long id){
         var row=repo.notice(id,true);
         if(row.getWithdrawalLockedAt()!=null)throw new HocBongFailure(409,"WITHDRAWAL_LOCKED");

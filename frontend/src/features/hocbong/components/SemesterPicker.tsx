@@ -90,7 +90,7 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
   <div className={`${combo.combobox} ${floatingOptions?combo.floatingOptions:''}`} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)){setOpen(false);setActiveId(null);}}}>
    <label htmlFor={id}>Tìm học kỳ</label>
    <div className={combo.control}>
-   <input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open&&!disabled} aria-controls={open&&!disabled?listId:undefined}
+   <input data-hb-search ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open&&!disabled} aria-controls={open&&!disabled?listId:undefined}
     aria-activedescendant={open&&active?optionId(active.id):undefined} aria-describedby={hintId} aria-invalid={!!error}
     autoComplete="off" value={open?input:value?semesterLabel(value):''} maxLength={256} placeholder="Nhập tên học kỳ"
     onFocus={show} onClick={show} onChange={event=>{setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={navigate}/>

@@ -21,3 +21,5 @@ Giao diện đổi bộ lọc sẽ về trang đầu; ô tìm kiếm thường d
 Kiểm chứng cho delta: `SigningListFiltersTest`, `PublicationLedgerFiltersTest`, các HTTP/service/configuration test ký và công bố liên quan; Node `hocbong-list-filters.test.mjs`, `hocbong-chart-model.test.mjs`; browser fixture `hocbong-list-filters-stub.mjs`, `hocbong-charts-stub.mjs`. JDBC/provider trong các test này là giả; không thay cho nghiệm thu SQL Server/DEV/CA/Cloudinary thật.
 
 Backend phải được build và khởi động lại cùng frontend mới để nhận các query này. Bản backend cũ từ chối query mới bằng `VALIDATION_ERROR`; không bỏ điều kiện lọc ở frontend để che lỗi tương thích.
+
+Kiểm tra KKHT mới nhất và tổng quan công việc HBTT hỗ trợ lọc năm độc lập theo [bổ sung workspace](hoc-bong-workspace-lists.md); giữ nguyên các endpoint và quyết định lọc trong tài liệu này.

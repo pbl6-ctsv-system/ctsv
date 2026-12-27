@@ -41,6 +41,25 @@ class DotXetNhomHttpTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2)).andExpect(jsonPath("$.size").value(10));
         verify(writer).danhSach(eq(21L),argThat(p->Arrays.equals(p,new int[]{2,10})));
     }
+    @Test void listCanReadAcrossSemestersWithTenRowsAndStillRequiresReadAccess()throws Exception{
+        when(writer.danhSach(isNull(),any())).thenReturn(new DotXetNhomDtos.Page(List.of(),0,10,0));
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("size","10"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.size").value(10));
+        verify(writer).danhSach(isNull(),argThat(p->Arrays.equals(p,new int[]{0,10})));
+        clearInvocations(writer);
+        mvc.perform(get(base).header("Authorization","Bearer sv").accept(media).param("size","10"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(writer);
+    }
+    @Test void optionalSemesterStillRejectsBlankMalformedAndDuplicateIds()throws Exception{
+        for(String value:List.of("","0","01","bad"))
+            mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId",value))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21","22"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(writer);
+    }
     @Test void removedRoundNumberFilterIsRejectedBeforeTheListService()throws Exception{
         mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("number","1"))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));

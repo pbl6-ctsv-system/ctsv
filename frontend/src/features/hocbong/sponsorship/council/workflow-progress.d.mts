@@ -1,0 +1,1 @@
+export function workflowProgress(facts:{available:boolean;published:boolean;awardsSigned:boolean;minutesSigned:boolean;confirmed:boolean;frozen:boolean}):{id:string;label:string;completed:number}|null;

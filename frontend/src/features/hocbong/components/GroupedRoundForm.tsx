@@ -67,7 +67,7 @@ export function GroupedRoundForm({canWrite,client,semester,initial,memory,onSave
   {!canWrite&&<Alert>Quyền thao tác đợt đã thay đổi. Dữ liệu nhập được giữ để đối chiếu; hiện chỉ có thể xem hoặc quay lại.</Alert>}
   <form className={styles.form} aria-label={initial?'Sửa đợt xét KKHT':'Tạo đợt xét KKHT'} onSubmit={submit}>
    <GroupScopePicker client={client} semesterId={semester.id} roundId={base?.round.id} value={groups} onChange={g=>{setGroups(g);memory.groups=g;}} onCatalog={c=>{setCatalog(c);if(c)setStale(false);}} onForbidden={onForbidden} disabled={!canWrite||busy||locked||phase!=='editing'} refresh={refresh}/>
-   <RuleConfiguration client={client} value={configuration} onChange={c=>{setConfiguration(c);memory.configuration=c;}} onRule={setRule} onForbidden={onForbidden} disabled={!canWrite||busy||locked||phase!=='editing'} refresh={refresh}/>
+   <RuleConfiguration autoDefaults={!initial} client={client} value={configuration} onChange={c=>{setConfiguration(c);memory.configuration=c;}} onRule={setRule} onForbidden={onForbidden} disabled={!canWrite||busy||locked||phase!=='editing'} refresh={refresh}/>
    {error&&<Alert>{error}</Alert>}
    {(phase==='unknown'||phase==='conflict')&&<div className={styles.recovery}><Button icon="reload" disabled={busy} onClick={()=>void readSaved()}>{base?'Tải bản mới để đối chiếu':'Kiểm tra kết quả tạo đợt'}</Button>
     {canWrite&&!base&&phase==='unknown'&&<Button icon="send" variant="secondary" disabled={busy||!intent.current||!retryAllowed} onClick={()=>void send(intent.current)}>Gửi lại cùng yêu cầu</Button>}

@@ -28,7 +28,7 @@ class ThongKeHttpTest {
         when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
         when(tx.getTransaction(any())).thenAnswer(i->new SimpleTransactionStatus());
         var access=new HocBongAccess(tx,identities,roles,HocBongAuthzFixture.fromMockedGrant(roles));
-        mvc=MockMvcBuilders.standaloneSetup(new ThongKeController(auth,access,service)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+        mvc=MockMvcBuilders.standaloneSetup(new ThongKeController(auth,access,service,new ThongKeExcel())).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     @Test void noAuthenticationAndNoReadPermissionNeverReachStatistics()throws Exception{
         mvc.perform(get(base).accept(MEDIA)).andExpect(status().isUnauthorized());
@@ -59,5 +59,24 @@ class ThongKeHttpTest {
         mvc.perform(get(path).with(r->{FoundationAuthzRequestContext.bindIdentity(r,new FoundationAuthzPort.UserIdentity(301,901L,null));return r;}).header("Authorization","Bearer cv").accept(MEDIA)).andExpect(status().isForbidden());verifyNoInteractions(service);
         when(service.catalogue(null)).thenReturn(new Catalogue(List.of(),null,List.of()));
         mvc.perform(get(path).with(r->{FoundationAuthzRequestContext.bindIdentity(r,new FoundationAuthzPort.UserIdentity(301,null,901L));return r;}).header("Authorization","Bearer cv").accept(MEDIA)).andExpect(status().isOk());verify(service).catalogue(null);
+    }
+    @Test void excelUsesSameFiltersReadOnlyTransactionAndDownloadHeaders()throws Exception{
+        var q=new Filters("2025-2026","21",null,null,null,null,"61");when(service.report(q)).thenReturn(ThongKeExcelTest.report());
+        var result=mvc.perform(get(base+"/chi-tiet.xlsx").header("Authorization","Bearer cv").accept(ThongKeExcel.MEDIA).param("academicYear","2025-2026").param("semesterId","21").param("programmeId","61").param("sort","remaining").param("direction","asc"))
+            .andExpect(status().isOk()).andExpect(content().contentType(ThongKeExcel.MEDIA)).andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.containsString("ThongKe_KKHT_2025-2026.xlsx"))).andReturn();
+        assertThat(result.getResponse().getContentAsByteArray()).startsWith((byte)'P',(byte)'K');verify(service).report(q);verify(auth,times(2)).requireCtsvAccess(any(),any());
+        var definitions=ArgumentCaptor.forClass(TransactionDefinition.class);verify(tx,times(2)).getTransaction(definitions.capture());assertThat(definitions.getAllValues().getFirst().isReadOnly()).isTrue();assertThat(definitions.getAllValues().getFirst().getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_SERIALIZABLE);assertThat(definitions.getAllValues().getLast().getTimeout()).isEqualTo(2);
+    }
+    @Test void excelRejectsUnauthorizedBadMediaSortAndDuplicateFiltersBeforeReading()throws Exception{
+        String path=base+"/chi-tiet.xlsx";
+        mvc.perform(get(path).accept(ThongKeExcel.MEDIA)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization","Bearer sv").accept(ThongKeExcel.MEDIA)).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization","Bearer cv").accept(MEDIA).param("academicYear","2025-2026")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).header("Authorization","Bearer cv").accept(ThongKeExcel.MEDIA).param("academicYear","2025-2026").param("sort","bad").param("direction","asc")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).header("Authorization","Bearer cv").accept(ThongKeExcel.MEDIA).param("academicYear","2025-2026","2025-2026")).andExpect(status().isBadRequest());verifyNoInteractions(service);
+    }
+    @Test void permissionRevocationDuringWorkbookRenderingReturnsNoWorkbook()throws Exception{
+        when(service.report(any())).thenReturn(ThongKeExcelTest.report());doThrow(new pbl6.ctsv.hocbong.exception.HocBongFailure(403,"FORBIDDEN")).when(auth).requireCtsvAccess(any(),any());
+        mvc.perform(get(base+"/chi-tiet.xlsx").header("Authorization","Bearer cv").accept(ThongKeExcel.MEDIA).param("academicYear","2025-2026")).andExpect(status().isForbidden()).andExpect(header().doesNotExist("Content-Disposition"));
     }
 }

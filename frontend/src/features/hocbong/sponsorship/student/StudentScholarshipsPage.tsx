@@ -4,7 +4,7 @@ import {allowNavigation} from '../../../../shared/hooks/useDirtyGuard';
 import {KetQuaCongBoPage} from '../../pages/KetQuaCongBoPage';
 import {StudentApplicationsPage} from './StudentApplicationsPage';
 import styles from '../../components/HocBongPageLayout.module.css';
-import {EditorialTabs} from '../../../../shared/ui/kit/FilterBar';
+import {HocBongTabs as EditorialTabs} from '../../components/HocBongTabs';
 import {HocBongViewport} from '../../HocBongWorkspace';
 
 export function StudentScholarshipsPage({client,permissions}:{client:AuthClient;permissions:readonly string[]}){

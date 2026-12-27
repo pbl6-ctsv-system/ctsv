@@ -1,4 +1,5 @@
 package pbl6.ctsv.hocbong.sponsorship.review;
+import pbl6.ctsv.hocbong.sponsorship.application.SponsoredAcademicReader;
 import com.fasterxml.jackson.databind.*;import jakarta.persistence.EntityManager;import java.util.*;import java.time.OffsetDateTime;import java.sql.*;
 import pbl6.ctsv.hocbong.sponsorship.application.entity.SponsoredApplication;
 import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -23,6 +24,20 @@ public class ReviewRepository {
  public void propose(long id,int version,ReviewRules.Propose c,String amount,String threshold,String total,boolean waiting,String scope,String ledger,String basis,long actor,OffsetDateTime now){tx();em.flush();jdbc.update("INSERT dbo.hbtt_ket_qua_du_kien(ho_so_tt_id,phien_ban,doi_chieu_id,ket_qua,gia_tri_de_xuat,tong_da_nhan_nam_hoc,nguong_da_dung,cho_hoi_dong,pham_vi_tong_da_nhan_json,can_cu_tong_da_nhan_json,can_cu_json,ly_do,nguoi_nhap_id,nhap_luc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,version,c.comparisonId(),c.outcome(),new java.math.BigDecimal(amount),new java.math.BigDecimal(total),new java.math.BigDecimal(threshold),waiting,scope,ledger,basis,c.note(),actor,now);}
 
  public record Selection(List<SponsoredApplication> applications,long total){}
+ /** Only identifiers and the initial submission date cross the Foundation read boundary. */
+ public List<pbl6.ctsv.foundation.api.StudentAcademicSource.AtDate> academicCandidates(String search,Long notice,String stage){
+  tx();ReviewRules.stage(stage);var args=new ArrayList<Object>();String where=" WHERE 1=1";
+  if(notice!=null){where+=" AND a.thong_bao_tt_id=?";args.add(notice);}
+  if(stage!=null){where+=" AND "+STAGE_SQL+"=?";args.add(stage);}
+  if(search!=null&&!search.isBlank()){where+=" AND(CHARINDEX(?,a.ma_sv)>0 OR CHARINDEX(?,a.ten_hb)>0)";args.add(search);args.add(search);}
+  return jdbc.query("SELECT a.id,a.sinh_vien_id,a.nop_luc "+PROGRESS_FROM+where,(r,n)->SponsoredAcademicReader.request(r.getLong(1),r.getLong(2),r.getObject(3,OffsetDateTime.class)),args.toArray());
+ }
+ public List<SponsoredApplication> academicPage(List<Long> ids){
+  tx();if(ids.isEmpty())return List.of();if(ids.size()>50)throw new IllegalArgumentException("Page too large");
+  var rows=em.createQuery("SELECT a FROM SponsoredApplication a WHERE a.id IN :ids",SponsoredApplication.class).setParameter("ids",ids).getResultList();
+  var indexed=new HashMap<Long,SponsoredApplication>();rows.forEach(a->indexed.put(a.getId(),a));
+  return ids.stream().map(id->{var row=indexed.get(id);if(row==null)throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");return row;}).toList();
+ }
  public Map<String,Long> stageCounts(String search,Long notice){
   tx();em.flush();var args=new ArrayList<Object>();String where=" WHERE 1=1";
   if(notice!=null){where+=" AND a.thong_bao_tt_id=?";args.add(notice);}
@@ -31,6 +46,19 @@ public class ReviewRepository {
   jdbc.query("SELECT stage,COUNT_BIG(*) AS total FROM(SELECT "+STAGE_SQL+" AS stage "+PROGRESS_FROM+where+") classified GROUP BY stage",(org.springframework.jdbc.core.RowCallbackHandler)r->{long total=r.getLong(2);counts.put(r.getString(1),total);counts.compute("ALL",(key,old)->Math.addExact(old,total));},args.toArray());
   return counts;
  }
+ public Overview overview(Long notice,String year){
+  tx();em.flush();var args=new ArrayList<Object>();String where=" WHERE 1=1";
+  if(notice!=null){where+=" AND a.thong_bao_tt_id=?";args.add(notice);}
+  if(year!=null){where+=" AND EXISTS(SELECT 1 FROM dbo.hbtt_thong_bao n WHERE n.id=a.thong_bao_tt_id AND n.nam_hoc=?)";args.add(year);}
+  var total=emptyCounts();var byNotice=new LinkedHashMap<String,Map<String,Long>>();
+  jdbc.query("SELECT notice_id,stage,COUNT_BIG(*) FROM(SELECT a.thong_bao_tt_id AS notice_id,"+STAGE_SQL+" AS stage "+PROGRESS_FROM+where+") classified GROUP BY notice_id,stage ORDER BY notice_id DESC,stage",(org.springframework.jdbc.core.RowCallbackHandler)row->{
+   String id=row.getString(1),stage=row.getString(2);long n=row.getLong(3);
+   var counts=byNotice.computeIfAbsent(id,key->emptyCounts());counts.put(stage,n);counts.compute("ALL",(key,old)->Math.addExact(old,n));
+   total.compute(stage,(key,old)->Math.addExact(old,n));total.compute("ALL",(key,old)->Math.addExact(old,n));
+  },args.toArray());
+  return new Overview(notice==null?null:notice.toString(),year,Collections.unmodifiableMap(total),byNotice.entrySet().stream().map(e->new NoticeCounts(e.getKey(),Collections.unmodifiableMap(e.getValue()))).toList());
+ }
+ private static LinkedHashMap<String,Long> emptyCounts(){var counts=new LinkedHashMap<String,Long>();counts.put("ALL",0L);ReviewRules.STAGES.stream().sorted().forEach(stage->counts.put(stage,0L));return counts;}
  private static final String STAGE_SQL="""
  CASE WHEN a.trang_thai='DA_RUT' THEN 'DA_RUT'
  WHEN EXISTS(SELECT 1 FROM dbo.hbtt_yeu_cau_bo_sung y WHERE y.ho_so_tt_id=a.id AND y.trang_thai='CHO_BO_SUNG') THEN 'CAN_BO_SUNG'

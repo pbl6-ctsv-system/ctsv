@@ -10,6 +10,14 @@ test('latest list uses server grouping endpoint and state/paging without downloa
  const f=fake(page([latest]));assert.equal((await api.listLatestReviews(f.client,0,'submitted')).items[0].id,'73');
  assert.match(f.calls[0].path,/\/kiem-tra\/moi-nhat\?page=0&size=20&state=submitted$/);assert.equal(f.calls.length,1);
 });
+test('latest list sends academic year to the server and rejects a foreign-year response',async()=>{
+ const row={...latest,display:{roundName:'Đợt xét',roundNumber:1,runNumber:1,academicYear:'2025-2026'}};
+ const f=fake(page([row]));assert.equal((await api.listLatestReviews(f.client,0,'submitted',undefined,'2025-2026')).items[0].display.academicYear,'2025-2026');
+ const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
+ assert.equal(q.get('academicYear'),'2025-2026');assert.equal(q.get('state'),'submitted');
+ await assert.rejects(()=>api.listLatestReviews(f.client,0,'',undefined,'2024-2025'));
+ const before=f.calls.length;await assert.rejects(()=>api.listLatestReviews(f.client,0,'',undefined,'2025-2027'));assert.equal(f.calls.length,before);
+});
 test('latest list rejects repeated round/run pairs, while distinct runs remain visible',async()=>{
  await assert.rejects(()=>api.listLatestReviews(fake(page([latest,old])).client));
  assert.equal((await api.listLatestReviews(fake(page([latest,{...old,runId:'22'}])).client)).totalElements,2);

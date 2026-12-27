@@ -1720,6 +1720,276 @@
         },
         "description": "Paged scholarship choices (id, title, academicYear), including draft/hidden/closed notices and notices with no applications. Requires record.manage only."
       }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/tai-tro/ho-so/{id}/doi-chieu": {
+      "get": {
+        "operationId": "getManagedApplicationContext",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-required-permission": "hocbong.taitro.record.manage",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-supplements-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-supplements-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationContext"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read study/conduct scores for initial submission semester and notice text; no snapshot or eligibility mutation"
+      }
+    },
+    "/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/{id}/doi-chieu": {
+      "get": {
+        "operationId": "getOwnApplicationContext",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-required-permission": "hocbong.taitro.self.read",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-supplements-1+json"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-supplements-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationContext"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read study/conduct scores for initial submission semester and notice text; no snapshot or eligibility mutation"
+      }
     }
   },
   "components": {
@@ -2068,6 +2338,109 @@
           "totalElements": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "Academic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "referenceDate",
+          "semesterId",
+          "semesterName",
+          "academicYear",
+          "average",
+          "conduct",
+          "status"
+        ],
+        "properties": {
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "semesterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "semesterName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "academicYear": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "average": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,10})?$",
+            "description": "Current synchronized diem_tb_hoc_tap_he_10 for the semester containing the initial submission date; valid range 0..10."
+          },
+          "conduct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,10})?$",
+            "description": "Current synchronized diem_ren_luyen_nguon, valid range 0..100."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "SEMESTER_UNAVAILABLE",
+              "SEMESTER_AMBIGUOUS",
+              "ACADEMIC_UNAVAILABLE",
+              "ACADEMIC_AMBIGUOUS",
+              "SCORES_INCOMPLETE"
+            ]
+          }
+        }
+      },
+      "ApplicationContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "applicationId",
+          "academic",
+          "notice"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "academic": {
+            "$ref": "#/components/schemas/Academic"
+          },
+          "notice": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "content",
+              "conditions"
+            ],
+            "properties": {
+              "content": {
+                "type": "string",
+                "maxLength": 20000
+              },
+              "conditions": {
+                "type": "string",
+                "maxLength": 10000
+              }
+            }
           }
         }
       }

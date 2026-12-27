@@ -12,7 +12,9 @@ import pbl6.ctsv.hocbong.kkht.kiemtra.entity.KiemTraKetQua;
 public class KiemTraRepository {
     private final EntityManager em;
     private final JdbcTemplate jdbc;
-    public KiemTraRepository(EntityManager em, JdbcTemplate jdbc) { this.em = em; this.jdbc = jdbc; }
+    private final pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters;
+    public KiemTraRepository(EntityManager em, JdbcTemplate jdbc) { this(em,jdbc,null); }
+    public KiemTraRepository(EntityManager em, JdbcTemplate jdbc,pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters) { this.em = em; this.jdbc = jdbc;this.semesters=semesters; }
 
     private void tx() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Review requires caller transaction");
@@ -60,7 +62,9 @@ public class KiemTraRepository {
         if (count != 1) throw new HocBongFailure(412, "VERSION_CONFLICT");
         return doc(row.getId());
     }
-    public record Nhan(String tenDot, int soDot, int soLanXet) {}
+    public record Nhan(String tenDot, int soDot, int soLanXet,String academicYear) {
+        public Nhan(String tenDot,int soDot,int soLanXet){this(tenDot,soDot,soLanXet,null);}
+    }
     public record VongDoc(KiemTraKetQua review, long runId, Nhan nhan) {}
     private static final String REVIEW_FROM = " from KiemTraKetQua v,PhienKetQuaHoiDong h,DotXet d,LanXet l where v.phienId=h.id and d.id=v.dotXetId and l.id=h.lanXetId and l.dotXetId=d.id";
     // Newest is selected across ALL states before the outer state filter and paging.
@@ -78,6 +82,31 @@ public class KiemTraRepository {
     public long demMoiNhat(String state) {
         tx();var q=em.createQuery("select count(v)"+REVIEW_FROM+NEWEST+(state==null?"":" and v.trangThai=:state"),Long.class);
         if(state!=null)q.setParameter("state",state);return q.getSingleResult();
+    }
+    public record TrangMoiNhat(List<VongDoc> items,long totalElements) { public TrangMoiNhat {items=List.copyOf(items);} }
+    /** Resolve Foundation years through its public reader; list/count share one selection before paging. */
+    public TrangMoiNhat danhSachMoiNhat(int[] page,String state,String year) {
+        tx();String from=REVIEW_FROM+NEWEST+(state==null?"":" and v.trangThai=:state");
+        var years=new HashMap<Long,String>();List<Long> selected=null;
+        if(year!=null) {
+            if(semesters==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+            var ids=em.createQuery("select distinct d.hocKyFoundationId"+REVIEW_FROM+NEWEST+" and d.hocKyFoundationId is not null",Long.class).setMaxResults(1001).getResultList();
+            if(ids.size()>1000)throw HocBongFailure.invalid("academicYear");
+            selected=ids.stream().filter(id->Objects.equals(year,academicYear(id,years))).toList();
+            from+=selected.isEmpty()?" and 1=0":" and d.hocKyFoundationId in :semesters";
+        }
+        var query=em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay,d.hocKyFoundationId"+from+" order by v.id desc",Object[].class);
+        var count=em.createQuery("select count(v)"+from,Long.class);
+        if(state!=null){query.setParameter("state",state);count.setParameter("state",state);}
+        if(selected!=null&&!selected.isEmpty()){query.setParameter("semesters",selected);count.setParameter("semesters",selected);}
+        var rows=query.setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList().stream()
+            .map(r->new VongDoc((KiemTraKetQua)r[0],(Long)r[1],new Nhan((String)r[2],(Integer)r[3],(Integer)r[4],academicYear((Long)r[5],years)))).toList();
+        return new TrangMoiNhat(rows,count.getSingleResult());
+    }
+    private String academicYear(Long id,Map<Long,String> cache) {
+        if(id==null||semesters==null)return null;
+        if(!cache.containsKey(id))cache.put(id,semesters.doc(id).academicYear());
+        return cache.get(id);
     }
     public List<VongDoc> lichSu(long round,long run,int[] page) {
         tx();return trang(em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay"+REVIEW_FROM+PAIR+" order by v.id desc",Object[].class)

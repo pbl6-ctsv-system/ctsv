@@ -76,7 +76,7 @@ export function CreateRoundForm({client,initialSource:source,memory,onCancel,onC
   <dl className={styles.readOnly}><div><dt>Học kỳ xét</dt><dd>{source.academicYear} · Học kỳ {source.semesterOrder}</dd></div></dl>
   <form aria-label="Tạo đợt xét KKHT" className={styles.form} onSubmit={submit}>
    <ScopePicker client={client} sourceId={source.sourceSemesterId} value={selection} onChange={value=>{memory.selection=value;setSelection(value);}} onCatalog={data=>{setCatalog(data);if(data)setStale(false);}} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
-   <RuleConfiguration client={client} value={configuration} onChange={value=>{memory.configuration=value;setConfiguration(value);}} onRule={setRule} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
+   <RuleConfiguration autoDefaults client={client} value={configuration} onChange={value=>{memory.configuration=value;setConfiguration(value);}} onRule={setRule} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
    {error&&<Alert>{error}</Alert>}
    {phase==='unknown'&&<div className={styles.recovery}>
     <Button disabled={busy} onClick={()=>void checkSaved()}>Kiểm tra kết quả tạo đợt</Button>
