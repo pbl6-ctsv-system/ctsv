@@ -41,6 +41,12 @@ class OverviewRepositoryTest {
    assertFalse(jdbc.sql.contains("OFFSET"));
   }
  }
+ @Test void scoreSortNeedsNoReviewJoinsWhenNoStageIsRequested(){
+  var jdbc=new CallbackJdbc();
+  new ReviewRepository(mock(EntityManager.class),jdbc,new ObjectMapper()).academicCandidates("",7L,null);
+  assertFalse(jdbc.sql.contains("APPLY"));
+  assertArrayEquals(new Object[]{7L},jdbc.args);
+ }
  static class CallbackJdbc extends JdbcTemplate {
   @Override public <T> List<T> query(String sql,RowMapper<T> mapper,Object...args){this.sql=sql;this.args=args;return List.of();}
   String sql;Object[] args;

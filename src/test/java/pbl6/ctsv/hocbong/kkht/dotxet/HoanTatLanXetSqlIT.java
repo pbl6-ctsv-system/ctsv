@@ -74,6 +74,8 @@ class HoanTatLanXetSqlIT {
  @Test void fullWorkerPublishesAllValuesHashManifestAuditAndCurrentProof(){base.fixture(f->{eligible(f);long id=enqueue(f);long audit=base.fund.count("hb_nhat_ky");var c=worker.nhan(id).orElseThrow();worker.tinh(c);
   var run=base.repo.doc(id);assertThat(run.getTrangThai()).isEqualTo("succeeded");assertThat(run.getPublishedGeneration()).isEqualTo(c.generation());assertThat(run.getCompletedAt()).isNotNull();assertThat(run.getWorkerOwner()).isNull();assertThat(run.getProcessed()).isEqualTo(2);assertThat(base.fund.count("hb_nhat_ky")).isEqualTo(audit+1);
   assertThat(db().jdbc.queryForObject("SELECT dbo.fn_hb_json_sha256(ket_qua_cong_bo_json) FROM dbo.kkht_lan_xet WHERE id=?",String.class,id)).isEqualTo(run.getResultHash());
+  assertThat(db().jdbc.queryForList("SELECT thu_tu_hien_thi FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? ORDER BY thu_tu_hien_thi",Integer.class,id)).containsExactly(1,2);
+  assertThat(db().jdbc.queryForList("SELECT thu_hang FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? ORDER BY thu_tu_hien_thi",Integer.class,id)).containsExactly(1,null);
   assertThat(db().jdbc.queryForList("SELECT sinh_vien_id FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=?",Long.class,id)).containsExactlyInAnyOrder(f.a(),f.b());
   assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.a())).isEqualTo("DAT");
   assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.b())).isEqualTo("KHONG_XET");

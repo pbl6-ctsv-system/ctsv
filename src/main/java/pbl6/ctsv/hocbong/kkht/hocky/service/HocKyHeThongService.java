@@ -15,6 +15,16 @@ public class HocKyHeThongService {
     public HocKyHeThongDtos.HocKy doc(long id) {
         return dto(source.findById(id).orElseThrow(() -> new HocBongFailure(404, "NOT_FOUND")));
     }
+    public java.util.Map<Long,String> academicYears(java.util.List<Long> ids) {
+        var codes=source.codesById(ids);
+        var result=new java.util.HashMap<Long,String>();
+        for(long id:ids){
+            if(!codes.containsKey(id))throw new HocBongFailure(404,"NOT_FOUND");
+            var period=MaHocKyValidator.period(codes.get(id)).orElse(null);
+            result.put(id,period==null?null:period.academicYear());
+        }
+        return result;
+    }
     public HocKyHeThongDtos.Page danhSach(String q, int[] page) {
         var rows = source.findPage(q, page[0], page[1]);
         return new HocKyHeThongDtos.Page(rows.items().stream().map(HocKyHeThongService::dto).toList(),

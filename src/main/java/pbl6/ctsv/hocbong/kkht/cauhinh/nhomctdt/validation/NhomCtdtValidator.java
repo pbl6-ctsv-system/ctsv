@@ -51,7 +51,8 @@ public final class NhomCtdtValidator {
   var c=data.cohorts().stream().filter(v->v.id()==cohort).findFirst().orElseThrow(NhomCtdtValidator::stale);
   if(data.faculties().stream().noneMatch(v->v.id()==faculty))throw stale();
   if(ids==null||ids.isEmpty()||ids.size()>2000||new HashSet<>(ids).size()!=ids.size())throw stale();
-  var result=data.programmes().stream().filter(p->ids.contains(p.id())&&p.facultyPresent()
+  var wanted=new HashSet<>(ids);
+  var result=data.programmes().stream().filter(p->wanted.contains(p.id())&&p.facultyPresent()
    &&Objects.equals(p.facultyId(),faculty)&&hopLe(p,nam(c.year()))).sorted(Comparator.comparingLong(ChuongTrinh::id)).toList();
   if(result.size()!=ids.size())throw stale();return result;
  }

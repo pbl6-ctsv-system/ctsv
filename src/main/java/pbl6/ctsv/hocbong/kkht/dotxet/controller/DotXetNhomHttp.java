@@ -59,9 +59,16 @@ public final class DotXetNhomHttp {
     }
     public ResponseEntity<?> catalog(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
-            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","programmeId","q","page","size");
+            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","programmeId","q","page","size","groupIds");
             long period=HocBongRequestValidator.id("semesterId",parameter(q,"semesterId"));
             Long round=id(q,"roundId");if(round!=null)service.yeuCauCungKy(round,period);
+            String groups=parameter(q,"groupIds");
+            if(groups!=null){
+                var ids=java.util.Arrays.stream(groups.split(",",-1)).map(v->HocBongRequestValidator.id("groupIds",v)).toList();
+                if(ids.size()>100||new java.util.HashSet<>(ids).size()!=ids.size())throw pbl6.ctsv.hocbong.exception.HocBongFailure.invalid("groupIds");
+                return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"programmeId"),HocBongRequestValidator.queryText(parameter(q,"q")),
+                    HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")),round,ids);
+            }
             return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"programmeId"),HocBongRequestValidator.queryText(parameter(q,"q")),
                 HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")),round);
         });return response(HttpStatus.OK,request).body(value);

@@ -37,6 +37,7 @@ class ScholarshipProgrammeSqlIT {
         };
         tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         var semesters=new AcademicSemesterSource() {
+            public java.util.Map<Long,String> codesById(java.util.List<Long> ids){throw new UnsupportedOperationException();}
             public Page findPage(String q,int p,int s){throw new UnsupportedOperationException();}
             public Page findStartedPage(LocalDate d,int p,int s){throw new UnsupportedOperationException();}
             public Optional<Semester> findById(long id){return jdbc.query("SELECT id,ma,ngay_bat_dau,dang_hien_dien_nguon FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE id=?",

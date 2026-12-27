@@ -5,6 +5,17 @@ import {createHocBongClient} from '../src/features/hocbong/api/authz-client.mjs'
 const form={id:'2',kind:'TAI_TRO_HO_SO',name:'Hồ sơ',version:1,definitionJson:JSON.stringify({schemaVersion:1,fields:[{code:'name',label:'Họ tên',type:'TEXT',required:true,help:'',options:[]}]}),rulesJson:JSON.stringify({schemaVersion:1,fields:{name:{maxLength:200}}})};
 const app={id:'77',noticeId:'4',studentId:'501',title:'HB ABC',status:'DA_NOP',submittedAt:'2026-12-25T00:00:00Z',withdrawnAt:null,reason:null,formId:'2',form,answers:{name:'A'},profile:{studentId:'501',mssv:'10223001',fullName:'A',className:'23T',facultyName:'CNTT'},basis:{awardAmount:'7000000'},files:[],canWithdraw:true,etag:'"hbttapp_AAAAAAAAAAI"'};
 const workspace=()=>({application:structuredClone(app),requests:[{id:'100',baseSubmissionId:'88',content:'CCCD',deadline:'2026-12-30T00:00:00Z',requestedAt:'2026-12-25T01:00:00Z',status:'CHO_BO_SUNG',respondedAt:null,canRespond:true}],submissions:[{id:'88',number:1,requestId:null,submittedAt:app.submittedAt}],canRequest:false});
+test('student workspace returns detail and history without fetching file contents',async()=>{
+ const {getWorkspace}=await import('../src/features/hocbong/sponsorship/supplements/api.ts');
+ const paths=[];
+ const result=await getWorkspace({request:async path=>{
+  paths.push(path);return Response.json(workspace(),{headers:{ETag:app.etag}});
+ }},app.id,false);
+ assert.equal(paths.length,1);
+ assert.ok(paths[0].endsWith('/ho-so/77/bo-sung'));
+ assert.equal(result.application.id,app.id);
+ assert.equal(result.submissions.length,1);
+});
 const owner='test-account',key='9e4286cd-b2d5-4b27-9d46-e3b48f3ec7f4',before='"hbttapp_AAAAAAAAAAE"';
 const pending=()=>({owner,key,targetId:'77',operation:'request',etag:before,body:{content:'CCCD',deadline:'2026-12-30T00:00:00Z'}});
 const storage=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};};
@@ -18,5 +29,15 @@ test('cannot send before reliable recovery storage or recover upload without dra
 test('CV list uses snapshot profile and bounded page',()=>{const v={items:[{application:app,profile:app.profile}],page:0,size:20,totalElements:1};assert.equal(parseManagedPage(v,0).items[0].profile.className,'23T');assert.throws(()=>parseManagedPage(v,1));assert.throws(()=>parseManagedPage({...v,size:51},0));});
 test('canonical management/personal routes retain scopes through common transport',async()=>{const seen=[],transport={apiJson:async(c,p,o)=>{seen.push(p);return {status:200,data:{},etag:null,idempotencyReplayed:null};},downloadBlob:async()=>{}};const m=createHocBongClient({},transport),s=createHocBongClient({},transport,{student:true});await m.request('/api/ctsv/hoc-bong/quan-ly/tai-tro/ho-so/77/bo-sung');await s.request('/api/ctsv/hoc-bong/ca-nhan/tai-tro/ho-so/77/bo-sung');assert.match(seen[0],/quan-ly/);assert.match(seen[1],/ca-nhan/);await assert.rejects(()=>m.request(seen[1]));});
 
+test('HB-PERF-13 scholarship selection requests one page and filters year independently',async()=>{
+ const {listScholarships}=await import('../src/features/hocbong/sponsorship/supplements/api.ts');
+ for(const year of ['', '2026-2027']){
+  const paths=[];
+  await listScholarships({request:async path=>{paths.push(path);return Response.json({items:[],page:1,size:50,totalElements:50});}},1,undefined,year);
+  assert.equal(paths.length,1);
+  const query=new URL(paths[0],'https://fixture.invalid').searchParams;
+  assert.equal(query.get('academicYear'),year||null);assert.equal(query.get('page'),'1');
+ }
+});
 test('scholarship filter catalogue retains notice IDs and years even with the same title',()=>{const v={items:[{id:'1',title:'NITORI',academicYear:'2026-2027'},{id:'2',title:'NITORI',academicYear:'2025-2026'}],page:0,size:50,totalElements:2};assert.deepEqual(parseScholarshipPage(v,0).items.map(x=>x.id),['1','2']);assert.throws(()=>parseScholarshipPage(v,1));assert.throws(()=>parseScholarshipPage({...v,items:[v.items[0],v.items[0]]},0));assert.throws(()=>parseScholarshipPage({...v,totalElements:1},0));});
 test('scholarship catalogue rejects invalid IDs, names, years and unbounded pages',()=>{const v={items:[{id:'1',title:'NITORI',academicYear:'2026-2027'}],page:0,size:50,totalElements:1};for(const patch of [{id:'0'},{id:'9223372036854775808'},{title:''},{academicYear:'2026'}])assert.throws(()=>parseScholarshipPage({...v,items:[{...v.items[0],...patch}]},0));assert.throws(()=>parseScholarshipPage({...v,size:51},0));});

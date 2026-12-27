@@ -38,10 +38,16 @@ function scope(v:unknown):v is GroupScope{
  const r=record(v);return !!r&&!('formatVersion' in r)&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&revision(r.membershipRevision)
   &&Array.isArray(r.groups)&&r.groups.length>0&&r.groups.length<=2000&&r.groups.every(group)&&unique((r.groups as Group[]).map(groupKey));
 }
-export async function loadGroupCatalog(client:AuthClient,semesterId:string,roundId?:string,signal?:AbortSignal):Promise<GroupCatalog>{
+export async function loadGroupCatalog(client:AuthClient,semesterId:string,roundId?:string,signal?:AbortSignal,filter:{cohortId?:string;facultyId?:string;groupIds?:string[];page?:number}={}):Promise<GroupCatalog & {more?:boolean}>{
  if(!id(semesterId)||roundId!==undefined&&!id(roundId))throw invalid();const items:GroupChoice[]=[],seen=new Set<string>();let rev:string|undefined,total:number|undefined;
- for(let p=0;p*100<=100000;p++){
+ for(let p=filter.page??0;p*100<=100000;p++){
   const q=pageParams(p,100);q.set('semesterId',semesterId);if(roundId)q.set('roundId',roundId);
+  if(filter.cohortId){if(!id(filter.cohortId))throw invalid();q.set('cohortId',filter.cohortId);}
+  if(filter.facultyId){if(!id(filter.facultyId))throw invalid();q.set('facultyId',filter.facultyId);}
+  if(filter.groupIds){
+   if(!filter.groupIds.length||filter.groupIds.length>100||!filter.groupIds.every(id))throw invalid();
+   q.set('groupIds',filter.groupIds.join(','));
+  }
   const res=await client.request(BASE+'/kkht/pham-vi-nguon?'+q,{headers,signal:requestSignal(signal)}),b=record(await res.json());
   const choice=(x:unknown):x is GroupChoice=>{const c=record(x);return !!c&&group(c.group)&&typeof c.selectable==='boolean'&&(c.selectable?c.unavailableReason===null&&available(c.group):typeof c.unavailableReason==='string');};
   const catalogRevision=b?.catalogRevision;
@@ -49,6 +55,7 @@ export async function loadGroupCatalog(client:AuthClient,semesterId:string,round
   if(rev===undefined){rev=catalogRevision;total=b.totalElements;}
   if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy tải lại danh mục.');
   for(const c of b.items){const key=groupKey(c.group);if(seen.has(key))throw invalid();seen.add(key);items.push(c);}
+  if(filter.page!==undefined)return{catalogRevision:rev!,items,more:(p+1)*100<Number(total)};
   if(items.length===total)return{catalogRevision:rev!,items};
  }
  throw new Error('Danh mục nhóm vượt giới hạn có thể tải đầy đủ.');

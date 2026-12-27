@@ -5,7 +5,7 @@ import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongButton as Button} from './HocBongButton';
-import {loadRules,readRule} from '../api/rules';
+import {listRules,readRule} from '../api/rules';
 import type {ConfigurationSelection,RoundConfiguration,RoundDetail} from '../types/round';
 import type {RuleDetail,RuleV2} from '../types/rule';
 import styles from './RuleConfiguration.module.css';
@@ -33,17 +33,34 @@ export function RuleSummary({rule}:{rule:RuleDetail}){
 type Props={client:AuthClient;value:ConfigurationSelection;onChange:(value:ConfigurationSelection)=>void;onRule:(rule:RuleV2|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number;autoDefaults?:boolean};
 export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disabled=false,refresh=0,autoDefaults=false}:Props){
  const quickId=useId();
+ const [page,setPage]=useState(0),[more,setMore]=useState(false);
+ const pinned=useRef(value.ruleVersionId);pinned.current=value.ruleVersionId;
  const [items,setItems]=useState<RuleV2[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[choice,setChoice]=useState('');
+ useEffect(()=>setPage(0),[client,reload,refresh]);
  const callbacks=useRef({onRule,onForbidden});callbacks.current={onRule,onForbidden};
  // Defaults are applied once to a blank editor, never over a saved or manually changed selection.
  const defaultPending=useRef(autoDefaults&&value.ruleVersionId===null&&value.applyGraduationEligibility===null&&value.programTypeFilter===null);
  useEffect(()=>{
-  const abort=new AbortController();setLoading(true);setError('');setItems([]);callbacks.current.onRule(null);
-  void loadRules(client,abort.signal).then(rows=>{if(!abort.signal.aborted)setItems(rows);})
+  const abort=new AbortController();setLoading(true);setError('');if(!page)setItems([]);callbacks.current.onRule(null);
+  void listRules(client,page,100,abort.signal).then(async result=>{
+   const rows=[...result.items];
+   if(!page&&pinned.current&&!rows.some(r=>r.id===pinned.current)){
+    const saved=await readRule(client,pinned.current,abort.signal);
+    if(saved.formatVersion===2)rows.push(saved);
+   }
+   // Version 1 is on the last page in descending version order.
+   if(!page&&defaultPending.current&&result.totalElements>100&&!rows.some(r=>r.version===1)){
+    const last=await listRules(client,Math.ceil(result.totalElements/100)-1,100,abort.signal);
+    rows.push(...last.items.filter(r=>r.version===1));
+   }
+   if(abort.signal.aborted)return;
+   setMore((page+1)*100<result.totalElements);
+   setItems(previous=>Array.from(new Map([...(page?previous:[]),...rows].map(r=>[r.id,r])).values()).sort((a,b)=>b.version-a.version));
+  })
    .catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setError(errorMessage(e));}})
    .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return()=>abort.abort();
- },[client,reload,refresh]);
+ },[client,reload,refresh,page]);
  const selected=items.find(r=>r.id===value.ruleVersionId)??null,decision=selected?.decisionNumber??choice;
  useEffect(()=>{
   if(loading||error||disabled||!defaultPending.current)return;
@@ -58,7 +75,7 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   <legend>Cấu hình áp dụng</legend>
   <p>Chọn quy tắc áp dụng cho đợt xét.</p>
   {loading&&<p role="status">Đang tải phiên quy tắc…</p>}{error&&<Alert>{error}</Alert>}
-  <div><Button icon="reload" variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button></div>
+  <div><Button icon="reload" variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button>{more&&<Button variant="secondary" disabled={disabled||loading||!!error} onClick={()=>setPage(p=>p+1)}>Tải thêm phiên quy tắc</Button>}</div>
   {!loading&&!error&&items.length===0&&<p role="status">Chưa có phiên quy tắc hiện hành. Cần chuẩn bị phiên quy tắc trước khi tạo hoặc cấu hình lại đợt.</p>}
   <div className={styles.controls}>
    <label>Quyết định<select aria-label="Quyết định" disabled={loading||!items.length} value={decision} onChange={e=>{setChoice(e.target.value);onChange({...value,ruleVersionId:null});}}><option value="">Chọn quyết định</option>{[...new Set(items.map(r=>r.decisionNumber))].map(n=><option key={n} value={n}>{n}</option>)}</select></label>

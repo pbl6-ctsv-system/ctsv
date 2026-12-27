@@ -2,6 +2,7 @@ package pbl6.ctsv.hocbong.sponsorship.notice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
+import pbl6.ctsv.hocbong.api.ThongBaoTaiTroAccess.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -30,6 +31,17 @@ public class NoticeRepository {
     public List<Sponsor> sponsors(int page,int size){tx();return em.createQuery("SELECT s FROM Sponsor s ORDER BY s.id DESC",Sponsor.class).setFirstResult(Math.multiplyExact(page,size)).setMaxResults(size).getResultList();}
     public long sponsorCount(){tx();return em.createQuery("SELECT COUNT(s) FROM Sponsor s",Long.class).getSingleResult();}
     private String where(String status,String query){return " WHERE 1=1"+(status==null?"":" AND n.status=:status")+(query==null||query.isBlank()?"":" AND LOCATE(:query,LOWER(n.title))>0");}
+    public DanhMucHoSo catalog(int page,int size,String year){
+        tx();
+        String scope=" FROM dbo.hbtt_thong_bao"+(year==null?"":" WHERE nam_hoc=?");
+        var args=new java.util.ArrayList<Object>();
+        if(year!=null)args.add(year);
+        long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+scope,Long.class,args.toArray());
+        args.add(Math.multiplyExact(page,size));args.add(size);
+        var items=jdbc.query("SELECT id,ten_hb,nam_hoc"+scope+" ORDER BY id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+            (r,n)->new LuaChonHoSo(r.getString(1),r.getString(2),r.getString(3)),args.toArray());
+        return new DanhMucHoSo(items,page,size,total);
+    }
     public List<SponsoredNotice> notices(String status,String query,int page,int size){
         tx();var q=em.createQuery("SELECT n FROM SponsoredNotice n"+where(status,query)+" ORDER BY n.id DESC",SponsoredNotice.class);
         if(status!=null)q.setParameter("status",status);if(query!=null&&!query.isBlank())q.setParameter("query",query.toLowerCase(Locale.ROOT));

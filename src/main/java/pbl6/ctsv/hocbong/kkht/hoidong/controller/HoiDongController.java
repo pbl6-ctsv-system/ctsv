@@ -24,6 +24,18 @@ public final class HoiDongController {
  private final AuthAccess auth;private final HocBongAccess access;private final HoiDongService service;private final TaiLieuService documents;private final HocBongHttp http;private final ObjectMapper json;
  public HoiDongController(AuthAccess auth,HocBongAccess access,HoiDongService service,TaiLieuService documents,ObjectMapper json){this.auth=auth;this.access=access;this.service=service;this.documents=documents;this.json=json;http=new HocBongHttp(json);}
  @GetMapping public ResponseEntity<?> context(@PathVariable String roundId,@PathVariable String runId,HttpServletRequest r){var value=access.execute(HocBongHttp.caller(r,auth),QuyenHocBong.READ,a->{accept(r,HoiDongDtos.MEDIA_TYPE);HocBongHttp.getQuery(r);return service.nguCanh(id("roundId",roundId),id("runId",runId));});return response(200).header("ETag",value.councilEtag()).body(value);}
+ @GetMapping("/ma-ket-qua")
+ public ResponseEntity<?> selectionIds(@PathVariable String roundId,@PathVariable String runId,HttpServletRequest r){
+  var value=access.execute(HocBongHttp.caller(r,auth),QuyenHocBong.READ,a->{
+   accept(r,HoiDongDtos.MEDIA_TYPE);
+   var q=HocBongHttp.getQuery(r,"revisionId","throughId");
+   var revision=HocBongHttp.parameter(q,"revisionId");
+   var through=HocBongHttp.parameter(q,"throughId");
+   return service.selectionIds(id("roundId",roundId),id("runId",runId),
+     revision==null?null:id("revisionId",revision),through==null?null:id("throughId",through));
+  });
+  return response(200).body(value);
+ }
  @PostMapping("/xem-truoc") public ResponseEntity<?> preview(@PathVariable String roundId,@PathVariable String runId,HttpServletRequest r){var value=access.execute(HocBongHttp.caller(r,auth),QuyenHocBong.DECISION,a->{accept(r,HoiDongDtos.MEDIA_TYPE);return service.xemTruoc(id("roundId",roundId),id("runId",runId),HoiDongValidator.command(http.body(r)),a);});return response(200).body(value);}
  @PostMapping public ResponseEntity<?> save(@PathVariable String roundId,@PathVariable String runId,HttpServletRequest r){var value=access.execute(HocBongHttp.caller(r,auth),QuyenHocBong.DECISION,a->{accept(r,HoiDongDtos.MEDIA_TYPE);return service.luu(id("roundId",roundId),id("runId",runId),HoiDongValidator.command(http.body(r)),HocBongHttp.requestId(r),HocBongHttp.ifMatch(r),a);});return response(value.replayed()||value.unchanged()?200:201).header("ETag",value.view().etag()).header("Idempotency-Replayed",Boolean.toString(value.replayed())).header("Unchanged",Boolean.toString(value.unchanged())).location(URI.create(r.getRequestURI()+"/phien/"+value.view().body().id())).body(value.view().body());}
  @GetMapping("/lenh/{requestId}") public ResponseEntity<?> receipt(@PathVariable String roundId,@PathVariable String runId,@PathVariable String requestId,HttpServletRequest r){var value=access.execute(HocBongHttp.caller(r,auth),QuyenHocBong.READ,a->{accept(r,HoiDongDtos.MEDIA_TYPE);HocBongHttp.getQuery(r);return service.lenh(id("roundId",roundId),id("runId",runId),HocBongRequestValidator.requestId(requestId),a);});return response(200).body(value);}

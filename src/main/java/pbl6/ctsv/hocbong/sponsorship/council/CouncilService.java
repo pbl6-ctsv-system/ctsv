@@ -15,7 +15,26 @@ public class CouncilService {
  public CouncilService(CouncilRepository r,ThongBaoTaiTroAccess n,FoundationRoleAccess roles,NhatKyHocBongWriter audit,ObjectMapper json){repo=r;notices=n;this.roles=roles;this.audit=audit;this.json=json;}
  long role(Actor a){return roles.findActiveGlobalRole(a.userId(),"HOC_BONG","cv_ctsv").orElseThrow(()->new HocBongFailure(403,"FORBIDDEN")).roleId();}
  public View get(long notice,Actor a){role(a);repo.readFence(notice);var n=repo.notice(notice);var h=repo.history(notice);var current=h.isEmpty()?null:h.getFirst();var rows=current==null?repo.source(notice):repo.rows(Long.parseLong(current.id()));boolean locked=n.get("thoi_diem_khoa_rut")!=null,confirmed=current!=null&&current.confirmedAt()!=null,owner=current==null||repo.creator(Long.parseLong(current.id()))==a.userId();return new View(""+notice,(String)n.get("ten_hb"),(String)n.get("nam_hoc"),"\"hbtt-council-"+hash(repo.version(notice))+"\"",locked,current==null&&!rows.isEmpty()&&rows.stream().allMatch(Row::ready),current!=null&&!confirmed&&owner,current!=null&&!confirmed&&owner,confirmed&&repo.minutesCompleted(Long.parseLong(current.id())),current,h,rows);}
- public Receipt lookup(UUID key,Actor a){role(a);var r=repo.receipt(a.userId(),key);if(r==null)throw new HocBongFailure(404,"NOT_FOUND");get(Long.parseLong(r.noticeId()),a);return r;}
+ public Summary summary(long notice,Actor actor){
+  role(actor);repo.readFence(notice);
+  var n=repo.notice(notice);var history=repo.history(notice,true);
+  var current=history.isEmpty()?null:history.getFirst();
+  return new Summary(""+notice,(String)n.get("ten_hb"),(String)n.get("nam_hoc"),current,
+   current!=null&&current.confirmedAt()!=null&&repo.minutesCompleted(Long.parseLong(current.id())));
+ }
+ public Page page(long notice,Filter filter,Actor actor){
+  role(actor);repo.readFence(notice);
+  var n=repo.notice(notice);var history=repo.history(notice);
+  var current=history.isEmpty()?null:history.getFirst();
+  var slice=repo.page(notice,current,filter);
+  boolean confirmed=current!=null&&current.confirmedAt()!=null;
+  boolean editable=current!=null&&!confirmed&&repo.creator(Long.parseLong(current.id()))==actor.userId();
+  var view=new View(""+notice,(String)n.get("ten_hb"),(String)n.get("nam_hoc"),"\"hbtt-council-"+hash(repo.version(notice))+"\"",
+   n.get("thoi_diem_khoa_rut")!=null,current==null&&slice.total()>0&&slice.ready()==slice.total(),editable,editable,
+   confirmed&&repo.minutesCompleted(Long.parseLong(current.id())),current,history,slice.rows());
+  return new Page(view,filter.page(),filter.size(),slice.total(),slice.matched(),slice.granted(),slice.amount());
+ }
+ public Receipt lookup(UUID key,Actor a){role(a);var r=repo.receipt(a.userId(),key);if(r==null)throw new HocBongFailure(404,"NOT_FOUND");repo.readFence(Long.parseLong(r.noticeId()));repo.notice(Long.parseLong(r.noticeId()));return r;}
  public Written command(long notice,String operation,List<CouncilRules.Decision> decisions,UUID key,String etag,Actor a){long role=role(a);repo.fence("ctsv:hb:tt:council-command:"+a.userId()+":"+key);String digest=hash(List.of(notice,operation,etag==null?"":etag,decisions));var old=repo.receipt(a.userId(),key);if(old!=null){if(!old.hash().equals(digest))throw new HocBongFailure(409,"KEY_REUSED");return new Written(get(notice,a),true);}
   repo.fence("ctsv:hb:tt:notice:"+notice);var view=get(notice,a);HocBongEtagGuard.match(view.etag(),etag);long id;
   if(operation.equals("freeze")){if(!view.canFreeze())throw new HocBongFailure(409,"COUNCIL_REVIEW_REQUIRED");notices.khoaRut(notice,a);id=repo.insert(notice,null,view.rows(),a.userId(),key,digest);}

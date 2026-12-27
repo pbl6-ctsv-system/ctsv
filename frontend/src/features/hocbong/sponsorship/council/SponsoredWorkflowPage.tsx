@@ -9,7 +9,7 @@ import {readMinutes,type MinutesDetail} from '../../api/minutes-signing';
 import {readPublicationStatus} from '../publication/api';
 import {PublicationPanel} from '../publication/PublicationPanel';
 import {CouncilPanel} from './CouncilPanel';
-import {exportCouncil,type CouncilView} from './api';
+import {exportCouncil,type CouncilSummary} from './api';
 import {workflowProgress} from './workflow-progress.mjs';
 import {studentError} from '../student/student-model.mjs';
 import {sponsoredNavigationStorage,rememberSponsoredLocation,forgetSponsoredLocation} from '../../api/sponsored-navigation.mjs';
@@ -28,13 +28,13 @@ type Step=typeof steps[number]['id'];
 const fromUrl=():Step=>{const id=new URLSearchParams(location.search).get('buoc');return steps.find(s=>s.id===id)?.id??'ho-so';};
 
 export function SponsoredWorkflowPage({client,noticeId,onClose,renderApplications,onBlockedChange,initialStep}:FeaturePageProps&{noticeId:string;onClose:()=>void;renderApplications:(onBlocked:(v:boolean)=>void)=>ReactNode;onBlockedChange:(v:boolean)=>void;initialStep?:string}){
- const permissions=useContext(HocBongPermissions),[step,setStep]=useState<Step>(()=>steps.find(s=>s.id===initialStep)?.id??fromUrl()),[data,setData]=useState<CouncilView|null>(null);
+ const permissions=useContext(HocBongPermissions),[step,setStep]=useState<Step>(()=>steps.find(s=>s.id===initialStep)?.id??fromUrl()),[data,setData]=useState<CouncilSummary|null>(null);
  const [councilIssue,setCouncilIssue]=useState('');
  const [councilBlocked,setCouncilBlocked]=useState(false),[profileBlocked,setProfileBlocked]=useState(false),[signingBlocked,setSigningBlocked]=useState(false);
  const [minutes,setMinutes]=useState<MinutesDetail|null>(null),[awards,setAwards]=useState<MinutesDetail|null>(null),[progressError,setProgressError]=useState(''),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[foreignCouncil,setForeignCouncil]=useState<string|null>(null),[publicationBlocked,setPublicationBlocked]=useState(false),[published,setPublished]=useState(false);
  const blocked=councilBlocked||profileBlocked||signingBlocked||publicationBlocked||exporting,confirmed=!!data?.current?.confirmedAt,canSign=permissions.includes('hocbong.taitro.signing.sign');
  const locationRef=useRef(location.href),blockedRef=useRef(blocked);blockedRef.current=blocked;
- const onView=useCallback((v:CouncilView)=>setData(v),[]),onMinutes=useCallback((v:MinutesDetail)=>setMinutes(v),[]),onAwards=useCallback((v:MinutesDetail)=>setAwards(v),[]);
+ const onView=useCallback((v:CouncilSummary)=>setData(v),[]),onMinutes=useCallback((v:MinutesDetail)=>setMinutes(v),[]),onAwards=useCallback((v:MinutesDetail)=>setAwards(v),[]);
  const owner=client.accountId(),generation=client.sessionGeneration();
  const unavailable=useCallback(()=>{forgetSponsoredLocation(sponsoredNavigationStorage(),owner);setData(null);setMinutes(null);setAwards(null);},[owner]);
  useEffect(()=>{if(data?.noticeId===noticeId)rememberSponsoredLocation(sponsoredNavigationStorage(),owner,location.search,generation);},[data,step,noticeId,owner,generation]);

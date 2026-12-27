@@ -33,6 +33,26 @@ public final class ManagedFiles {
  /** New links may not launder an existing legacy document out of its owning module. */
  public void requireBindingScope(String scope,long id){moduleScope(scope);var stored=describeScoped(id);if(stored.scope()!=null&&stored.scope().startsWith("module:")&&!scope.equals(stored.scope()))throw FileProblem.notFound();if(metadata.foreignDocumentBinding(id,scope.substring(7).toUpperCase(Locale.ROOT)))throw FileProblem.notFound();if(policies!=null&&policies.orderedStream().anyMatch(p->!scope.equals(p.scope())&&p.ownsLegacy(id)))throw FileProblem.notFound();}
  public Info describe(long id){return info(metadata.get(id).orElseThrow(FileProblem::notFound));}
+ /** Metadata only. The caller must verify each business binding and access policy separately. */
+ public Map<Long,Info> describeInScope(String scope,Collection<Long> fileIds){
+  moduleScope(scope);
+  var ids=List.copyOf(new LinkedHashSet<>(fileIds));
+  if(ids.isEmpty())return Map.of();
+  var result=new HashMap<Long,Info>();
+  jdbc.query("""
+   SELECT f.id,f.nguoi_so_huu_id,f.ten_tep,f.kich_thuoc_tep,f.sha256,f.thoi_diem_xoa,
+          f.trang_thai_luu_tru,f.kieu_phan_phoi,f.loai_tai_nguyen,f.pham_vi_hien_thi
+   FROM dbo.tep_dinh_kem f JOIN OPENJSON(?) WITH(id bigint '$') requested ON requested.id=f.id
+   WHERE f.pham_vi_hien_thi=?
+   """,(org.springframework.jdbc.core.RowCallbackHandler)r->{
+    if(!scope.equals(r.getString(10)))throw FileProblem.notFound();
+    long id=r.getLong(1);
+    result.put(id,new Info(id,r.getObject(2,Long.class),r.getString(3),r.getLong(4),r.getString(5),
+     ready(r.getObject(6)!=null,r.getString(7),r.getString(8),r.getString(9))));
+   },ids.toString(),scope);
+  if(result.size()!=ids.size())throw FileProblem.notFound();
+  return Map.copyOf(result);
+ }
  public Scoped describeScoped(long id){var file=describe(id);return new Scoped(file,metadata.scope(id),metadata.links(id,null).bound()||metadata.otherBindings(id));}
  /** Called after the business root authorization/lock. Caller writes its actual FK in this same TX. */
  public Scoped forBinding(String scope,long id){
@@ -60,7 +80,10 @@ public final class ManagedFiles {
   var rows=jdbc.queryForList("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=? AND nguoi_dung_id=? AND sha256=? AND trang_thai='committed' AND tep_id IS NOT NULL",Long.class,operation.toString(),owner,hash);
   if(rows.isEmpty())return Optional.empty();var f=describe(rows.getFirst());if(!f.ready()||!Objects.equals(f.owner(),owner)||!hash.equals(f.sha256()))throw FileProblem.integrity();return Optional.of(f);
  }
- private Info info(FileMetadata.Stored f){return new Info(f.id(),f.owner(),f.name(),f.bytes(),f.hash(),!f.deleted()&&"available".equals(f.state())&&"authenticated".equals(f.delivery())&&"raw".equals(f.resource()));}
+ private static boolean ready(boolean deleted,String state,String delivery,String resource){
+  return !deleted&&"available".equals(state)&&"authenticated".equals(delivery)&&"raw".equals(resource);
+ }
+ private Info info(FileMetadata.Stored f){return new Info(f.id(),f.owner(),f.name(),f.bytes(),f.hash(),ready(f.deleted(),f.state(),f.delivery(),f.resource()));}
  private PrivateFileStorage remote(){var r=storage.getIfAvailable();if(r==null)throw FileProblem.unavailable();return r;}
  public Pdf read(long id){
   noNetworkTransaction();var file=metadata.get(id).orElseThrow(FileProblem::notFound);if(!info(file).ready())throw new IllegalStateException("FILE_NOT_READY");

@@ -21,6 +21,33 @@ class PublicationLedgerFiltersTest {
     }
     @BeforeEach void begin(){TransactionSynchronizationManager.setActualTransactionActive(true);}
     @AfterEach void end(){TransactionSynchronizationManager.setActualTransactionActive(false);}
+    @Test void ownResultsUseTwoStatementsEvenForManySignedLists(){
+        for(int size:List.of(1,20,50)){
+            var q=new Queries(){
+                @Override public <T> T queryForObject(String sql,Class<T> type,Object...args){
+                    record(sql,args);return type.cast(100L);
+                }
+                @Override public <T> List<T> query(String sql,RowMapper<T> mapper,Object...args){
+                    record(sql,args);
+                    if(this.sql.size()>2)throw new AssertionError("Nested publication read");
+                    var rows=new ArrayList<T>();
+                    try{
+                        var r=org.mockito.Mockito.mock(java.sql.ResultSet.class);
+                        org.mockito.Mockito.when(r.getObject("cong_bo_luc",OffsetDateTime.class)).thenReturn(OffsetDateTime.parse("2026-12-26T00:00:00Z"));
+                        org.mockito.Mockito.when(r.getBigDecimal(org.mockito.Mockito.anyString())).thenReturn(BigDecimal.TEN);
+                        org.mockito.Mockito.when(r.getString("file_id")).thenReturn("9007199254740993");
+                        for(int i=0;i<size;i++)rows.add(mapper.mapRow(r,i));
+                    }catch(java.sql.SQLException e){throw new AssertionError(e);}
+                    return rows;
+                }
+            };
+            var page=new PublicationRepository(q,null,null).own(501,1,size);
+            assertThat(page.items()).hasSize(size).allMatch(item->item.publication().file().id().equals("9007199254740993"));
+            assertThat(q.sql).hasSize(2).allMatch(sql->sql.contains("k.sinh_vien_id=?")&&sql.contains("a.sinh_vien_id=k.sinh_vien_id"));
+            assertThat(q.args.get(1)).containsExactly(501L,size,size);
+            assertThat(q.sql.get(1)).contains("p.tep_danh_sach_id","l.ghi_nhan_luc<=@asOf","l.xac_nhan_luc<=@asOf");
+        }
+    }
     @Test void reportSummaryAndPageSearchOnlyPublishedSnapshotTitles(){
         var q=new Queries();var r=new PublicationRepository(q,null,null).report("2026-2027",null,"NITORI %",1,20);
         assertThat(r.totalElements()).isZero();assertThat(q.sql).hasSize(2);
@@ -34,6 +61,7 @@ class PublicationLedgerFiltersTest {
             var r=new AwardLedgerRepository(q).book("1022","2026-2027",type,2,20,now);
             assertThat(r.totalElements()).isZero();
             for(String sql:q.sql)assertThat(sql).contains("trang_thai_xac_nhan='DA_XAC_NHAN'","l.ghi_nhan_luc<=? AND l.xac_nhan_luc<=?","l.ban_ghi_dieu_chinh_cho_id IS "+(type.equals("grant")?"NULL":"NOT NULL"));
+            assertThat(q.sql.get(1)).doesNotContain("l.*");
             assertThat(q.args.get(0)).containsExactly(now,now,"2026-2027","1022","1022");
             assertThat(q.args.get(1)).containsExactly(now,now,"2026-2027","1022","1022",40,20);
         }

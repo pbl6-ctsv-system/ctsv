@@ -163,6 +163,22 @@ public final class FoundationRepository implements AcademicSemesterSource {
             }, id).stream().findFirst();
     }
 
+    @Override
+    public java.util.Map<Long,String> codesById(java.util.List<Long> ids) {
+        requireSemesterSourceTransaction();
+        if (ids.size() > 1000) throw new IllegalArgumentException("Semester batch too large");
+        var result = new java.util.HashMap<Long,String>();
+        if (ids.isEmpty()) return result;
+        em.flush();
+        jdbc.query("""
+            SELECT h.id,h.ma FROM dbo.hoc_ky h WITH(HOLDLOCK)
+            JOIN OPENJSON(?) WITH(id bigint '$') requested ON requested.id=h.id
+            """, (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                result.put(row.getLong(1),row.getString(2));
+            }, ids.toString());
+        return result;
+    }
+
     private static void requireSemesterSourceTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Foundation semester source requires a local transaction");

@@ -64,7 +64,7 @@ public final class HoanTatLanXetService implements HoanTatQuyTrinh {
   }
   if(!expected.isEmpty()||metadata.size()!=accepted.total())throw integrity();
   var snapshots=json.convertValue(basis.path("funds"),new com.fasterxml.jackson.core.type.TypeReference<List<XepHangKetQua.QuyDaDung>>(){});
-  var manifest=XepHangKetQua.tao(signedPaid,optional).lap(metadata,snapshots,Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest()));String output=encode(manifest);String hash=hash(json,manifest);
+  var manifest=XepHangKetQua.tao(signedPaid,optional).lap(metadata,snapshots,Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest()));String positions=encode(positions(manifest));String output=encode(manifest);String hash=hash(json,manifest);
   tx.executeWithoutResult(s->runs.phanDoan(id,generation,owner,"publishing",metadata.size()));
   kiemTraAuth(accepted);
   tx.executeWithoutResult(s->{
@@ -99,9 +99,21 @@ public final class HoanTatLanXetService implements HoanTatQuyTrinh {
      if(ref==null||ref.academicId()!=a.id()||!Objects.equals(ref.tuitionId(),f==null?null:f.id())||!ref.valuesHash().equals(BamDuLieuXet.dauVao(json,input))||!Objects.equals(ref.studentNumber(),student.mssv())||!Objects.equals(ref.studentName(),student.hoTen())||optional&&!Objects.equals(ref.tuition(),json.valueToTree(HocPhiXet.canCu(f))))throw integrity();
     }}
    if(results.dem(id,generation)!=accepted.total())throw integrity();
+   if(results.ghiThuTu(id,generation,positions)!=accepted.total())throw integrity();
    var before=LanXetService.ack(run);runs.hoanTat(run,generation,owner,output,hash);runs.chamDot(accepted.round());var completed=runs.doc(id);
    audit.ghi(new NhatKyHocBongWriter.SuKien(accepted.actor(),accepted.role(),"kkht_lan_xet",id,"foundation-semester:"+accepted.term(),"run.succeeded",before,LanXetService.ack(completed),completed.getCompletedAt(),completed.getRequestId()));
   });
+ }
+ // One transient JDBC payload. Never include these derived fields in the signed manifest.
+ static List<long[]> positions(XepHangKetQua.Manifest manifest){
+  var rows=new ArrayList<long[]>();
+  for(var group:manifest.groups()){
+   var ranks=new HashMap<Long,Integer>();
+   for(long id:group.eligibleResultIds())ranks.put(id,ranks.size()+1);
+   int position=0;
+   for(long id:group.resultIds())rows.add(new long[]{id,++position,ranks.getOrDefault(id,0)});
+  }
+  return rows;
  }
  public static String hash(ObjectMapper json,Object value){return Base64.getUrlEncoder().withoutPadding().encodeToString(sha().digest(encodeBytes(json,value)));}
  private void kiemTraAuth(DaNhan accepted){try{auth.requireAcceptedWorkAccess(accepted.principal(),accepted.principal().accountId());}catch(pbl6.ctsv.auth.AuthFailure e){if(e.status()==401||e.status()==403)throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");throw e;}}

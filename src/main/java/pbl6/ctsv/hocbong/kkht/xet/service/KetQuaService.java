@@ -20,21 +20,22 @@ public final class KetQuaService {
  public KetQuaService(LanXetRepository runs,KetQuaRepository results,LuaChonXuatRepository selections,DotXetRepository roots,QuyTacApDungAccess rules,KetQuaHoanTatService proofs,ObjectMapper json,NhatKyHocBongWriter audit,pbl6.ctsv.foundation.api.StudentClassSource classes){this.classes=classes;this.runs=runs;this.results=results;this.selections=selections;this.roots=roots;this.rules=rules;this.proofs=proofs;this.json=json;this.audit=audit;}
  private LanXet run(long round,long id){var r=runs.doc(id);if(r.getDotXetId()!=round)throw new HocBongFailure(404,"NOT_FOUND");return r;}
  public Trang danhSach(long round,long id,int[] page,String status,Long cohort,Long major,String query){return danhSach(round,id,page,status,cohort,major,query,false);}
- public Trang danhSach(long round,long id,int[] page,String status,Long cohort,Long major,String query,boolean needsReview){var r=run(round,id);var m=proofs.manifest(r);var ids=new ArrayList<Long>();String name=KetQuaValidator.tenTimKiem(query),term=name==null?null:KetQuaValidator.chuanHoaTen(name);
-  for(var g:m.groups())if(cohort==null||g.fund().cohortId().equals(""+cohort)&&g.fund().groupId().equals(""+major)){
-   if(term!=null||needsReview){
-    var candidates="DAT".equals(status)?g.eligibleResultIds():g.resultIds();
-    for(int start=0;start<candidates.size();start+=200){var batch=candidates.subList(start,Math.min(start+200,candidates.size()));var names=new HashMap<Long,KetQuaRepository.TenSinhVien>();results.tenSinhVien(id,r.getPublishedGeneration(),batch).forEach(v->names.put(v.id(),v));
-     for(long resultId:batch){var value=names.get(resultId);if(value==null)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");if((!needsReview||value.needsReview())&&(status==null||status.equals(value.trangThai()))&&(term==null||value.ten()!=null&&KetQuaValidator.chuanHoaTen(value.ten()).contains(term)))ids.add(resultId);}
-    }
-   }else if(status==null)ids.addAll(g.resultIds());else if(status.equals("DAT"))ids.addAll(g.eligibleResultIds());else{
-    for(int start=0;start<g.resultIds().size();start+=200)for(var row:results.cacDong(id,r.getPublishedGeneration(),g.resultIds().subList(start,Math.min(start+200,g.resultIds().size()))))if(row.status().equals(status))ids.add(row.id());
-   }
-  }
-  int first=Math.min(ids.size(),Math.multiplyExact(page[0],page[1]));var selected=ids.subList(first,Math.min(ids.size(),first+page[1]));
-  var ranks=pageRanks(m,selected);
-  var values=results.cacDong(id,r.getPublishedGeneration(),selected);var labels=classes.labels(values.stream().map(KetQuaRepository.Dong::studentId).distinct().toList());
-  return new Trang(""+id,r.getResultHash(),m.groups().stream().map(g->summary(g,g.eligibleCount(),TongTienHocBong.doc(g.totalAmount()))).toList(),values.stream().map(row->item(row,ranks.get(row.id())).withClassName(labels.get(row.studentId()))).toList(),page[0],page[1],ids.size());
+ public Trang danhSach(long round,long id,int[] page,String status,Long cohort,Long major,String query,boolean needsReview){var r=run(round,id);var m=proofs.manifest(r);String name=KetQuaValidator.tenTimKiem(query),term=name==null?null:KetQuaValidator.chuanHoaTen(name);
+  var slice=results.trangThuTu(id,r.getPublishedGeneration(),page,status,cohort,major,needsReview,term);
+  if(cohort==null&&status==null&&!needsReview&&term==null&&slice.total()!=r.getTotal())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  var ranks=slice.ranks()==null?pageRanks(m,slice.ids()):slice.ranks();
+  var values=results.listRows(id,r.getPublishedGeneration(),slice.ids());
+  var labels=classes.labels(values.stream().map(KetQuaRepository.Row::studentId).distinct().toList());
+  return new Trang(""+id,r.getResultHash(),m.groups().stream().map(g->summary(g,g.eligibleCount(),TongTienHocBong.doc(g.totalAmount()))).toList(),
+   values.stream().map(row->listItem(row,ranks.get(row.id())).withClassName(labels.get(row.studentId()))).toList(),page[0],page[1],slice.total());
+ }
+ private SinhVien listItem(KetQuaRepository.Row r,Integer rank){
+  if("DAT".equals(r.status())!=(rank!=null))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  var reasons=new ArrayList<String>();
+  if(r.issues()!=null)tree(r.issues()).forEach(v->reasons.add(v.asText()));
+  return new SinhVien(""+r.id(),""+r.studentId(),r.number(),r.name(),""+r.programme(),""+r.cohort(),""+r.group(),
+   r.status(),r.reason(),TienHocBong.canonical(r.average()),TienHocBong.canonical(r.conduct()),TienHocBong.canonical(r.paid()),
+   r.level(),TienHocBong.canonical(r.multiplier()),TienHocBong.canonical(r.amount()),rank,!reasons.isEmpty(),reasons);
  }
  public ChiTiet doc(long round,long id,long result){var r=run(round,id);var m=proofs.manifest(r);if(m.groups().stream().noneMatch(g->g.resultIds().contains(result)))throw new HocBongFailure(404,"NOT_FOUND");var row=results.cacDong(id,r.getPublishedGeneration(),List.of(result)).getFirst();
   var source=json.createObjectNode();var original=tree(row.sourceBasis());for(String f:List.of("sourceRevision","academicId","tuitionId","graduationEligible","programType","courses","tuition","academic","fundContribution"))if(original.has(f))source.set(f,original.get(f));
@@ -42,7 +43,7 @@ public final class KetQuaService {
  }
  public XemTruoc xemTruoc(long round,long id,LuaChon command){var r=run(round,id);var m=proofs.manifest(r);if(!r.getResultHash().equals(command.resultHash()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
   var eligible=new LinkedHashSet<Long>();m.groups().forEach(g->eligible.addAll(g.eligibleResultIds()));var requested=new HashSet<>(command.resultIds());if(!command.mode().equals("all")&&!eligible.containsAll(requested))throw HocBongFailure.invalid("resultIds");
-  var ids=eligible.stream().filter(v->command.mode().equals("all")||requested.contains(v)).toList();var amounts=new HashMap<Long,BigDecimal>();for(int offset=0;offset<ids.size();offset+=200)for(var row:results.cacDong(id,r.getPublishedGeneration(),ids.subList(offset,Math.min(ids.size(),offset+200))))amounts.put(row.id(),row.amount());
+  var ids=eligible.stream().filter(v->command.mode().equals("all")||requested.contains(v)).toList();var amounts=results.selectedAmounts(id,r.getPublishedGeneration(),ids);
   var groups=new ArrayList<TongHopNhom>();for(var g:m.groups()){var chosen=g.eligibleResultIds().stream().filter(amounts::containsKey).toList();groups.add(summary(g,chosen.size(),TongTienHocBong.cong(chosen.stream().map(amounts::get).toList())));}
   return new XemTruoc(""+id,r.getResultHash(),ids.stream().map(String::valueOf).toList(),groups,ids.size(),TienHocBong.canonical(TongTienHocBong.cong(amounts.values())));
  }
@@ -75,7 +76,9 @@ public final class KetQuaService {
   }
   return ranks;
  }
- private SinhVien item(KetQuaRepository.Dong r,Integer rank){var source=tree(r.sourceBasis());
+ private SinhVien item(KetQuaRepository.Dong r,Integer rank){
+  if("DAT".equals(r.status())!=(rank!=null))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  var source=tree(r.sourceBasis());
   var reasons=new ArrayList<String>();source.path("academic").path("issues").forEach(v->reasons.add(v.asText()));
   return new SinhVien(""+r.id(),""+r.studentId(),source.path("studentNumber").isTextual()?source.path("studentNumber").textValue():null,source.path("studentName").isTextual()?source.path("studentName").textValue():null,""+r.programmeId(),""+r.cohortId(),""+r.groupId(),r.status(),r.reason(),TienHocBong.canonical(r.average()),TienHocBong.canonical(r.conduct()),TienHocBong.canonical(r.tuition()),r.level(),TienHocBong.canonical(r.multiplier()),TienHocBong.canonical(r.amount()),rank,!reasons.isEmpty(),reasons);
  }

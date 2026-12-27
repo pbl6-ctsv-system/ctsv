@@ -12,9 +12,9 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {HocBongButton as Button,HocBongLinkButton} from './HocBongButton';import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongPermissions,useHocBongAction} from '../access/HocBongPermissions';
-import {readCouncilContext,previewCouncil,listCouncilRows,listCouncilRevisions} from '../api/council';
+import {selectionIds,readCouncilContext,previewCouncil,listCouncilRows,listCouncilRevisions} from '../api/council';
 import {listResults,readRun} from '../api/runs';import {listExports,readSelection} from '../api/ban-xuat';
-import {indexDecisions,collectIds,money} from '../api/council-draft.mjs';
+import {indexDecisions,money} from '../api/council-draft.mjs';
 import {useCouncilSave,councilMessage} from '../hooks/useCouncilSave';
 import type {CouncilContext,CouncilRevision,CouncilSelection,CouncilChange,CouncilCommand,CouncilPreview,CouncilRow} from '../types/council';
 import type {Page} from '../types/grouped-round';import type {ResultGroup,Run} from '../types/run';import type {ExportRecord} from '../types/ban-xuat';
@@ -61,7 +61,19 @@ export function HoiDong({client,roundId,runId,semesterId,onBack,onForbidden,memo
  useEffect(()=>{const block=(e:BeforeUnloadEvent)=>{if(dirty||save.intent){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',block);return()=>window.removeEventListener('beforeunload',block);},[dirty,save.intent]);
  useEffect(()=>{Object.assign(memory,{base,selection,changes,exportIds,marked,dirty,groups:known,rows:[...seen.current.entries()]});},[memory,base,selection,changes,exportIds,marked,dirty,known,rows]);
  function change(next:CouncilSelection){setSelection(next);setDirty(true);setConfirm(false);setRemoval(false);}
- async function materialize(){if(selection.mode==='explicit')return selection.resultIds;if(selection.mode==='none')return[];if(selection.mode==='export')return exportIds;const key=base!.current?.id+':'+selection.mode;if(cache.current.has(key))return cache.current.get(key)!;const signal=selectionAbort.current!.signal;const values=selection.mode==='previous'?await collectIds((p:number)=>listCouncilRows(client,roundId,runId,base!.current!.id,{page:p,decision:'CAP'},signal),(r:CouncilRow)=>r.resultId):await collectIds((p:number)=>listResults(client,roundId,runId,{page:p,status:'DAT'},signal),(r:{id:string})=>r.id);cache.current.set(key,values);return values;}
+ async function materialize(){
+  if(selection.mode==='explicit')return selection.resultIds;
+  if(selection.mode==='none')return [];
+  if(selection.mode==='export')return exportIds;
+  const revisionId=selection.mode==='previous'?base!.current!.id:undefined;
+  const key=JSON.stringify([roundId,runId,base!.resultHash,revisionId]);
+  const cached=cache.current.get(key);
+  if(cached)return cached;
+  const signal=selectionAbort.current!.signal;
+  const values=await selectionIds(client,roundId,runId,base!.resultHash,{revisionId},signal);
+  if(!signal.aborted)cache.current.set(key,values);
+  return values;
+ }
  async function decide(ids:string[],grant:boolean){if(locked)return;selectionAbort.current?.abort();const a=new AbortController();selectionAbort.current=a;setWork(true);setError('');try{const values=new Set(await materialize());for(const id of ids)grant?values.add(id):values.delete(id);if(!a.signal.aborted)change({mode:'explicit',resultIds:[...values]});}catch(e){if(!a.signal.aborted)setError(readFailure(e));}finally{if(!a.signal.aborted&&alive.current)setWork(false);}}
  async function applyExport(record:ExportRecord){if(locked)return;setWork(true);setExportError('');try{const selected=await readSelection(client,roundId,runId,record.selectionId,base!.resultHash);if(alive.current){setExportIds(selected.resultIds);change({mode:'export',exportId:record.id});setExportOpen(false);}}catch(e){if(alive.current)setExportError(readFailure(e));}finally{if(alive.current)setWork(false);}}
  function editRow(r:CouncilRow){setEdit(r);setAmount(r.finalAmount??'');setReason(r.reason??'');setEditError('');setEditField('');}

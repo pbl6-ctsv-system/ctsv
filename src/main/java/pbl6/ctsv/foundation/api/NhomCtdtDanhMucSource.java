@@ -20,4 +20,8 @@ public interface NhomCtdtDanhMucSource {
   public DanhMuc{cohorts=List.copyOf(cohorts);faculties=List.copyOf(faculties);majors=List.copyOf(majors);programmes=List.copyOf(programmes);}
  }
  DanhMuc doc();
+ /** Return only labels referenced on a page. Full validation still uses doc(). */
+ DanhMuc labels(List<Long> cohorts,List<Long> faculties,List<Long> majors,List<Long> programmes);
+ /** Filter-independent source stamp for comparing scope pages and save requests. */
+ String scopeStamp();
 }

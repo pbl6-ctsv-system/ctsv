@@ -34,4 +34,7 @@ public interface AcademicSemesterSource {
 
     /** Locks the source through the end of the caller's transaction. */
     Optional<Semester> findById(long id);
+
+    /** Resolve labels for up to 1000 semester IDs in the caller's transaction. */
+    java.util.Map<Long,String> codesById(List<Long> ids);
 }

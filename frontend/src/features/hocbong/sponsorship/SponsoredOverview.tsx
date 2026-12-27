@@ -30,26 +30,34 @@ const taskGroups = [
 ] as const;
 export function SponsoredOverview({client,active,onOpenWorkflow}:FeaturePageProps&{active:boolean;onOpenWorkflow:(id:string,stage:'ALL'|Stage)=>void}){
  const [year,setYear]=useState(''),[notice,setNotice]=useState(''),[tick,setTick]=useState(0),[ended,setEnded]=useState(false),[error,setError]=useState('');
+ const [catalogPage,setCatalogPage]=useState(0),[more,setMore]=useState(false);
+ const [pinned,setPinned]=useState<ScholarshipOption>();
  const [catalog,setCatalog]=useState<ScholarshipOption[]>([]),[catalogError,setCatalogError]=useState(''),[catalogLoading,setCatalogLoading]=useState(true);
  const [result,setResult]=useState<{key:string;body:Overview}|null>(null),[pick,setPick]=useState<Stage|null>(null);
  const owner=client.accountId(),key=JSON.stringify([owner,year,notice,tick,active]),data=result?.key===key?result.body:null;
  useEffect(()=>client.onSessionEnded(()=>{setEnded(true);setResult(null);setCatalog([]);setPick(null);}),[client]);
  useEffect(()=>{if(!active||ended){setCatalogLoading(false);return;}const a=new AbortController();setCatalogLoading(true);setCatalogError('');
-  void(async()=>{const items:ScholarshipOption[]=[];let page=0;while(true){const value=await listScholarships(client,page,a.signal);if(a.signal.aborted)return;items.push(...value.items);if((page+1)*value.size>=value.totalElements)break;page++;}if(client.accountId()===owner&&!a.signal.aborted)setCatalog(items);})().catch(e=>{if(!a.signal.aborted){setCatalogError(studentError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){setEnded(true);setResult(null);}}}).finally(()=>{if(!a.signal.aborted)setCatalogLoading(false);});
+  void listScholarships(client,catalogPage,a.signal,year).then(value=>{
+   if(a.signal.aborted||client.accountId()!==owner)return;
+   setCatalog(old=>Array.from(new Map([...(catalogPage?old:[]),...value.items].map(n=>[n.id,n])).values()));
+   setMore((catalogPage+1)*value.size<value.totalElements);
+  }).catch(e=>{if(!a.signal.aborted){setCatalogError(studentError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){setEnded(true);setResult(null);}}}).finally(()=>{if(!a.signal.aborted)setCatalogLoading(false);});
   return()=>a.abort();
- },[client,owner,tick,ended,active]);
+ },[client,owner,tick,ended,active,year,catalogPage]);
  useEffect(()=>{if(!active||ended)return;const a=new AbortController();setResult(null);setError('');
   void readOverview(client,notice,year,a.signal).then(body=>{if(!a.signal.aborted&&client.accountId()===owner)setResult({key,body});}).catch(e=>{if(!a.signal.aborted){setError(studentError(e));if(e instanceof ApiError&&[401,403].includes(e.status)){setEnded(true);setCatalog([]);setPick(null);}}});return()=>a.abort();
  },[client,owner,active,ended,key,notice,year]);
  const names=new Map(catalog.map(n=>[n.id,n]));
- const options=catalog.filter(n=>!year||n.academicYear===year||n.id===notice);
+ if(pinned&&notice===pinned.id&&!names.has(notice))names.set(notice,pinned);
+ const options=[...names.values()];
  const candidates=pick&&data?data.scholarships.filter(n=>n.stageCounts[pick]>0):[];
  function open(stage:Stage){if(!data)return;const matching=data.scholarships.filter(n=>n.stageCounts[stage]>0);if(matching.length===1)onOpenWorkflow(matching[0].noticeId,stage);else if(matching.length>1)setPick(stage);}
  return <section className={`${layout.page} ${styles.overview}`} data-hbtt-page>
   <header className={layout.pageHeader} data-hb-page-header><div><h1>Hồ sơ và xét duyệt HB Tài trợ</h1><p className={layout.muted}>Theo dõi công việc và mở quy trình của học bổng cần xử lý.</p></div></header>
-  {!ended&&<div className={styles.filters} data-hb-filter-toolbar><AcademicYearFilter value={year} onChange={v=>{setYear(v);setPick(null);}}/>
-   <label className={styles.scholarship}>Học bổng Tài trợ<select id="hbtt-overview-scholarship" aria-label="Học bổng Tài trợ" value={notice} disabled={catalogLoading} onChange={e=>{setNotice(e.target.value);setPick(null);}}><option value="">Tất cả học bổng</option>{options.map(n=><option key={n.id} value={n.id}>{n.title} · {n.academicYear}</option>)}</select></label>
-   <Button icon="filterClear" variant="secondary" disabled={!year&&!notice} onClick={()=>{setYear('');setNotice('');setPick(null);}}>Xóa bộ lọc</Button>
+  {!ended&&<div className={styles.filters} data-hb-filter-toolbar><AcademicYearFilter value={year} onChange={v=>{setYear(v);setCatalogPage(0);setCatalog([]);setMore(false);setPick(null);}}/>
+   <label className={styles.scholarship}>Học bổng Tài trợ<select id="hbtt-overview-scholarship" aria-label="Học bổng Tài trợ" value={notice} disabled={catalogLoading} onChange={e=>{setPinned(names.get(e.target.value));setNotice(e.target.value);setPick(null);}}><option value="">Tất cả học bổng</option>{options.map(n=><option key={n.id} value={n.id}>{n.title} · {n.academicYear}</option>)}</select></label>
+   {more&&<Button variant="secondary" disabled={catalogLoading} onClick={()=>setCatalogPage(p=>p+1)}>Tải thêm học bổng</Button>}
+   <Button icon="filterClear" variant="secondary" disabled={!year&&!notice} onClick={()=>{setYear('');setNotice('');setPinned(undefined);setCatalogPage(0);setMore(false);setPick(null);}}>Xóa bộ lọc</Button>
    <Button className={styles.openWorkflow} icon="next" disabled={!notice||catalogLoading} onClick={()=>onOpenWorkflow(notice,'ALL')}>Mở quy trình học bổng</Button>
   </div>}
   {(error||catalogError)&&<Alert>{error||catalogError}<Button icon="reload" variant="secondary" onClick={()=>setTick(n=>n+1)}>Thử lại</Button></Alert>}
@@ -69,6 +77,6 @@ export function SponsoredOverview({client,active,onOpenWorkflow}:FeaturePageProp
     </article>)}</div>
    </section>)}</div>
   </>}
-  {pick&&data&&<Modal title={'Chọn học bổng — '+tasks.find(t=>t[0]===pick)![1]} onClose={()=>setPick(null)} size="lg" returnFocusId={'hbtt-task-'+pick} footer={<Button variant="secondary" onClick={()=>setPick(null)}>Đóng</Button>}><p>Chọn học bổng để mở đúng danh sách hồ sơ cần xử lý.</p><div className={styles.choices}>{candidates.map(n=><article key={n.noticeId}><div><strong>{names.get(n.noticeId)?.title??'Học bổng #'+n.noticeId}</strong><p>{names.get(n.noticeId)?.academicYear??'—'} · {n.stageCounts[pick]} hồ sơ</p></div><Button icon="next" onClick={()=>{const stage=pick;setPick(null);onOpenWorkflow(n.noticeId,stage);}}>Mở hồ sơ</Button></article>)}</div></Modal>}
+  {pick&&data&&<Modal title={'Chọn học bổng — '+tasks.find(t=>t[0]===pick)![1]} onClose={()=>setPick(null)} size="lg" returnFocusId={'hbtt-task-'+pick} footer={<Button variant="secondary" onClick={()=>setPick(null)}>Đóng</Button>}><p>Chọn học bổng để mở đúng danh sách hồ sơ cần xử lý.</p><div className={styles.choices}>{candidates.map(n=><article key={n.noticeId}><div><strong>{n.title??names.get(n.noticeId)?.title??'Học bổng #'+n.noticeId}</strong><p>{n.academicYear??names.get(n.noticeId)?.academicYear??'—'} · {n.stageCounts[pick]} hồ sơ</p></div><Button icon="next" onClick={()=>{const stage=pick;setPick(null);onOpenWorkflow(n.noticeId,stage);}}>Mở hồ sơ</Button></article>)}</div></Modal>}
  </section>;
 }

@@ -10,7 +10,7 @@ public interface ThongBaoTaiTroAccess {
     record LuaChonHoSo(String id,String title,String academicYear) {}
     record DanhMucHoSo(java.util.List<LuaChonHoSo> items,int page,int size,long totalElements) {}
     /** Read-only catalogue, including hidden/closed notices. Requires record.manage, not notice.manage. */
-    DanhMucHoSo danhMucHoSo(int page,int size,pbl6.ctsv.hocbong.access.HocBongAccess.Actor actor);
+    DanhMucHoSo danhMucHoSo(int page,int size,String year,pbl6.ctsv.hocbong.access.HocBongAccess.Actor actor);
     record CanCu(long noticeId,long formId,String academicYear,String awardAmount,String annualThreshold,String conditionsJson,String title,String sponsorName) {}
     CanCu chotCanCuTiepNhan(long noticeId);
     /** Own application has already been authorized. Locks same notice fence, independent of visibility/deadline. */
