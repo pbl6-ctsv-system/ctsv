@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "CTSV DUT",
+    "slug": "ctsv-mobile",
+    "scheme": "ctsvmobile",
+    "plugins": ["./tools/with-network.cjs"],
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/dut-logo.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "vn.dut.ctsv.mobile",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/dut-logo.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/dut-logo.png"
+    }
+  }
+}
