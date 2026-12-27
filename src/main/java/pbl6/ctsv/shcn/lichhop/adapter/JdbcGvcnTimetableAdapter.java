@@ -14,6 +14,19 @@ import pbl6.ctsv.shcn.lichhop.port.SchedulingDataModels.*;
 
 public final class JdbcGvcnTimetableAdapter implements GvcnTimetablePort {
     private static final Logger LOG = LoggerFactory.getLogger(JdbcGvcnTimetableAdapter.class);
+    // Keep readiness and teaching conflicts on the same source, semester and staff mapping.
+    private static final String SEMESTER_COURSES = """
+        WITH courses AS (
+            SELECT lhp.he_thong_nguon_id, lhp.ma_lop_hoc_phan, cb.ma_cb AS teacher_code
+            FROM dbo.lop_hoc_phan lhp
+            JOIN dbo.hoc_ky hk ON hk.id=lhp.hoc_ky_id
+              AND hk.he_thong_nguon_id=lhp.he_thong_nguon_id AND hk.dang_hien_dien_nguon=1
+            JOIN dbo.can_bo cb ON cb.id=lhp.can_bo_id
+              AND cb.he_thong_nguon_id=lhp.he_thong_nguon_id AND cb.dang_hien_dien_nguon=1
+            WHERE lhp.he_thong_nguon_id=? AND hk.ma=? AND lhp.dang_hien_dien_nguon=1
+              AND NULLIF(TRIM(cb.ma_cb),'') IS NOT NULL
+        )
+        """;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final LichHopSchedulingProperties properties;
@@ -29,8 +42,8 @@ public final class JdbcGvcnTimetableAdapter implements GvcnTimetablePort {
         Objects.requireNonNull(teachers);
         teachers.forEach(code -> JdbcSchedulingSupport.code(code, 32));
         long source = JdbcSchedulingSupport.source(jdbc, sourceCode);
-        boolean present = Boolean.TRUE.equals(jdbc.queryForObject(
-            "SELECT CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_lop_hoc_phan WHERE ma_hoc_ky=?) THEN 1 ELSE 0 END", Boolean.class, semester));
+        boolean present = Boolean.TRUE.equals(jdbc.queryForObject(SEMESTER_COURSES +
+            "SELECT CASE WHEN EXISTS(SELECT 1 FROM courses) THEN 1 ELSE 0 END", Boolean.class, source, semester));
         if (!present) {
             if (properties.isRequireLopHocPhanData()) throw new SchedulingDataFailure("SHCN_THIEU_DU_LIEU_LOP_HOC_PHAN",
                 "Chưa nạp dữ liệu lớp học phần của học kỳ; cần nạp trước khi xếp lịch.");
@@ -40,21 +53,21 @@ public final class JdbcGvcnTimetableAdapter implements GvcnTimetablePort {
         final String payload;
         try { payload = json.writeValueAsString(new TreeSet<>(teachers)); }
         catch (JsonProcessingException e) { throw new IllegalArgumentException("Cannot encode teacher set", e); }
-        var result = new ArrayList<>(jdbc.query("""
-            SELECT lhp.ma_giao_vien teacher_code, ls.ngay_su_dung_nguon slot_date,
+        var result = new ArrayList<>(jdbc.query(SEMESTER_COURSES + """
+            SELECT c.teacher_code, ls.ngay_su_dung_nguon slot_date,
                    CONVERT(int,ls.tiet_dau_nguon) first_period, CONVERT(int,ls.tiet_cuoi_nguon) last_period
-            FROM dbo.lich_su_dung_phong ls
-            JOIN shcn.shcn_lop_hoc_phan lhp
-              ON lhp.ma_lop_hoc_phan COLLATE Latin1_General_100_BIN2 = ls.ma_lop_hoc_phan_nguon COLLATE Latin1_General_100_BIN2
-            WHERE ls.he_thong_nguon_id=? AND ls.dang_hien_dien_nguon=1
-              AND ls.ngay_su_dung_nguon BETWEEN ? AND ? AND lhp.ma_hoc_ky=?
+            FROM courses c
+            JOIN dbo.lich_su_dung_phong ls ON ls.he_thong_nguon_id=c.he_thong_nguon_id
+              AND c.ma_lop_hoc_phan COLLATE Latin1_General_100_BIN2 = ls.ma_lop_hoc_phan_nguon COLLATE Latin1_General_100_BIN2
+            WHERE ls.dang_hien_dien_nguon=1
+              AND ls.ngay_su_dung_nguon BETWEEN ? AND ?
               AND ISNULL(ls.co_ngay_le_nguon,0)<>1
-              AND lhp.ma_giao_vien COLLATE Latin1_General_100_BIN2 IN
+              AND c.teacher_code COLLATE Latin1_General_100_BIN2 IN
                 (SELECT CONVERT(varchar(32),[value]) COLLATE Latin1_General_100_BIN2 FROM OPENJSON(?))
             """, (row, index) -> {
                 var periods = JdbcSchedulingSupport.periods(row, properties.getMaxPeriodsPerDay());
                 return periods == null ? null : new GvcnBusySlot(row.getString("teacher_code"), row.getObject("slot_date", LocalDate.class), periods, null);
-            }, source, from, until, semester, payload));
+            }, source, semester, from, until, payload));
         // Deliberately NOT semester-filtered: existing SHCN meetings in any round can conflict.
         result.addAll(jdbc.query("""
             SELECT l.ma_giao_vien teacher_code,l.ngay_hop slot_date,

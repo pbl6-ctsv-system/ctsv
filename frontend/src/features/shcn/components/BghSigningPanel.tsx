@@ -14,14 +14,14 @@ import styles from './BghSigningPanel.module.css';
 
 type Choice='signed'|'original';
 type Scope={key:string;dossierKey:string;geometry:PdfGeometry;year:string;version:number};
-type Props={signingAccess:boolean;client:AuthClient;api:ConsolidatedAssignmentsApi;detail:ConsolidatedDetail;busy:boolean;blocked:boolean;onRefresh:()=>Promise<unknown>;onDialogChange:(open:boolean)=>void};
-type ViewProps={signingAccess:boolean;client:AuthClient;detail:ConsolidatedDetail;state:BghSigningState;selection:PdfGeometry|null;view:Choice;reason:string;validation:string;externalBusy:boolean;externalBlocked:boolean;onSelectionChange:(box:PdfGeometry|null)=>void;onViewChange:(view:Choice)=>void;onReadLatest:()=>void;onOpenSign:()=>void;onReasonChange:(value:string)=>void;onReconcile:(event:FormEvent)=>void};
+type Props={signingAccess:boolean;continuousReadOnly?:boolean;client:AuthClient;api:ConsolidatedAssignmentsApi;detail:ConsolidatedDetail;busy:boolean;blocked:boolean;onRefresh:()=>Promise<unknown>;onDialogChange:(open:boolean)=>void};
+type ViewProps={signingAccess:boolean;continuousReadOnly?:boolean;client:AuthClient;detail:ConsolidatedDetail;state:BghSigningState;selection:PdfGeometry|null;view:Choice;reason:string;validation:string;externalBusy:boolean;externalBlocked:boolean;onSelectionChange:(box:PdfGeometry|null)=>void;onViewChange:(view:Choice)=>void;onReadLatest:()=>void;onOpenSign:()=>void;onReasonChange:(value:string)=>void;onReconcile:(event:FormEvent)=>void};
 
 function contextKey(detail:ConsolidatedDetail){return JSON.stringify([detail.id,detail.version,detail.tepGoc?.id,detail.tepGoc?.sha256,detail.canSign]);}
 function mismatched(detail:ConsolidatedDetail,dossier:BghSigningDossier){return detail.id!==dossier.id||detail.version!==dossier.version||detail.tepGoc?.id!==dossier.tepGoc?.id||detail.tepGoc?.sha256!==dossier.tepGoc?.sha256;}
 
 /** Presentational UI shared by the mounted controller and SSR tests; PDF rendering stays in Shared. */
-export function BghSigningView({signingAccess,client,detail,state,selection,view,reason,validation,externalBusy,externalBlocked,onSelectionChange,onViewChange,onReadLatest,onOpenSign,onReasonChange,onReconcile}:ViewProps){
+export function BghSigningView({signingAccess,continuousReadOnly=false,client,detail,state,selection,view,reason,validation,externalBusy,externalBlocked,onSelectionChange,onViewChange,onReadLatest,onOpenSign,onReasonChange,onReconcile}:ViewProps){
  const feedback=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(state.error)feedback.current?.scrollIntoView({block:'nearest'});},[state.error]);
  const dossier=state.dossier,busy=state.busy||state.reading||externalBusy;
@@ -48,7 +48,7 @@ export function BghSigningView({signingAccess,client,detail,state,selection,view
      <Button aria-pressed={signedVisible} disabled={busy} variant={signedVisible?'primary':'secondary'} icon="file-text" onClick={()=>onViewChange('signed')}>{dossier.trangThai==='DA_THAY_THE'?'Bản PDF đã ký số (Lưu trữ)':'Bản PDF đã ký số (Hiện hành)'}</Button>
      <Button aria-pressed={!signedVisible} disabled={busy} icon="file-text" onClick={()=>onViewChange('original')}>Xem đối chiếu PDF gốc trước ký</Button>
     </div>}
-    {file?.ready?<PdfViewer client={client} fileId={file.id} fileName={file.tenTep??`phan-cong-${detail.namHoc}.pdf`} title={`${signedVisible?'PDF đã ký số':'PDF gốc trước ký'} — ${detail.namHoc} — Phiên bản ${detail.phienBan}`} selectable={canPlace&&!signedVisible} selection={selection} onSelectionChange={onSelectionChange}/>:<Banner tone="warning" title="Tài liệu PDF chưa sẵn sàng" action={<Button disabled={busy} onClick={onReadLatest}>{readLabel}</Button>}>Đọc lại hồ sơ để kiểm tra tệp. Chưa thể chọn vùng hoặc gửi ký.</Banner>}
+    {file?.ready?<PdfViewer continuous={continuousReadOnly&&!signingAccess} client={client} fileId={file.id} fileName={file.tenTep??`phan-cong-${detail.namHoc}.pdf`} title={`${signedVisible?'PDF đã ký số':'PDF gốc trước ký'} — ${detail.namHoc} — Phiên bản ${detail.phienBan}`} selectable={canPlace&&!signedVisible} selection={selection} onSelectionChange={onSelectionChange}/>:<Banner tone="warning" title="Tài liệu PDF chưa sẵn sàng" action={<Button disabled={busy} onClick={onReadLatest}>{readLabel}</Button>}>Đọc lại hồ sơ để kiểm tra tệp. Chưa thể chọn vùng hoặc gửi ký.</Banner>}
    </div>
   </Card>
   {signingAccess&&<aside className={styles.sidebar}>
@@ -94,7 +94,7 @@ export function BghSigningConfirmDialog({scope,currentKey,busy,error,errorCode,o
  </Modal>;
 }
 
-export function BghSigningPanel({signingAccess,client,api,detail,busy,blocked,onRefresh,onDialogChange}:Props){
+export function BghSigningPanel({signingAccess,continuousReadOnly=false,client,api,detail,busy,blocked,onRefresh,onDialogChange}:Props){
  const signing=useBghSigning(api,detail.id,onRefresh),state=signing.state;
  const [chosen,setChosen]=useState<{key:string;box:PdfGeometry}|null>(null),[view,setView]=useState<Choice>('signed'),[reason,setReason]=useState(''),[validation,setValidation]=useState(''),[dialog,setDialog]=useState<Scope|null>(null);
  const submitting=useRef(false),mounted=useRef(true);
@@ -121,7 +121,7 @@ export function BghSigningPanel({signingAccess,client,api,detail,busy,blocked,on
   submitting.current=true;setValidation('');try{if(await signing.reconcile(reason)&&mounted.current)setReason('');}finally{submitting.current=false;}
  }
  return <>
-  <BghSigningView signingAccess={signingAccess} client={client} detail={detail} state={state} selection={box} view={view} reason={reason} validation={validation} externalBusy={busy} externalBlocked={blocked}
+  <BghSigningView signingAccess={signingAccess} continuousReadOnly={continuousReadOnly} client={client} detail={detail} state={state} selection={box} view={view} reason={reason} validation={validation} externalBusy={busy} externalBlocked={blocked}
    onSelectionChange={value=>setChosen(value?{key,box:value}:null)} onViewChange={value=>{setView(value);setChosen(null);}} onReadLatest={readLatest} onOpenSign={open} onReasonChange={value=>{setReason(value);setValidation('');}} onReconcile={event=>void reconcile(event)}/>
   {signingAccess&&dialog&&<BghSigningConfirmDialog scope={dialog} currentKey={currentKey} busy={state.busy} error={state.error} errorCode={state.errorCode} onClose={close} onConfirm={()=>void confirm()} onReadLatest={readLatest}/>}
  </>;

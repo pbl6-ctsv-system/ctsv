@@ -1,5 +1,8 @@
 # SHCN-BB-02 — contract 1.1.0
 
+> Cập nhật 27/12/2026: nhánh Thư ký chuyển sang `shcn.baoCaoKhoa.manage` qua Authz, sau khi SHCN xác minh nhiệm vụ còn hiệu lực và đúng khoa. Nguồn DEV giả lập được bật riêng, mặc định tắt. Thư ký đọc biên bản/PDF đầu vào, lập/sửa/xem trước/ký bước 1 và đối soát bằng cùng permission; Trưởng khoa tiếp tục dùng `shcn.baoCaoKhoa.signTruongKhoa`, Chuyên viên dùng `shcn.kienNghi.manage`. Các mã read/prepare/signThuKy bên dưới là dấu nghiệp vụ nội bộ hoặc mô tả lịch sử, không còn là quyền IAM cần cấp thêm. V141 mới được chuẩn bị, owner tự đồng bộ/migrate và bật DEV. [Runbook](secretary-dev-authz-20261227.md).
+
+
 Owner 16/12/2026: loại quyền đọc biên bản toàn trường của Chuyên viên ở metadata, hồ sơ ký và PDF. Grant CV không cấp read; API hồ sơ ký và tệp của biên bản trả 403 với CV không có role đọc độc lập khác. Không fallback quyền uploader trên tệp biên bản. Giữ nguyên LT/GVCN/Thư ký đúng phạm vi và giao thức ký. Đây là thay đổi quyền theo yêu cầu mới, thay phần quyền CV của contract 1.0.0.
 
 Nguồn nghiệp vụ: TASKS_SHCN_PHA2.md SHCN-BB-02; phan-tich-nghiep-vu-shcn.md §4.4, quy tắc 6 và 9; schema V80/V81 và shared signing V25. Cụ thể hóa request/response theo các route đã giao; không đổi schema, quyền, BB-01 hoặc giao thức CA. Consumer tiếp theo: BB-03.

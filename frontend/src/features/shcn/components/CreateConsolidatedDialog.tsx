@@ -15,8 +15,8 @@ export function CreateConsolidatedDialog({api,years,initialYear,initialSource,bu
  const [draft,setDraft]=useState<ConsolidatedSummary|null>(null),[checking,setChecking]=useState(true),[checkError,setCheckError]=useState(''),[retry,setRetry]=useState(0),[formError,setFormError]=useState('');
  useEffect(()=>{
   if(!year){setChecking(false);return;}const abort=new AbortController();setChecking(true);setCheckError('');setDraft(null);setEligibility(null);
-  Promise.all([api.list({namHoc:year,trangThai:'NHAP',page:0,size:1},abort.signal),api.coverage(year,abort.signal)]).then(([result,gate])=>{if(!abort.signal.aborted){if(result.capabilities.canPrepare!==true)setCheckError('Bạn chưa có quyền tạo bản tổng hợp trong thời điểm hiện tại.');setDraft(result.items[0]??null);setEligibility(gate);}}).catch(e=>{if(!abort.signal.aborted)setCheckError(consolidatedError(e));}).finally(()=>{if(!abort.signal.aborted)setChecking(false);});return()=>abort.abort();
- },[api,year,retry]);
+  Promise.all([api.list({namHoc:year,trangThai:'NHAP',page:0,size:1},abort.signal),api.coverage(year,abort.signal,semester||undefined)]).then(([result,gate])=>{if(!abort.signal.aborted){if(result.capabilities.canPrepare!==true)setCheckError('Bạn chưa có quyền tạo bản tổng hợp trong thời điểm hiện tại.');setDraft(result.items[0]??null);setEligibility(gate);}}).catch(e=>{if(!abort.signal.aborted)setCheckError(consolidatedError(e));}).finally(()=>{if(!abort.signal.aborted)setChecking(false);});return()=>abort.abort();
+ },[api,year,semester,retry]);
  useEffect(()=>{
   if(!year||!sourceKind){setSources(null);return;}const abort=new AbortController();setSourcesLoading(true);setSourcesError('');setSources(null);
   api.list({namHoc:year,trangThai:sourceKind,page,size:10},abort.signal).then(result=>{if(!abort.signal.aborted)setSources(result);}).catch(e=>{if(!abort.signal.aborted)setSourcesError(consolidatedError(e));}).finally(()=>{if(!abort.signal.aborted)setSourcesLoading(false);});return()=>abort.abort();

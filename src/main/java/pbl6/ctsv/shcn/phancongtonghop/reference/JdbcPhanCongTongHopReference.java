@@ -1,5 +1,7 @@
 package pbl6.ctsv.shcn.phancongtonghop.reference;
 
+import pbl6.ctsv.shcn.shared.roster.SemesterRosterSql;
+
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -11,6 +13,8 @@ import static pbl6.ctsv.shcn.phancongtonghop.exception.PhanCongTongHopFailure.*;
 /** Read-only Foundation/IAM adapter. School-wide capabilities require both current Auth and Foundation grants. */
 public final class JdbcPhanCongTongHopReference implements PhanCongTongHopReferencePort {
     private final pbl6.ctsv.shcn.shared.access.ShcnConsolidatedAccess access;
+    private static final com.fasterxml.jackson.databind.ObjectWriter CLASS_SCOPE =
+            new com.fasterxml.jackson.databind.ObjectMapper().writer();
     private final JdbcTemplate jdbc;
     private final PhanCongKhoaSettings settings;
     public JdbcPhanCongTongHopReference(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.foundation.api.FoundationAuthzPort authz){this.access=new pbl6.ctsv.shcn.shared.access.ShcnConsolidatedAccess(authz);this.jdbc=jdbc;this.settings=settings;}
@@ -31,14 +35,23 @@ public final class JdbcPhanCongTongHopReference implements PhanCongTongHopRefere
         if(!namHoc().contains(year))throw invalid("namHoc");
         if(semester!=null&&jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1 AND ma=? AND nam_hoc_nguon=?",Long.class,source(),semester,year)!=1L)throw invalid("maHocKy");
     }
-    @Override public List<LopThamChieu> lopHoatDong(){
+    @Override public List<LopThamChieu> lopTheoHocKy(String year,String semester){
+        kiemTraHocKy(year,semester);
         long src=source();
-        var rows=jdbc.query("""
-            SELECT l.ma,l.ten,d.ma faculty,d.ten faculty_name
-            FROM dbo.lop_sinh_hoat l WITH(HOLDLOCK)
-            LEFT JOIN dbo.don_vi d WITH(HOLDLOCK) ON d.id=l.khoa_quan_ly_id AND d.he_thong_nguon_id=l.he_thong_nguon_id AND d.dang_hien_dien_nguon=1
-            WHERE l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1 ORDER BY d.ma,l.ma,l.id
-            """,(r,n)->new LopThamChieu(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),src);
+        if(Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT CASE WHEN EXISTS(
+                SELECT 1 FROM dbo.du_lieu_hoc_vu_dong_bo a WITH(HOLDLOCK)
+                JOIN dbo.hoc_ky h WITH(HOLDLOCK) ON h.he_thong_nguon_id=a.he_thong_nguon_id AND h.dang_hien_dien_nguon=1
+                WHERE h.he_thong_nguon_id=? AND h.nam_hoc_nguon=? AND (? IS NULL OR h.ma=?)
+                  AND a.dang_hien_dien_nguon=1 AND ((a.hoc_ky_id=h.id AND a.sinh_vien_id IS NULL)
+                    OR (a.hoc_ky_id IS NULL AND a.hoc_ky_id_goc_nguon=h.ma_dinh_danh_ben_ngoai))
+            ) THEN 1 ELSE 0 END
+            """,Boolean.class,src,year,semester,semester)))throw unavailable();
+        var rows=jdbc.query(SemesterRosterSql.SCOPE+"""
+            SELECT DISTINCT class_code,class_name,faculty_code,faculty_name,class_id
+            FROM eligible
+            ORDER BY faculty_code,class_code,class_id
+            """,(r,n)->new LopThamChieu(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),src,year,semester,semester);
         var seen=new HashSet<String>();for(var row:rows)if(row.maLop()==null||!seen.add(row.maLop()))throw unavailable();return rows;
     }
     private Map<String,String> names(String table,String code,String label,Collection<String> values,long src){
@@ -58,15 +71,23 @@ public final class JdbcPhanCongTongHopReference implements PhanCongTongHopRefere
         var staff=names("can_bo","ma_cb","ho_ten",rows.stream().map(DongTongHopLopDTO::maGiaoVien).toList(),src);
         return rows.stream().map(r->new DongTongHopLopDTO(r.id(),r.maKhoa(),faculties.get(r.maKhoa()),r.maLop(),classes.get(r.maLop()),r.maGiaoVien(),staff.get(r.maGiaoVien()),r.ghiChu())).toList();
     }
-    @Override public Page<DongTongHopLopDTO> chiTietLop(long id,String faculty,pbl6.ctsv.shcn.phancongtonghop.validation.PhanCongTongHopRequests.PageQuery p){
-        long src=source();var args=new ArrayList<Object>(List.of(src,src,src,id));
+    @Override public Page<DongTongHopLopDTO> chiTietLop(long id,List<LopThamChieu> classes,String faculty,pbl6.ctsv.shcn.phancongtonghop.validation.PhanCongTongHopRequests.PageQuery p){
+        long src=source();
+        if(classes.isEmpty())return new Page<>(List.of(),p.page(),p.size(),0);
+        String scope;
+        try{scope=CLASS_SCOPE.writeValueAsString(
+            classes.stream().map(l->new String[]{l.maKhoa(),l.maLop()}).toList());}
+        catch(com.fasterxml.jackson.core.JsonProcessingException e){throw unavailable();}
+        var args=new ArrayList<Object>(List.of(src,src,src,id,scope));
         String from="""
             FROM shcn.shcn_tong_hop_nguon_khoa n WITH(HOLDLOCK)
             JOIN shcn.shcn_phan_cong_gvcn_khoa d WITH(HOLDLOCK) ON d.ma_danh_sach_khoa=n.ma_danh_sach_khoa
             LEFT JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.ma=n.ma_khoa AND f.he_thong_nguon_id=?
             LEFT JOIN dbo.lop_sinh_hoat l WITH(HOLDLOCK) ON l.ma=d.ma_lop AND l.he_thong_nguon_id=?
             LEFT JOIN dbo.can_bo c WITH(HOLDLOCK) ON c.ma_cb=d.ma_giao_vien AND c.he_thong_nguon_id=?
-            WHERE n.ma_danh_sach_tong_hop=?
+            WHERE n.ma_danh_sach_tong_hop=? AND f.ma=n.ma_khoa
+              AND EXISTS (SELECT 1 FROM OPENJSON(?) WITH (faculty nvarchar(128) '$[0]',class_code nvarchar(128) '$[1]') scope
+                          WHERE scope.faculty=n.ma_khoa AND scope.class_code=d.ma_lop)
             """;
         if(faculty!=null){from+=" AND n.ma_khoa=?";args.add(faculty);}
         from+=" AND (?=N'' OR CHARINDEX(?,d.ma_lop)>0 OR CHARINDEX(?,l.ten)>0 OR CHARINDEX(?,d.ma_giao_vien)>0 OR CHARINDEX(?,c.ho_ten)>0)";

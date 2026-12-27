@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {attendanceError,validateMinutes,minutesDraft,canEditMinutes,minutesSignStep,minutesFile,minutesSelectionKey,minutesSignBody,minutesFieldErrors,createMinutesSigningSession} from '../src/features/shcn/model/class-minutes.mjs';
+import {attendanceError,validateMinutes,minutesDraft,canEditMinutes,minutesSignStep,minutesFile,minutesSelectionKey,minutesSignBody,minutesFieldErrors,minutesError,createMinutesSigningSession} from '../src/features/shcn/model/class-minutes.mjs';
 import {handoverLabel} from '../src/features/shcn/model/my-schedule.mjs';
 import {resolveRoute,visibleNavigation} from '../src/app/navigation/modules.mjs';
 import {loadShcnNavigation} from '../src/features/shcn/model/navigation.mjs';
@@ -142,4 +142,19 @@ test('BB03-UPDATE-05 new recommendation rows have compact labels and wait for su
  const {MinutesRecommendationsEditor}=load('components/MinutesRecommendationsEditor.tsx');const props={title:'Kiến nghị của Sinh viên',group:'kienNghiSinhVien',items:[{id:null,noiDung:''}],readOnly:false,disabled:false,errors:{},onChange(){}};
  const html=renderToStaticMarkup(React.createElement(MinutesRecommendationsEditor,props));assert.match(html,/Kiến nghị 1/);assert.match(html,/rows="2"/);assert.match(html,/0\/4000/);assert.doesNotMatch(html,/role="alert"|Kiến nghị của Sinh viên 1/);
  const invalid=renderToStaticMarkup(React.createElement(MinutesRecommendationsEditor,{...props,errors:{'kienNghiSinhVien.0':'Nhập kiến nghị.'}}));assert.equal((invalid.match(/Nhập kiến nghị\./g)??[]).length,1);
+});
+test('a timed out dossier read is explained and recovers through a fresh read without writes',async()=>{
+ const timeout=new DOMException('signal timed out','TimeoutError');
+ assert.match(minutesError(timeout),/Quá thời gian chờ/);assert.doesNotMatch(minutesError(timeout),/signal timed out/);
+ const f=fixture();const original=f.api.dossier;
+ f.api.dossier=async()=>{throw timeout;};
+ await f.session.start();
+ assert.equal(f.session.getState().blocked,true);
+ assert.match(f.session.getState().error,/Tải lại trạng thái/);
+ f.api.dossier=original;
+ await f.session.readLatest();
+ assert.equal(f.session.getState().blocked,false);
+ assert.equal(f.session.getState().error,'');
+ assert.equal(f.calls.filter(c=>Array.isArray(c)).length,0);
+ f.session.dispose();
 });

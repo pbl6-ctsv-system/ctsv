@@ -66,7 +66,10 @@ LEFT JOIN dbo.vai_tro_quyen t ON t.quyen_id=q.id AND t.vai_tro_id=r.id AND t.ma_
 WHERE q.ma_phan_he=N'SHCN' ORDER BY r.ma,q.ma
 '@)
  $expected=@{cv_ctsv=6;pho_truong_phong=2;pho_hieu_truong=1;khoa=2;gvcn=2;lop_truong=1;sinh_vien=1}
- if($catalog.Count -ne 15){throw 'Exactly the reviewed 15 SHCN catalog entries required.'}
+ $secretaryCatalog=@($history|Where-Object {$_.version -ceq '141' -and $_.script -ceq 'V141__shcn_secretary_authz_permission.sql'}).Count -eq 1
+ if($secretaryCatalog){$expected.khoa=3}
+ $expectedCount=if($secretaryCatalog){16}else{15}
+ if($catalog.Count -ne $expectedCount){throw "Exactly the reviewed $expectedCount SHCN catalog entries required."}
  foreach($role in $expected.Keys){if(@($catalog|Where-Object {$_.role_code -ceq $role}).Count -ne $expected[$role]){throw "Unexpected catalog for $role"}}
  if(@($catalog|Where-Object {-not $_.permission_active -or -not $_.role_active -or $null -eq $_.template_scope -or $_.ceiling_scope -cne $_.template_scope}).Count){throw 'Catalog/template is disabled or changed. No automatic re-enable/restore.'}
  Save-ShcnEvidence 'target-and-catalog' @{target=$target[0];history=$history;catalog=$catalog;sourceId=$shcnSourceId;checkpoints=$checkpoints}

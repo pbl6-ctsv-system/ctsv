@@ -12,7 +12,7 @@ export function consolidatedAssignmentsApi(client:AuthClient){
  return {
   years:(signal?:AbortSignal)=>get<{items:string[]}>(base+'/nam-hoc',{},signal),
   list:(filters:ConsolidatedFilters={},signal?:AbortSignal)=>get<ConsolidatedPage>(base,{...filters,page:filters.page??0,size:filters.size??25},signal),
-  coverage:(namHoc:string,signal?:AbortSignal)=>get<ConsolidatedCoverage>(base+'/tinh-hinh-khoa',{namHoc},signal),
+  coverage:(namHoc:string,signal?:AbortSignal,maHocKy?:string|null)=>get<ConsolidatedCoverage>(base+'/tinh-hinh-khoa',{namHoc,maHocKy:maHocKy||undefined},signal),
   detail:(id:string,signal?:AbortSignal)=>get<ConsolidatedDetail>(base+'/'+encodeURIComponent(id),{},signal),
   signingDossier:(id:string,signal?:AbortSignal)=>get<BghSigningDossier>(base+'/'+encodeURIComponent(id)+'/ho-so-ky',{},signal),
   signPdf:(id:string,body:BghSignBody)=>acceptSigning('/'+encodeURIComponent(id)+'/ky-so',body),

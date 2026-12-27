@@ -75,6 +75,13 @@ public final class BaoCaoKhoaSigningService {
         }
         return new Frame(id,row.getPhienBanGhi(),row.getTrangThai(),context,actor,new BaoCaoKhoaPdfGenerator.Spec(context,summary,content,clock.instant()),hash,document);
     }
+    /** Reuse the frame authorized in this transaction; never enter Auth REQUIRES_NEW after writes. */
+    private Frame reloadSaved(Frame frame) {
+        var saved=reports.find(frame.id(),true);
+        if(saved==null)throw new BaoCaoKhoaFailure(404,"NOT_FOUND");
+        return new Frame(frame.id(),saved.getPhienBanGhi(),saved.getTrangThai(),frame.context(),frame.actor(),
+            frame.spec(),frame.hash(),repo.latestDocument(frame.id()).orElse(null));
+    }
     public static String dataHash(JsonNode value,ObjectMapper json) {
         try{return CaPdfPreflight.sha256(json.writeValueAsBytes(canonical(value)));}catch(java.io.IOException e){throw BaoCaoKhoaFailure.unavailable();}
     }
@@ -90,7 +97,7 @@ public final class BaoCaoKhoaSigningService {
         if(!stored.ready()||!Objects.equals(stored.owner(),before.actor().userId())||!CaPdfPreflight.sha256(bytes).equals(stored.sha256()))throw conflict("FILE_NOT_READY");
         var result=tx.execute(s->{var fresh=load(principal,id,before.version(),1);drafting(fresh);if(!fresh.hash().equals(before.hash()))throw conflict("VERSION_CONFLICT");
             repo.preview(id,fresh.version(),fresh.actor().userId(),stored.id(),fresh.hash(),BaoCaoKhoaPdfGenerator.TITLE);
-            repo.audit(fresh.actor().userId(),"XEM_TRUOC_PDF_BAO_CAO_KHOA",id);return compose(load(principal,id,null,1));});
+            repo.audit(fresh.actor().userId(),"XEM_TRUOC_PDF_BAO_CAO_KHOA",id);return compose(reloadSaved(fresh));});
         return hydrate(result);
     }
     public HoSoKy get(AuthAccess.Principal principal,long id,Runnable validation){return hydrate(tx.execute(s->{validation.run();return compose(load(principal,id,null,0));}));}
@@ -130,7 +137,7 @@ public final class BaoCaoKhoaSigningService {
             if(order==1)reports.forwardAllOriginals(f.context().dotId(),f.context().maKhoa(),f.actor().userId(),OffsetDateTime.now(clock));
             repo.enqueue(id,f.version(),q,step,f.actor().userId(),f.actor().code(),plan,box,principal,source.id(),source.sha256());
             repo.audit(f.actor().userId(),order==1?"THU_KY_XAC_NHAN_KY_BAO_CAO_KHOA":"TRUONG_KHOA_XAC_NHAN_KY_GUI_CTSV",id);
-            return Map.entry(compose(load(principal,id,null,order)),q.id());
+            return Map.entry(compose(reloadSaved(f)),q.id());
         });
         start(accepted.getValue());return hydrate(accepted.getKey());
     }
@@ -151,7 +158,7 @@ public final class BaoCaoKhoaSigningService {
             var work=repo.latestWork(q.id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));
             var step=repo.steps(q.id()).stream().filter(b->b.id()==work.stepId()).findFirst().orElseThrow(()->conflict("SIGNING_NOT_READY"));
             access.require(f.actor(),step.order());if(!Objects.equals(step.userId(),f.actor().userId()))throw new BaoCaoKhoaFailure(403,"FORBIDDEN");
-            repo.resume(id,f.version(),work);repo.audit(f.actor().userId(),"DOI_SOAT_KY_BAO_CAO_KHOA",id);return Map.entry(compose(load(principal,id,null,0)),q.id());});
+            repo.resume(id,f.version(),work);repo.audit(f.actor().userId(),"DOI_SOAT_KY_BAO_CAO_KHOA",id);return Map.entry(compose(reloadSaved(f)),q.id());});
         start(accepted.getValue());return hydrate(accepted.getKey());
     }
     private void start(long request){try{dispatch.accept(request);}catch(RejectedExecutionException e){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Faculty signing request {} remains queued",request);}}

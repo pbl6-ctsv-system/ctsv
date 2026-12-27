@@ -30,12 +30,13 @@ class JdbcPhanCongKhoaFoundationTest {
         staff=mock(ResultSet.class,invocation->{
             var args=invocation.getArguments();
             if(args.length>0 && args[0] instanceof String column
-                    && !Set.of("id","teacher_code","ho_ten","code_count").contains(column))
+                    && !Set.of("id","teacher_code","ho_ten","code_count","code_round_trip").contains(column))
                 throw new SQLException("Unexpected staff column: "+column);
             return RETURNS_DEFAULTS.answer(invocation);
         });
         when(staff.getLong("id")).thenReturn(30L);when(staff.getString("teacher_code")).thenReturn("GV01");
         when(staff.getString("ho_ten")).thenReturn("Giảng viên giả lập");when(staff.getLong("code_count")).thenReturn(1L);
+        when(staff.getBoolean("code_round_trip")).thenReturn(true);
         when(jdbc.query(anyString(),org.mockito.ArgumentMatchers.<RowMapper<Object>>any(),any(Object[].class)))
             .thenAnswer(invocation->{
                 String sql=invocation.getArgument(0);queries.add(sql);
@@ -73,5 +74,12 @@ class JdbcPhanCongKhoaFoundationTest {
         var row=reference.giangVienTheoMa(faculty,List.of("GV01")).get("GV01");
         assertThat(row.coTheChon()).isFalse();assertThat(row.lyDoKhongTheChon()).isEqualTo("CHUA_XAC_MINH_ANH_XA");
         assertThat(queries).allSatisfy(sql->assertThat(sql).doesNotContain("la_giang_vien"));
+    }
+    @Test void unrepresentableOrInvalidStaffCodeIsStillRejectedWithoutPerRowQuery() throws Exception {
+        when(staff.getBoolean("code_round_trip")).thenReturn(false);
+        assertThat(reference.giangVienTheoMa(faculty,List.of("GV01")).get("GV01").lyDoKhongTheChon()).isEqualTo("MA_KHONG_PHU_HOP_SHCN");
+        when(staff.getBoolean("code_round_trip")).thenReturn(true);when(staff.getString("teacher_code")).thenReturn(" GV01");
+        assertThat(reference.giangVienTheoMa(faculty,List.of(" GV01")).get(" GV01").coTheChon()).isFalse();
+        verify(jdbc,never()).queryForObject(anyString(),eq(Boolean.class),any(Object[].class));
     }
 }

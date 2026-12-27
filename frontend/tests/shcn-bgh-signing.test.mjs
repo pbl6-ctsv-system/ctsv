@@ -103,14 +103,14 @@ test('forbidden reads remove the old dossier and stop displaying previously auth
  const f=fixture();await f.session.start();f.api.signingDossier=async()=>{throw {status:403,code:'FORBIDDEN'};};await f.session.readLatest();assert.equal(f.session.getState().dossier,null);assert.equal(f.clock.tasks.size,0);f.session.dispose();
 });
 
-const require=createRequire(import.meta.url),feature=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../src/features/shcn'),cache=new Map();
+const require=createRequire(import.meta.url),feature=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../src/features/shcn'),cache=new Map(),pdfProps=[];
 function load(relative){
  const filename=path.resolve(feature,relative);if(cache.has(filename))return cache.get(filename).exports;
  const module={exports:{}};cache.set(filename,module);
  const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{fileName:filename.replace(/\.mjs$/,'.ts'),compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  const local=specifier=>{if(specifier.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
   // PDF networking/canvas is exercised by the browser suite, not SSR. All SHCN UI stays real.
-  if(specifier.endsWith('/shared/ui/pdf'))return {PdfViewer:()=>null};
+  if(specifier.endsWith('/shared/ui/pdf'))return {PdfViewer:props=>{pdfProps.push(props);return null;}};
   if(!specifier.startsWith('.'))return require(specifier);
   const base=path.resolve(path.dirname(filename),specifier),target=[base,base+'.tsx',base+'.ts',base+'.mjs',path.join(base,'index.ts')].find(value=>fs.existsSync(value)&&fs.statSync(value).isFile());assert.ok(target,specifier);return load(path.relative(feature,target));};
  new Function('require','module','exports',code)(local,module,module.exports);return module.exports;
@@ -118,6 +118,11 @@ function load(relative){
 const detail=()=>({id:'7',version:'AAAAAAAAAAE=',namHoc:'2026-2027',phienBan:2,trangThai:'CHO_BGH_KY',canSign:true,tepGoc:file('1'),ngayCoHieuLuc:null});
 function viewProps(d=dossier(),extra={}){return {client:{},signingAccess:true,detail:detail(),state:{dossier:d,reading:false,busy:false,blocked:false,synced:true,error:'',fields:[]},selection:geometry,view:'signed',reason:'',validation:'',externalBusy:false,externalBlocked:false,onSelectionChange(){},onViewChange(){},onReadLatest(){},onOpenSign(){},onReasonChange(){},onReconcile(){},...extra};}
 function renderView(d,extra){const {BghSigningView}=load('components/BghSigningPanel.tsx');return renderToStaticMarkup(React.createElement(BghSigningView,viewProps(d,extra)));}
+
+test('specialist read-only signed PDFs can scroll continuously while signature placement stays paged',()=>{
+ renderView(complete(),{continuousReadOnly:true,signingAccess:false});assert.equal(pdfProps.at(-1).continuous,true);assert.equal(pdfProps.at(-1).selectable,false);
+ renderView(dossier(),{continuousReadOnly:true,signingAccess:true,view:'original'});assert.equal(pdfProps.at(-1).continuous,false);assert.equal(pdfProps.at(-1).selectable,true);
+});
 test('sign capability defaults to BGH queue and completed/awaiting dossiers open the PDF tab',()=>{
  assert.equal(initialConsolidatedStatus({canSign:true}),'CHO_BGH_KY');assert.equal(initialConsolidatedStatus({canSign:true,canConfirm:true}),'CHO_PHO_PHONG_XAC_NHAN');
  assert.equal(initialConsolidatedStatus({canConfirm:true}),'CHO_PHO_PHONG_XAC_NHAN');assert.equal(initialConsolidatedStatus({canPrepare:true}),'');

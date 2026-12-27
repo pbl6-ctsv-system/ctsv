@@ -4,7 +4,7 @@
   "info": {
     "title": "SHCN — Trưởng khoa lập phân công nháp",
     "version": "2.0.0",
-    "description": "Contract được chủ dự án thống nhất ngày 18/11/2026; backend bước 3 ngày 19/11/2026. Không sửa schema/Entity Đào tạo/Foundation. Xem 08_KET_QUA_BUOC_3.md để biết bằng chứng thực thi và giới hạn nguồn/DEV; OpenAPI tự nó không chứng minh API đã chạy."
+    "description": "Contract được chủ dự án thống nhất ngày 18/11/2026; backend bước 3 ngày 19/11/2026. Không sửa schema/Entity Đào tạo/Foundation. Xem 08_KET_QUA_BUOC_3.md để biết bằng chứng thực thi và giới hạn nguồn/DEV; OpenAPI tự nó không chứng minh API đã chạy.\n24/12/2026: ph?n c?ng theo khoa kh?ng s? d?ng ng?nh/CT?T; b?ng l?p d?ng d? li?u chi ti?t v? ph?n trang t?i frontend."
   },
   "paths": {
     "/api/shcn/khoa/pham-vi": {
@@ -104,149 +104,10 @@
         "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
-    "/api/shcn/khoa/chuong-trinh": {
-      "get": {
-        "operationId": "SHCN-TK-002",
-        "summary": "Tra chương trình gắn với lớp thuộc khoa",
-        "tags": [
-          "SHCN — Phân công khoa nháp"
-        ],
-        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "maKhoa",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/MaRef"
-            },
-            "description": "Mã nghiệp vụ; vẫn phải kiểm khoa thuộc scope backend."
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 100,
-              "x-max-utf16-code-units": 100
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 2147483647,
-              "default": 0
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Thành công; DTO trực tiếp, Cache-Control: private, no-store.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageChuongTrinhDTO"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "HTTP 400; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "HTTP 401; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "HTTP 403; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "HTTP 404; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "HTTP 500; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "HTTP 503; xem ma trận lỗi ở contract.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-capability-any-of": [
-          "shcn.phanCongKhoa.manage"
-        ],
-        "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED",
-        "x-authz-permission-any-of": [
-          "shcn.phanCongKhoa.manage"
-        ],
-        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
-      }
-    },
     "/api/shcn/khoa/lop": {
       "get": {
         "operationId": "SHCN-TK-003",
-        "summary": "Tra lớp thuộc khoa, lọc theo chương trình",
+        "summary": "Tra lớp có sinh viên đủ điều kiện SHCN theo khoa và năm học",
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
@@ -267,12 +128,13 @@
             "description": "Mã nghiệp vụ; vẫn phải kiểm khoa thuộc scope backend."
           },
           {
-            "name": "chuongTrinhId",
+            "name": "namHoc",
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/Id"
-            }
+              "$ref": "#/components/schemas/NamHoc"
+            },
+            "description": "Lấy hợp các lớp đủ điều kiện trong các kỳ của năm. Bỏ trống để tra cứu qua các năm."
           },
           {
             "name": "q",
@@ -1623,55 +1485,6 @@
           "khoa"
         ]
       },
-      "ChuongTrinhDTO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "ma": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MaTraCuu"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "ten": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 512,
-                "x-max-utf16-code-units": 512
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tenNganhMoi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 512,
-                "x-max-utf16-code-units": 512
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "ma",
-          "ten",
-          "tenNganhMoi"
-        ]
-      },
       "LopDTO": {
         "type": "object",
         "additionalProperties": false,
@@ -1704,16 +1517,6 @@
           "maKhoa": {
             "$ref": "#/components/schemas/MaTraCuu"
           },
-          "chuongTrinh": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ChuongTrinhDTO"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "coTheChon": {
             "type": "boolean"
           },
@@ -1733,7 +1536,6 @@
           "maLop",
           "tenLop",
           "maKhoa",
-          "chuongTrinh",
           "coTheChon",
           "lyDoKhongTheChon"
         ]
@@ -2147,38 +1949,6 @@
           "cacPhanCong"
         ]
       },
-      "PageChuongTrinhDTO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChuongTrinhDTO"
-            }
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          },
-          "totalElements": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "items",
-          "page",
-          "size",
-          "totalElements"
-        ]
-      },
       "PageLopDTO": {
         "type": "object",
         "additionalProperties": false,
@@ -2272,6 +2042,11 @@
             "minimum": 0,
             "maximum": 2147483647
           },
+          "soLopHoatDong": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Số lớp có sinh viên đủ điều kiện của khoa trong năm học đã chọn. Trả null khi xem nhiều năm."
+          },
           "coBanNhap": {
             "type": "boolean"
           }
@@ -2282,7 +2057,8 @@
           "size",
           "totalElements",
           "phienBanLonNhat",
-          "coBanNhap"
+          "coBanNhap",
+          "soLopHoatDong"
         ]
       },
       "Problem": {

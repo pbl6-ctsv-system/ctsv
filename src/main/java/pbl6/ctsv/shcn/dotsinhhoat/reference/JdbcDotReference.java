@@ -49,10 +49,11 @@ public final class JdbcDotReference implements DotReference {
         var names=jdbc.query("SELECT ten FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND ma=?",(r,n)->r.getString(1),source(),code);
         return names.size()==1?names.getFirst():null;
     }
-    @Override public void requireAudiences(String code,List<DoiTuong> values){
-        if(values.isEmpty())return;var catalog=groups(code);var allowed=new HashSet<String>();
+    @Override public SemesterAudienceResolver.Projection requireAudiences(String code,List<DoiTuong> values){
+        var snapshot=projection(code);var catalog=snapshot.groups();var allowed=new HashSet<String>();
         catalog.khoaHoc().forEach(v->allowed.add("KHOA_HOC:"+v.ma()));catalog.lopTreTienDo().forEach(v->allowed.add("LOP:"+v.ma()));
         for(int i=0;i<values.size();i++){var v=values.get(i);if(!allowed.contains(v.loaiDoiTuong()+":"+v.maDoiTuong()))throw DotFailure.invalid("doiTuongApDung["+i+"].maDoiTuong");}
+        return snapshot;
     }
     @Override public Page<HocKyDTO> semesters(Query q){
         long src=source();

@@ -27,6 +27,8 @@ Từ [V98](../../src/main/resources/db/migration/V98__authz_m3_users.sql), Auth 
 
 ## 3. Tích hợp
 
+- Cập nhật 24/12/2026 theo yêu cầu hiển thị họ tên toàn cổng: bootstrap `GET /api/ctsv/nen-tang/toi/quyen-han` bổ sung `identity.fullName` (`string | null`). Tên ưu tiên `nguoi_dung.ho_ten` của danh tính đã xác minh; khi trống lấy từ hồ sơ SV/cán bộ đã liên kết trong truy vấn L1A hiện có, không thêm quyền hoặc dùng tên để kiểm quyền. Sidebar dùng họ tên này; Auth-only dùng họ tên Auth hợp lệ. Không dùng mã/tên đăng nhập thay họ tên; khi thiếu nguồn tên dùng nhãn trung tính. [Phạm vi, contract và kiểm chứng](../shcn/faculty-ui-loading-20261224.md).
+
 - Dựng menu từ `GET /api/ctsv/nen-tang/toi/quyen-han` và [đường dẫn dùng chung](../../frontend/src/shared/authz/adminPaths.mjs). Backend kiểm lại [quyền](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzPort.java) và phạm vi từng bản ghi.
 - Phân biệt tài khoản `accountId`, danh tính `userId` và hồ sơ `profileId`. Khi cần `If-Match`, dùng ETag của đúng đối tượng.
 - Tra API tại [Auth](../../src/main/java/pbl6/ctsv/auth/AuthController.java), [Foundation](../../src/main/java/pbl6/ctsv/foundation/web/FoundationController.java), [Người dùng](../../src/main/java/pbl6/ctsv/foundation/authz/admin/UserAdminController.java), [Phân quyền](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzAdminController.java) và [Đồng bộ](../../src/main/java/pbl6/ctsv/foundation/sync/SyncAdminController.java).

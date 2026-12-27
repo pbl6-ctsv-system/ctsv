@@ -29,6 +29,15 @@ function fakeClient(handler) {
   };
 }
 
+test('verified full names survive bootstrap and switching accounts clears the previous identity',async()=>{
+ const store=createAuthzStore();
+ await store.bootstrap(fakeClient(async()=>Response.json(sampleSnapshot('c3-u1',{identity:{userId:'101',staffId:'201',studentId:null,fullName:' Phạm Công Thắng '}}))),'head');
+ assert.equal(store.getState().snapshot.identity.fullName,'Phạm Công Thắng');
+ store.clear();assert.equal(store.getState().snapshot,null);
+ await store.bootstrap(fakeClient(async()=>Response.json(sampleSnapshot('c3-u2',{identity:{userId:'102',staffId:null,studentId:'202',fullName:'Trần Dương Hùng'}}))),'student');
+ assert.equal(store.getState().snapshot.identity.fullName,'Trần Dương Hùng');
+});
+
 test('AuthzStore bootstraps once to ready, normalizes degradedModules, and never writes to Web Storage', async () => {
   const store = createAuthzStore();
   assert.equal(store.getState().status, 'unauthenticated');

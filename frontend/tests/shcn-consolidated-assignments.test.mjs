@@ -15,6 +15,18 @@ const ready=()=>({trangThai:'NHAP',canEdit:true,canDelete:true,canSubmit:true,du
  soKhoaDaGom:2,tongSoKhoaCoLop:2,soLopDaPhanCong:3,tongSoLopToanTruong:3,cacKhoaThieu:[],cacLopThieu:[],
  nguonKhoa:[{maKhoa:'A',trangThai:'DA_GUI_CHUYEN_VIEN',coBanMoiHon:false},{maKhoa:'B',trangThai:'DA_GUI_CHUYEN_VIEN',coBanMoiHon:false}]});
 
+test('selected semester reaches the coverage API query',async()=>{
+ const {consolidatedAssignmentsApi}=load('api/consolidated-assignments.ts');let requested='';
+ const api=consolidatedAssignmentsApi({request:async url=>{requested=url;return {json:async()=>({})};}});
+ await api.coverage('2025-2026',undefined,'2520');
+ const query=new URL(requested,'https://localhost').searchParams;
+ assert.equal(query.get('namHoc'),'2025-2026');assert.equal(query.get('maHocKy'),'2520');
+});
+test('read-back coverage uses the semester saved on the selected consolidated version',async()=>{
+ const api={detail:async()=>({...ready(),id:'75',namHoc:'2025-2026',maHocKy:'2520'}),list:async()=>({items:[],capabilities:{canRead:true,canPrepare:true}}),coverage:async(year,signal,semester)=>{assert.equal(year,'2025-2026');assert.equal(semester,'2520');return {};}};
+ await readConsolidatedSnapshot(api,{id:'75',year:'2026-2027',status:'',page:0},undefined);
+});
+
 test('December update blocks creation from server eligibility independently of visible list filters',()=>{
  const caps={canRead:true,canPrepare:true};
  for(const trangThai of ['NHAP','CHO_PHO_PHONG_XAC_NHAN','CHO_BGH_KY'])assert.equal(canCreate(caps,null,{banDangXuLy:{id:'8',trangThai},duDieuKienTaoMoi:false}),false);
@@ -108,6 +120,25 @@ function load(relative){
  new Function('require','module','exports',compiled)(localRequire,module,module.exports);return module.exports;
 }
 const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
+
+test('class table keeps code and name in a dedicated identity cell',()=>{
+ const {ConsolidatedClassTable}=load('components/ConsolidatedClassBrowser.tsx');
+ assert.equal(typeof ConsolidatedClassTable,'function');
+ const html=render(ConsolidatedClassTable,{items:[{id:'1',maKhoa:'102',tenKhoa:'K. Công nghệ Thông tin',maLop:'1022301',tenLop:'23T_DT1',hoTenGvcn:'Nguyễn Văn A',ghiChu:null}]});
+ assert.match(html,/class="classIdentity"/);assert.match(html,/<strong>1022301<\/strong>/);assert.match(html,/<small[^>]*>23T_DT1<\/small>/);
+});
+test('long class notes are collapsed without losing content, while short notes remain visible',()=>{
+ const {ConsolidatedClassTable}=load('components/ConsolidatedClassBrowser.tsx');
+ assert.equal(typeof ConsolidatedClassTable,'function');
+ const note='Thông tin đối chiếu '+ 'nguồn dữ liệu '.repeat(20);
+ const base={maKhoa:'102',maLop:'1022301',tenLop:'23T_DT1',hoTenGvcn:'Nguyễn Văn A'};
+ const html=render(ConsolidatedClassTable,{items:[{...base,id:'1',ghiChu:note},{...base,id:'2',ghiChu:'GVCN mới nhận lớp'}]});
+ assert.match(html,/<details[^>]*>/);assert.doesNotMatch(html,/<details[^>]* open/);assert.match(html,/<summary>Xem ghi chú<\/summary>/);assert.ok(html.includes(note));assert.ok(html.includes('GVCN mới nhận lớp'));
+});
+test('specialist summary shows both faculty and class completion',()=>{
+ const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const props=detailProps();props.coverage=null;
+ const html=render(ConsolidatedDetailPanel,props);assert.match(html,/3 \/ 3 lớp đã phân công/);
+});
 test('create and save payloads contain only approved fields and preserve immutable source provenance',()=>{
  const source={id:'7',namHoc:'2026-2027',trangThai:'BI_TRA_LAI'};
  assert.deepEqual(createBody({year:'2026-2027',source,note:'Rà soát lại'}),{namHoc:'2026-2027',maHocKy:null,maDanhSachTruoc:'7',ghiChu:'Rà soát lại'});
@@ -159,7 +190,8 @@ test('coverage table renders exact school totals, missing classes and accessible
 function detailProps(patch={}){return {api:{},client:{},detail:{...ready(),id:'7',version:'AAAAAAAAAAA=',namHoc:'2026-2027',phienBan:2,maHocKy:null,ghiChu:null,ngayTao:null,ngayCapNhat:null,ngayCoHieuLuc:null,nguonKhoa:[],tepGoc:null,tepDaKy:null,...patch},coverage:{cacKhoa:[]},busy:false,blocked:false,fields:[],canInherit:false,hasDraft:false,onBack(){},onDirty(){},onSave(){},onSync(){},onSubmit(){},onDelete(){},onInherit(){},onReadLatest(){}};}
 test('detail exposes three tabs and specialist actions without allowing teacher edits',()=>{
  const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const html=render(ConsolidatedDetailPanel,detailProps());
- for(const label of ['Tổng quan &amp; Nguồn các Khoa','Toàn bộ lớp–GVCN','Tài liệu PDF','Tạo &amp; Xem trước PDF','Đồng bộ nguồn khoa mới nhất','Chỉnh sửa ghi chú'])assert.ok(html.includes(label),label);
+ // The edit action names both fields shown by its dialog.
+ for(const label of ['Tổng quan &amp; Nguồn các Khoa','Toàn bộ lớp–GVCN','Tài liệu PDF','Tạo &amp; Xem trước PDF','Đồng bộ nguồn khoa mới nhất','Chỉnh sửa học kỳ, ghi chú'])assert.ok(html.includes(label),label);
  assert.doesNotMatch(html,/>Trình Phó phòng xác nhận<\/span>/);
  assert.doesNotMatch(html,/name="maGiaoVien"|name="maNguoiTongHop"|Xác nhận trình BGH ký|Ký số BGH/);
 });

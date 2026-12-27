@@ -38,8 +38,8 @@ class PhanCongKhoaServiceTest {
     final DanhSachPhanCongKhoa root = mock(DanhSachPhanCongKhoa.class);
     final Khoa khoa = new Khoa(1,"A","Khoa A",true,true,true,true);
     final Actor actor = new Actor(1,"synthetic-head",true,true,true,List.of(khoa));
-    final LopDTO first = new LopDTO("1","L1","Lớp 1","A",null,true,null);
-    final LopDTO second = new LopDTO("2","L2","Lớp 2","A",null,true,null);
+    final LopDTO first = new LopDTO("1","L1","Lớp 1","A",true,null);
+    final LopDTO second = new LopDTO("2","L2","Lớp 2","A",true,null);
     final GiangVienDTO teacher = new GiangVienDTO("3","GV1","Giáo viên giả","A",true,null);
     PhanCongKhoaService service;
 
@@ -62,7 +62,7 @@ class PhanCongKhoaServiceTest {
         when(repo.taoDanhSach(any())).thenReturn(root);
         when(ref.namHoc()).thenReturn(List.of("2026-2027","2025-2026"));
         when(ref.maLuuDuoc("A")).thenReturn(true);
-        when(ref.tatCaLopHoatDong(khoa)).thenReturn(List.of(first,second));
+        when(ref.tatCaLopHoatDong(khoa,"2026-2027")).thenReturn(List.of(first,second));
         when(ref.lopTheoMa(eq(khoa),anyCollection())).thenReturn(Map.of("L1",first,"L2",second));
         when(ref.giangVienTheoMa(eq(khoa),anyCollection())).thenReturn(Map.of("GV1",teacher));
         when(repo.cacPhanCong(10L)).thenReturn(List.of(line("L1"),line("L2")));
@@ -124,14 +124,14 @@ class PhanCongKhoaServiceTest {
     }
 
     @Test void emptyFacultyCannotBeSubmitted() {
-        when(ref.tatCaLopHoatDong(khoa)).thenReturn(List.of());
+        when(ref.tatCaLopHoatDong(khoa,"2026-2027")).thenReturn(List.of());
         assertThatThrownBy(() -> service.guiChuyenVien(actor,10L,token)).hasMessage("SHCN_DANH_SACH_LOP_KHOA_TRONG");
     }
 
     @Test void staleVersionCannotReachReferenceValidationOrSubmit() {
         byte[] stale = token.clone(); stale[0] = 1;
         assertThatThrownBy(() -> service.guiChuyenVien(actor,10L,stale)).hasMessage("VERSION_CONFLICT");
-        verify(ref,never()).tatCaLopHoatDong(any());
+        verify(ref,never()).tatCaLopHoatDong(any(),any());
         verify(repo,never()).chotGui(anyLong(),any(),any(),any());
     }
 
@@ -182,12 +182,12 @@ class PhanCongKhoaServiceTest {
         when(previous.getId()).thenReturn(5L);when(previous.getMaKhoa()).thenReturn("A");
         when(previous.getNamHoc()).thenReturn("2025-2026");when(previous.getTrangThai()).thenReturn("DA_GUI_CHUYEN_VIEN");
         when(repo.nguonKeThua(5L)).thenReturn(Optional.of(previous));
-        var inherited=List.of(line("OLD"));when(repo.cacPhanCong(5L)).thenReturn(inherited);
+        var inherited=List.of(line("OLD"),line("L1"));when(repo.cacPhanCong(5L)).thenReturn(inherited);
         service.tao(actor,new PhanCongKhoaRequests.TaoNhap("A","2026-2027",5L,null));
         var capture=org.mockito.ArgumentCaptor.forClass(DanhSachPhanCongKhoa.class);verify(repo).taoDanhSach(capture.capture());
         assertThat(capture.getValue().getMaDanhSachTruoc()).isEqualTo(5L);
         assertThat(capture.getValue().getNamHoc()).isEqualTo("2026-2027");
-        verify(repo).saoChepCacDong(10L,inherited,instant.atOffset(ZoneOffset.UTC));
+        verify(repo).saoChepCacDong(10L,List.of(inherited.getLast()),instant.atOffset(ZoneOffset.UTC));
         verify(repo,never()).luuNhap(eq(5L),any(),any(),anyList());
     }
 
@@ -204,6 +204,7 @@ class PhanCongKhoaServiceTest {
         assertThat(service.chiTiet(actor,10L).ngayGuiChuyenVien()).isEqualTo(sent.toInstant().toString());
         when(repo.trangDanhSach("A","2026-2027",null,0,25)).thenReturn(new PhanCongKhoaRepository.TrangDanhSach(List.of(root),1));
         var list=service.danhSach(actor,"A","2026-2027",null,new PhanCongKhoaRequests.PageQuery(0,25,0,""));
+        assertThat(list.soLopHoatDong()).isEqualTo(2);
         assertThat(list.items().getFirst().ngayGuiChuyenVien()).isEqualTo(sent.toInstant().toString());
     }
 }

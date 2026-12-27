@@ -14,9 +14,10 @@ function load(relative){
  const filename=path.resolve(feature,relative);if(cache.has(filename))return cache.get(filename).exports;
  const module={exports:{}};cache.set(filename,module);
  const source=fs.readFileSync(filename,'utf8');
- const compiled=ts.transpileModule(source,{fileName:filename,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ const compiled=ts.transpileModule(source,{fileName:filename.replace(/\.mjs$/,'.ts'),compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  const localRequire=specifier=>{
-  if(specifier.endsWith('.css'))return {};
+  if(specifier.endsWith('.css'))return {default:{}};
+  if(specifier.endsWith('.png'))return {default:'/dut-logo.png'};
   if(!specifier.startsWith('.'))return require(specifier);
   const base=path.resolve(path.dirname(filename),specifier);const resolved=[base,base+'.tsx',base+'.ts',base+'.mjs',path.join(base,'index.ts')].find(f=>fs.existsSync(f)&&fs.statSync(f).isFile());
   assert(resolved,`unresolved ${specifier}`);return load(path.relative(feature,resolved));
@@ -24,6 +25,24 @@ function load(relative){
  new Function('require','module','exports',compiled)(localRequire,module,module.exports);return module.exports;
 }
 const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
+
+test('faculty editor renders 25 local classes without programme labels or preloading lecturer candidates',()=>{
+ const {IndustryAssignments}=load('components/IndustryAssignments.tsx');let requests=0;
+ const activeClasses=Array.from({length:65},(_,i)=>({id:String(i+1),maLop:`L${String(i+1).padStart(3,'0')}`,tenLop:`Lớp ${i+1}`,coTheChon:true}));
+ const html=render(IndustryAssignments,{api:{lecturers:async()=>{requests++;throw new Error('must be lazy');}},faculty:'A',rows:[],activeClasses,writable:true,disabled:false,onChange:()=>{},onFailure:()=>{}});
+ const body=html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+ assert.equal((body.match(/<tr\b/g)||[]).length,25);assert.match(html,/Trang 1 \/ 3/);assert.match(html,/L001/);assert.doesNotMatch(body,/L026/);
+ assert.doesNotMatch(html,/Ngành|ngành|CTĐT|chương trình/);assert.equal(requests,0);
+ const rows=activeClasses.map(c=>({maLop:c.maLop,maGiaoVien:'GV1',lopHienTai:c,giangVienHienTai:{hoTen:'Giảng viên',maGiaoVien:'GV1',coTheChon:true}}));
+ const locked=render(IndustryAssignments,{api:{},faculty:'A',rows,activeClasses,writable:false,disabled:false,onChange:()=>{},onFailure:()=>{}});
+ assert.equal((locked.match(/<tbody>([\s\S]*?)<\/tbody>/)[1].match(/<tr\b/g)||[]).length,25);assert.match(locked,/Trang 1 \/ 3/);
+});
+
+test('shared AppShell account dock displays only the full name including its tooltip',()=>{
+ const {AppShell}=load('../../app/layouts/AppShell.tsx');
+ const html=render(AppShell,{username:'11333',displayName:'Phạm Công Thắng',busy:false,onLogout:async()=>{},onChangePassword:()=>{},groups:[],currentPath:'/',onNavigate:()=>{},children:'Nội dung'});
+ assert.match(html,/title="Phạm Công Thắng"/);assert.match(html,/Phạm Công Thắng/);assert.doesNotMatch(html,/11333/);
+});
 test('DUT button loading blocks repeated actions and exposes busy state',()=>{
  const {Button}=load('ui/Button.tsx');const html=render(Button,{variant:'primary',loading:true,children:'Lưu nháp'});
  assert.match(html,/disabled/);assert.match(html,/aria-busy="true"/);assert.match(html,/ds-button--primary/);assert.match(html,/aria-hidden="true"/);assert.match(html,/Lưu nháp/);

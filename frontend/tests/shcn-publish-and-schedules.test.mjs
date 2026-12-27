@@ -29,6 +29,25 @@ test('LICH02-PUB-01 only active backend publish function enables the approved-ro
  assert.equal(publish.canPublishRound({trangThai:'DA_DUYET_KY'},false),false);
 });
 test('LICH02-NAV-02 student without IAM SHCN functions is discovered by one compact backend probe',async()=>{let calls=0;const no=()=>assert.fail('No unrelated lookup');const result=await loadShcnNavigation([],{rounds:no,faculty:no,consolidated:no,mySchedules:async()=>{calls++;return {xemLich:true};}},new AbortController().signal);assert.equal(calls,1);assert.deepEqual(result.items.map(i=>i.path),['/shcn/lich-hop']);for(const code of [403,401,503]){const value=await loadShcnNavigation([],{rounds:no,faculty:no,consolidated:no,mySchedules:async()=>{throw {status:code};}},new AbortController().signal);assert.deepEqual(value.items,[]);assert.equal(value.sessionEnded,code===401);assert.equal(value.error,code===503);}});
+test('missing class president is a warning and existing recipients can be notified',async()=>{
+ const f=fixture();f.setCheck({...ready,lopLoi:[{...missing,thieuTaiKhoanGvcn:false,thieuTaiKhoanLopTruong:true,trungLopTruong:false}]});
+ await f.session.read();assert.equal(await f.session.publish(),true);assert.equal(f.writes,1);assert.equal(f.refreshes,1);f.session.dispose();
+});
+test('missing teacher or duplicate class president remains blocking even with a conflicting readiness flag',async()=>{
+ for(const issue of [{...missing,trungLopTruong:false},{...missing,thieuTaiKhoanGvcn:false}]){
+  const f=fixture();f.setCheck({...ready,lopLoi:[issue]});await f.session.read();assert.equal(await f.session.publish(),false);assert.equal(f.writes,0);f.session.dispose();
+ }
+});
+test('missing class president is shown as a nonblocking warning',()=>{
+ const {PublishEligibility}=load('components/PublishRoundDialog.tsx');
+ const html=renderToStaticMarkup(React.createElement(PublishEligibility,{check:{...ready,lopLoi:[{...missing,thieuTaiKhoanGvcn:false,thieuTaiKhoanLopTruong:true,trungLopTruong:false}]}}));
+ assert.match(html,/không chặn phát hành/);assert.match(html,/Lớp 02/);
+});
+test('missing class president does not hide another publication blocker',()=>{
+ const {PublishEligibility}=load('components/PublishRoundDialog.tsx');
+ const html=renderToStaticMarkup(React.createElement(PublishEligibility,{check:{...ready,duocPhatHanh:false,lyDo:['SHCN_THONG_BAO_CHUA_DUYET_KY'],lopLoi:[{...missing,thieuTaiKhoanGvcn:false,thieuTaiKhoanLopTruong:true,trungLopTruong:false}]}}));
+ assert.match(html,/Thông báo chưa hoàn tất duyệt và ký số/);assert.match(html,/không chặn phát hành/);
+});
 test('LICH02-PUB-02 missing accounts prevent any write',async()=>{const f=fixture();f.setCheck({...ready,duocPhatHanh:false,lopLoi:[missing]});await f.session.read();assert.equal(await f.session.publish(),false);assert.equal(f.writes,0);f.session.dispose();});
 test('LICH02-PUB-03 successful publish is single flight and refreshes parent once',async()=>{let release,writes=0;const f=fixture({publish:async(id,version)=>{writes++;assert.equal(id,'7');assert.equal(version,ready.version);await new Promise(resolve=>release=resolve);return {trangThai:'DA_PHAT_HANH'};}});await f.session.read();const first=f.session.publish();assert.equal(await f.session.publish(),false);release();await first;assert.equal(writes,1);assert.equal(f.refreshes,1);assert.equal(f.session.getState().complete,true);assert.equal(await f.session.publish(),false);f.session.dispose();});
 test('LICH02-PUB-04 409 rechecks accounts, disables confirmation and never replays',async()=>{let writes=0;const f=fixture({publish:async()=>{writes++;f.setCheck({...ready,duocPhatHanh:false,lopLoi:[missing]});throw {status:409,code:'SHCN_THIEU_TAI_KHOAN_PHAT_HANH'};}});await f.session.read();await f.session.publish();assert.equal(writes,1);assert.deepEqual(f.session.getState().check.lopLoi,[missing]);assert.equal(await f.session.publish(),false);assert.match(f.session.getState().error,/tài khoản/);f.session.dispose();});

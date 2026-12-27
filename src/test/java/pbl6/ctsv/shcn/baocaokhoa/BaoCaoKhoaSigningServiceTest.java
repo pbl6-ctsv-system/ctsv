@@ -79,6 +79,15 @@ class BaoCaoKhoaSigningServiceTest {
         var s=steps.get(1);steps.put(1,new StepRow(40,1,31L,UUID.randomUUID(),s.name(),s.email(),UUID.randomUUID(),"65",new CaPdfPreflight.Box(1,60,60,180,70),"completed"));
         when(repo.output(30,1)).thenReturn(Optional.of(81L));head("CNTT");}
     void failure(String code,org.assertj.core.api.ThrowableAssert.ThrowingCallable action){assertThatThrownBy(action).isInstanceOfSatisfying(BaoCaoKhoaFailure.class,e->assertThat(e.code()).isEqualTo(code));}
+    @Test void SK06_previewDoesNotReenterIndependentAuthAfterPendingPdfWrites(){
+        when(f.identity.identify(f.principal,true)).thenAnswer(c->{if(doc.get()!=null)throw new IllegalStateException("Independent Auth called after local PDF writes");return f.who;});
+        assertThat(preview().tepGoc().id()).isEqualTo("80");verify(f.identity,times(2)).identify(f.principal,true);
+    }
+    @Test void SK06_signDoesNotReenterIndependentAuthAfterPendingSigningWrites(){
+        preview();clearInvocations(f.identity);
+        when(f.identity.identify(f.principal,true)).thenAnswer(c->{if(request.get()!=null)throw new IllegalStateException("Independent Auth called after signing writes");return f.who;});
+        assertThat(service.sign(f.principal,90,1,()->sign(60)).trangThaiKy()).isEqualTo("queued");verify(f.identity,times(2)).identify(f.principal,true);
+    }
     @Test void BCK02_SVC_previewBindsSnapshotDigestOutsideSql(){var d=preview();assertThat(d.choPhepKyThuKy()).isTrue();assertThat(d.sha256TapDuLieu()).matches("[a-f0-9]{64}");assertThat(dispatched).isEmpty();}
     @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"DANG_SOAN","CHO_THU_KY_KHOA_KY"})
     void BCK4_headCannotReadAnUnpresentedSigningDossier(String state){

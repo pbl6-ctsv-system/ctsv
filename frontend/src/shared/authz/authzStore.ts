@@ -135,6 +135,7 @@ function normalizeSnapshot(raw: unknown): AuthzBootstrapSnapshot {
       userId: raw.identity.userId,
       studentId: typeof raw.identity.studentId === 'string' ? raw.identity.studentId : null,
       staffId: typeof raw.identity.staffId === 'string' ? raw.identity.staffId : null,
+      fullName: typeof raw.identity.fullName === 'string' ? raw.identity.fullName.trim() || null : null,
     }),
     authFunctions: freezeStrings(raw.authFunctions),
     platformPermissions: freezeStrings(raw.platformPermissions),

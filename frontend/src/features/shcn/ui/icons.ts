@@ -1,5 +1,6 @@
 // SVG paths adapted from NGHIEP_VU/ui-prototype. No external icon dependency.
 export const icons: Record<string, [string, Record<string,string>][]> = {
+  "search": [["circle",{"cx":"11","cy":"11","r":"8"}],["path",{"d":"m21 21-4.35-4.35"}]],
   "info": [
     [
       "circle",

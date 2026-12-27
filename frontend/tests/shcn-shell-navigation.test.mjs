@@ -107,3 +107,15 @@ test('retry replaces partial menus with verified contextual rights and clears th
 test('source degradation cannot recover revoked management rights from old IAM codes',async()=>{
  const result=await loadShcnNavigation(functions('shcn.dot.prepare','shcn.phanCongTongHop.read'),{mySchedules:async()=>({vaiTroDongSanSang:false})},signal());assert.equal(result.error,true);assert.deepEqual(result.items,[]);
 });
+
+
+test('SK07 secretary manage discovers only backend-approved minutes and reports',async()=>{
+ const permissions=functions('shcn.baoCaoKhoa.manage');
+ assert.equal(shouldLoadShcnNavigation(permissions,null),true);
+ for(const allowed of [true,false]){
+  const result=await loadShcnNavigation(permissions,{
+   mySchedules:async()=>({bienBanLop:allowed,baoCaoKhoa:allowed,xemLich:false,phanCongKhoa:false,dotSinhHoat:false,phanCongTongHop:false,kienNghi:false,vaiTroDongSanSang:true}),
+  },signal());
+  assert.deepEqual(result.items.map(i=>i.path),allowed?['/shcn/bien-ban-lop','/shcn/bao-cao-khoa']:[]);
+ }
+});

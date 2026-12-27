@@ -48,7 +48,7 @@ public final class AuthzBootstrapController {
         this.contributors = indexContributors(contributors);
     }
 
-    public record IdentityResponse(String userId, String studentId, String staffId) {}
+    public record IdentityResponse(String userId, String studentId, String staffId, String fullName) {}
 
     public record RoleAccessResponse(String roleCode, AccessMode mode) {}
 
@@ -129,7 +129,8 @@ public final class AuthzBootstrapController {
                 new IdentityResponse(
                         Long.toString(identity.userId()),
                         stringifyId(identity.studentId()),
-                        stringifyId(identity.staffId())),
+                        stringifyId(identity.staffId()),
+                        ctx.fullName()),
                 authFunctions,
                 direct.platformPermissions(),
                 direct.managementPermissions(),

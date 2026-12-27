@@ -37,7 +37,7 @@ import pbl6.ctsv.mghp.service.intake.SupplementService;
 import static pbl6.ctsv.mghp.HandlerException.IntakeProblem.invalid;
 import static pbl6.ctsv.mghp.validator.intake.IntakeRules.*;
 
-@RestController
+@RestController("mghpApplicationController")
 @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}")
 @ConditionalOnProperty(name = "ctsv.mghp.applications.enabled", havingValue = "true")
 public class ApplicationController {

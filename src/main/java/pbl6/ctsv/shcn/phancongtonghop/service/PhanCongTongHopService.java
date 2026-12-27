@@ -51,19 +51,26 @@ public final class PhanCongTongHopService {
         return new TrangTongHopDTO(page.items().stream().map(r->new TongHopTomTatDTO(r.getId().toString(),token(r),r.getNamHoc(),r.getMaHocKy(),r.getPhienBan(),r.getTrangThai(),instant(r.getNgayCoHieuLuc()),r.getLyDoTraLai(),instant(r.getNgayTao()),instant(r.getNgayCapNhat()))).toList(),p.page(),p.size(),page.totalElements(),actor.capabilities());
     }
     public TinhHinhKhoaDTO tinhHinh(String year){
-        reference.kiemTraHocKy(year,null);
+        return tinhHinh(year,null);
+    }
+    public TinhHinhKhoaDTO tinhHinh(String year,String semester){
+        reference.kiemTraHocKy(year,semester);
         // Preserve aggregate -> faculty lock order even for intake/eligibility reads.
         var pending=repository.processing(year);var effective=repository.effective(year);boolean returned=repository.hasReturnedAfterEffective(year);
-        var classes=reference.lopHoatDong();var sources=repository.currentSources(year);
+        var classes=reference.lopTheoHocKy(year,semester);var sources=repository.currentSources(year);
         var faculties=classes.stream().map(LopThamChieu::maKhoa).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         var current=sources.stream().filter(s->faculties.contains(s.maKhoa())).toList();
         var published=effective.map(repository::sources).orElse(null);
         boolean changed=published==null||!new HashSet<>(ids(current)).equals(new HashSet<>(ids(published)));
-        return PhanCongTongHopCoverage.tinh(year,classes,sources,repository.lines(ids(sources)),published)
+        return PhanCongTongHopCoverage.tinh(year,classes,current,linesInScope(classes,repository.lines(ids(current))),published)
             .voiDieuKien(pending.orElse(null),changed,returned);
     }
     private static List<String> ids(List<NguonKhoaDTO> sources){return sources.stream().map(NguonKhoaDTO::maDanhSachKhoa).toList();}
-    public Page<DongTongHopLopDTO> chiTietLop(Actor actor,long id,String faculty,PageQuery query){visible(actor,locked(id,null,null));return reference.chiTietLop(id,faculty,query);}
+    public Page<DongTongHopLopDTO> chiTietLop(Actor actor,long id,String faculty,PageQuery query){
+        var root=visible(actor,locked(id,null,null));
+        var classes=archived(root)?data(root).classes():reference.lopTheoHocKy(root.getNamHoc(),root.getMaHocKy());
+        return reference.chiTietLop(id,classes,faculty,query);
+    }
     public DanhSachPhanCongTongHop visible(Actor actor,DanhSachPhanCongTongHop root){if(!actor.canView(root.getTrangThai()))throw notFound();return root;}
     public DanhSachPhanCongTongHop locked(long id,byte[] expected,String state){
         var r=repository.lock(id).orElseThrow(PhanCongTongHopFailure::notFound);
@@ -75,14 +82,14 @@ public final class PhanCongTongHopService {
         boolean returned=false;
         if(input.maDanhSachTruoc()!=null){var old=locked(input.maDanhSachTruoc(),null,null);
             if(!input.namHoc().equals(old.getNamHoc())||!Set.of("BI_TRA_LAI","CO_HIEU_LUC","DA_THAY_THE").contains(old.getTrangThai()))throw conflict("SHCN_NGUON_KE_THUA_KHONG_HOP_LE");returned="BI_TRA_LAI".equals(old.getTrangThai());}
-        if(!returned&&!sourcesChanged(input.namHoc()))throw conflict("SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA");
+        if(!returned&&!sourcesChanged(input.namHoc(),input.maHocKy()))throw conflict("SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA");
         var root=repository.create(DanhSachPhanCongTongHop.nhap(input.namHoc(),input.maHocKy(),next,input.maDanhSachTruoc(),actor.accountId(),input.ghiChu(),OffsetDateTime.now(clock)));
-        long id=root.getId();repository.sync(id,activeSources(input.namHoc()));repository.audit(actor.userId(),"SHCN_TONG_HOP_CREATE_DRAFT",id,input.ghiChu());return chiTiet(actor,id);
+        long id=root.getId();repository.sync(id,activeSources(input.namHoc(),input.maHocKy()));repository.audit(actor.userId(),"SHCN_TONG_HOP_CREATE_DRAFT",id,input.ghiChu());return chiTiet(actor,id);
     }
-    private List<NguonKhoaDTO> activeSources(String year){var faculties=reference.lopHoatDong().stream().map(LopThamChieu::maKhoa).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());return repository.currentSources(year).stream().filter(s->faculties.contains(s.maKhoa())).toList();}
-    private boolean sourcesChanged(String year){
+    private List<NguonKhoaDTO> activeSources(String year,String semester){var faculties=reference.lopTheoHocKy(year,semester).stream().map(LopThamChieu::maKhoa).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());return repository.currentSources(year).stream().filter(s->faculties.contains(s.maKhoa())).toList();}
+    private boolean sourcesChanged(String year,String semester){
         var effective=repository.effective(year);if(effective.isEmpty())return true;
-        var current=new HashSet<>(ids(activeSources(year)));var published=new HashSet<>(ids(repository.sources(effective.get())));
+        var current=new HashSet<>(ids(activeSources(year,semester)));var published=new HashSet<>(ids(repository.sources(effective.get())));
         return !current.equals(published);
     }
     private boolean canRepeatAfterReturn(DanhSachPhanCongTongHop root){
@@ -90,15 +97,39 @@ public final class PhanCongTongHopService {
         var previous=repository.lock(root.getMaDanhSachTruoc()).orElse(null);
         return previous!=null&&root.getNamHoc().equals(previous.getNamHoc())&&"BI_TRA_LAI".equals(previous.getTrangThai());
     }
-    public TongHopChiTietDTO luu(Actor actor,long id,Lenh input){var r=locked(id,input.expectedVersion(),"NHAP");reference.kiemTraHocKy(r.getNamHoc(),input.maHocKy());repository.save(id,input.expectedVersion(),input.maHocKy(),input.ghiChu(),OffsetDateTime.now(clock));repository.audit(actor.userId(),"SHCN_TONG_HOP_UPDATE_DRAFT",id,input.ghiChu());return chiTiet(actor,id);}
-    public TongHopChiTietDTO dongBo(Actor actor,long id,Lenh input){var r=locked(id,input.expectedVersion(),"NHAP");repository.sync(id,activeSources(r.getNamHoc()));repository.audit(actor.userId(),"SHCN_TONG_HOP_SYNC_FACULTIES",id,null);return chiTiet(actor,id);}
+    public TongHopChiTietDTO luu(Actor actor,long id,Lenh input){var r=locked(id,input.expectedVersion(),"NHAP");reference.kiemTraHocKy(r.getNamHoc(),input.maHocKy());boolean changedSemester=!Objects.equals(r.getMaHocKy(),input.maHocKy());repository.save(id,input.expectedVersion(),input.maHocKy(),input.ghiChu(),OffsetDateTime.now(clock));if(changedSemester)repository.sync(id,activeSources(r.getNamHoc(),input.maHocKy()));repository.audit(actor.userId(),"SHCN_TONG_HOP_UPDATE_DRAFT",id,input.ghiChu());return chiTiet(actor,id);}
+    public TongHopChiTietDTO dongBo(Actor actor,long id,Lenh input){var r=locked(id,input.expectedVersion(),"NHAP");repository.sync(id,activeSources(r.getNamHoc(),r.getMaHocKy()));repository.audit(actor.userId(),"SHCN_TONG_HOP_SYNC_FACULTIES",id,null);return chiTiet(actor,id);}
     public void xoa(Actor actor,long id,Lenh input){locked(id,input.expectedVersion(),"NHAP");repository.delete(id);repository.audit(actor.userId(),"SHCN_TONG_HOP_DELETE_DRAFT",id,null);}
     private record Data(List<LopThamChieu> classes,List<NguonKhoaDTO> sources,List<DongTongHopLopDTO> lines,TinhHinhKhoaDTO coverage) {}
+    private static List<DongTongHopLopDTO> linesInScope(List<LopThamChieu> classes,List<DongTongHopLopDTO> lines){
+        var faculties=new HashMap<String,String>();classes.forEach(c->faculties.put(c.maLop(),c.maKhoa()));
+        return lines.stream().filter(l->faculties.containsKey(l.maLop())&&Objects.equals(faculties.get(l.maLop()),l.maKhoa())).toList();
+    }
+    private static boolean archived(DanhSachPhanCongTongHop root){
+        return "CO_HIEU_LUC".equals(root.getTrangThai())||"DA_THAY_THE".equals(root.getTrangThai());
+    }
     private Data data(DanhSachPhanCongTongHop root){
-        var classes=reference.lopHoatDong();var current=repository.currentSources(root.getNamHoc());
+        var current=repository.currentSources(root.getNamHoc());
+        var attached=repository.sources(root.getId());
+        // Legacy faculty lists may exactly represent the signed semester. Only trust
+        // that reconstruction when its dataset matches the locked PDF's fingerprint.
+        if(archived(root)){
+            var document=repository.document(root);
+            if(document.isPresent()){
+                var original=reference.boSungTen(repository.lines(ids(attached)));
+                var saved=original.stream().map(l->new LopThamChieu(l.maLop(),l.tenLop(),l.maKhoa(),l.tenKhoa())).distinct().toList();
+                var candidate=assemble(root,saved,current,attached,original);
+                if(hash(root,candidate).equals(document.get().datasetHash()))return candidate;
+            }
+        }
+        var classes=reference.lopTheoHocKy(root.getNamHoc(),root.getMaHocKy());
+        var lines=reference.boSungTen(linesInScope(classes,repository.lines(ids(attached))));
+        return assemble(root,classes,current,attached,lines);
+    }
+    private Data assemble(DanhSachPhanCongTongHop root,List<LopThamChieu> classes,List<NguonKhoaDTO> current,
+                          List<NguonKhoaDTO> attached,List<DongTongHopLopDTO> lines){
         var names=new HashMap<String,String>();classes.forEach(c->{if(c.maKhoa()!=null)names.put(c.maKhoa(),c.tenKhoa());});
-        var sources=repository.sources(root.getId()).stream().map(s->new NguonKhoaDTO(s.maDanhSachKhoa(),s.maKhoa(),names.get(s.maKhoa()),s.phienBan(),s.trangThai(),s.ngayGuiChuyenVien(),current.stream().anyMatch(c->c.maKhoa().equals(s.maKhoa())&&!c.maDanhSachKhoa().equals(s.maDanhSachKhoa())))).toList();
-        var lines=reference.boSungTen(repository.lines(ids(sources)));
+        var sources=attached.stream().filter(s->names.containsKey(s.maKhoa())).map(s->new NguonKhoaDTO(s.maDanhSachKhoa(),s.maKhoa(),names.get(s.maKhoa()),s.phienBan(),s.trangThai(),s.ngayGuiChuyenVien(),current.stream().anyMatch(c->c.maKhoa().equals(s.maKhoa())&&!c.maDanhSachKhoa().equals(s.maDanhSachKhoa())))).toList();
         return new Data(classes,sources,lines,PhanCongTongHopCoverage.tinh(root.getNamHoc(),classes,sources,lines));
     }
     public TongHopChiTietDTO chiTiet(Actor actor,long id){
@@ -115,7 +146,7 @@ public final class PhanCongTongHopService {
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(Arrays.asList(PhanCongTongHopPdfGenerator.TEMPLATE_VERSION,root.getNamHoc(),root.getPhienBan(),root.getMaHocKy(),root.getGhiChu(),data.classes().stream().sorted(Comparator.comparing(LopThamChieu::maLop)).toList(),data.sources().stream().sorted(Comparator.comparing(NguonKhoaDTO::maKhoa)).toList(),data.lines().stream().sorted(Comparator.comparing(DongTongHopLopDTO::maKhoa).thenComparing(DongTongHopLopDTO::maLop)).toList()))));}catch(Exception e){throw unavailable();}
     }
     private Data ready(DanhSachPhanCongTongHop root){
-        if(!canRepeatAfterReturn(root)&&!sourcesChanged(root.getNamHoc()))throw conflict("SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA");
+        if(!canRepeatAfterReturn(root)&&!sourcesChanged(root.getNamHoc(),root.getMaHocKy()))throw conflict("SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA");
         var d=data(root);if(d.sources().stream().anyMatch(s->!"DA_GUI_CHUYEN_VIEN".equals(s.trangThai())||s.coBanMoiHon()))throw conflict("SHCN_NGUON_KHOA_DA_THAY_THE");
         if(!d.coverage().duDieuKienTrinh())throw new PhanCongTongHopFailure(409,"SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG",Map.of("cacKhoaThieu",d.coverage().cacKhoa().stream().filter(k->!k.daGui()).map(KhoaTienDoDTO::maKhoa).toList(),"cacLopThieu",d.coverage().cacKhoa().stream().flatMap(k->k.cacLopThieu().stream()).sorted().toList()));
         if(d.lines().stream().anyMatch(l->l.hoTenGvcn()==null||l.hoTenGvcn().isBlank()||l.tenKhoa()==null))throw conflict("SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");return d;

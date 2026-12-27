@@ -260,7 +260,8 @@ public final class AuthzEntryFilter extends OncePerRequestFilter {
                 loaded.l1Identity().toUserIdentity(),
                 loaded.authState().functions(),
                 catalogVersion,
-                loaded.l1Identity().authzVersion());
+                loaded.l1Identity().authzVersion(),
+                loaded.l1Identity().fullName());
         AuthzRequestContext.bind(request, context);
         filterChain.doFilter(request, response);
     }

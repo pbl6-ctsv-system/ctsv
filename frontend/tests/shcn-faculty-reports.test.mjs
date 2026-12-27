@@ -208,3 +208,10 @@ test('degraded report discovery is retryable and does not block a verified manag
   assert.equal(result.read,allowed);assert.equal(result.error,!allowed);assert.equal(result.sessionEnded,false);
  }
 });
+
+
+test('SK06 report timeout tells the user to read current state before continuing',()=>{
+ const error=new DOMException('signal timed out','TimeoutError');
+ assert.match(reportError(error),/Quá thời gian chờ/);
+ assert.doesNotMatch(reportError(error),/signal timed out/);
+});

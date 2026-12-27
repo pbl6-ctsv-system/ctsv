@@ -36,6 +36,11 @@ public final class PhatHanhDotService {
   var reasons=new ArrayList<String>();if("DA_PHAT_HANH".equals(root.getTrangThai()))reasons.add("SHCN_DOT_DA_PHAT_HANH");else if(!"DA_DUYET_KY".equals(root.getTrangThai()))reasons.add("STATE_CONFLICT");
   if(!repo.verifiedNotice(dot))reasons.add("SHCN_THONG_BAO_CHUA_DUYET_KY");
   var rows=repo.classes(dot);if(rows.isEmpty()||rows.stream().anyMatch(r->!r.scheduled()))reasons.add("SHCN_CHUA_DU_LICH_HOP");
+  if(reasons.isEmpty()&&dots.audienceChanged(dot,repo.source())){
+   var check=new KiemTra(Long.toString(dot),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),root.getTrangThai(),
+       false,List.of("SHCN_PHAM_VI_LOP_DA_THAY_DOI"),rows.size(),0,List.of());
+   return new Plan(check,rows,Map.of(),null,null);
+  }
   var template=templates.find(dot);boolean valid=template!=null&&"NHAP".equals(template.state());
   if(valid){try{validator.validate(new pbl6.ctsv.shcn.dotsinhhoat.dto.MauDtos.Draft(template.name(),templates.sections(template.id()),templates.administrative(template)));}catch(DotFailure e){valid=false;}}
   if(!valid)reasons.add("SHCN_CHUA_CO_MAU_BIEN_BAN");
@@ -49,7 +54,10 @@ public final class PhatHanhDotService {
    var people=new LinkedHashMap<Long,Recipient>();if(!missingTeacher)people.put(row.teacherUser(),new Recipient(row.teacherUser(),"GVCN"));
    if(leaders.size()==1)people.putIfAbsent(leaders.getFirst(),new Recipient(leaders.getFirst(),"LOP_TRUONG"));recipients.put(row.maLop(),people);
   }
-  if(!errors.isEmpty())reasons.add("SHCN_THIEU_TAI_KHOAN_PHAT_HANH");
+  // A missing president is reported so the faculty can follow up. Existing
+  // teachers and eligible students still receive the published schedule.
+  if(errors.stream().anyMatch(e->e.thieuTaiKhoanGvcn()||e.trungLopTruong()))
+   reasons.add("SHCN_THIEU_TAI_KHOAN_PHAT_HANH");
   var members=audience.projection(root.getMaHocKy()).members().stream().map(r->r.member()).filter(m->recipients.containsKey(m.classCode())).toList();
   var accounts=repo.studentAccounts(members.stream().map(m->m.studentId()).distinct().toList());var missing=new HashSet<Long>();
   for(var student:members){var user=accounts.get(student.studentId());if(user==null)missing.add(student.studentId());else recipients.get(student.classCode()).putIfAbsent(user,new Recipient(user,"SINH_VIEN"));}
