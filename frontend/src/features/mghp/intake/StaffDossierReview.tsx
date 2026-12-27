@@ -1,12 +1,13 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
 import {claimLabels,dateTime} from '../presentation.mjs';
 import {PdfViewer} from '../../../shared/ui/pdf';
-import {currentCheck,pdfAccepted,nextPendingPaper,approvalBlockers} from './review-model.mjs';
+import {currentCheck,pdfAccepted,nextPendingPaper,approvalBlockers,acceptPdfReview} from './review-model.mjs';
 import {OnlineChecklist,type OnlineChecklistView} from './OnlineChecklist';
 import {checklistReady,checklistRequest} from './checklist-model.mjs';
 import type {Dossier} from './dossier-types';
@@ -28,7 +29,8 @@ function failure(error:unknown){
  return errorMessage(error);
 }
 
-export function StaffDossierReview({client,application,rootTag,refresh,onSupplement,declaredNames}:{client:AuthClient;application:Dossier;rootTag:string|null;declaredNames?:Record<string,string|null>;
+export function StaffDossierReview({client,application,rootTag,refresh,onSupplement,declaredNames,section,onSectionChange,overview}:{client:AuthClient;application:Dossier;rootTag:string|null;declaredNames?:Record<string,string|null>;
+ section:'info'|'review';onSectionChange:(section:'info'|'review')=>void;overview:ReactNode;
  refresh:()=>Promise<void>;onSupplement:()=>void}) {
  const canReview=useMghpCan('mghp.record.review');
  const [review,setReview]=useState<Review|null>(null),[selected,setSelected]=useState('');
@@ -39,6 +41,8 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  const [labelError,setLabelError]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),running=useRef(false);
  const loadedApplication=useRef(''),[reviewTag,setReviewTag]=useState<string|null>(null);
+ const [reviewVisited,setReviewVisited]=useState(section==='review');
+ useEffect(()=>{if(section==='review')setReviewVisited(true);},[section]);
  useEffect(()=>{
   let live=true;setError('');
   // A check changes metadata, not PDF bytes. Keep the viewer mounted for this root,
@@ -63,6 +67,7 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  const loadingReview=reviewTag!==rootTag;
  const editable=canReview&&application.allowedActions?.includes('review_online')===true&&pending&&!locked&&!application.intakeSealed&&!loadingReview;
  const blockers=approvalBlockers(papers,(application.supplementRequests??[]).filter(s=>!s.evidenceContextId));
+ const paperReady=(p:Paper)=>pdfAccepted(p)&&!blockers.otherCheckIds.includes(p.id);
  const blocked=!papers.length||blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0||blockers.supplementIds.length>0||checklistDirty||!checklistReady(review?.onlineChecklist);
  const title=(p:Paper)=>application.documentRequirements?.find(r=>r.id===p.requirementId)?.name||p.documentNumber||'Minh chứng PDF';
  const lastCheck=(p:Paper)=>currentCheck(p,'content');
@@ -71,15 +76,13 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
   const response=await client.request('/api/ctsv/mghp/ho-so/'+application.id+'/dieu-kien-online',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':rootTag},body:JSON.stringify(checklistRequest(value,keys))});
   const saved=await response.json() as OnlineChecklistView;setReview(v=>v?{...v,onlineChecklist:saved}:v);await refresh();
  });}
- async function check(kind='content'){
+ async function check(){
   if(!paper||!rootTag||loadingReview)return;
-  const next=kind==='content'?nextPendingPaper(papers,paper.id):null;
+  const next=nextPendingPaper(papers,paper.id)??papers.find(p=>p.id!==paper.id&&blockers.otherCheckIds.includes(p.id))?.id??null;
   await run(async()=>{
-   const hardCopy=kind==='hard_copy';
-   await client.request('/api/ctsv/mghp/giay-to-da-nop/'+paper.id+(hardCopy?'/xac-nhan-ban-cung':'/kiem-tra'),{method:'POST',headers:{'Content-Type':'application/json','If-Match':rootTag},
-    body:JSON.stringify(hardCopy?{received:true,note:null}:{kind,result:'pass',note:null,replacesCheckId:currentCheck(paper,kind)?.id??null})});
-   await refresh();if(next)setSelected(next);
-   setMessage(kind==='content'?(next?'Đã đồng ý PDF. Đang xem giấy tờ chưa đồng ý tiếp theo.':'Đã đồng ý PDF. Không còn giấy tờ chưa đồng ý.'):'Đã xác nhận kiểm tra giấy tờ.');
+   try{await acceptPdfReview(client,application.id,paper,rootTag);}finally{await refresh();}
+   if(next)setSelected(next);
+   setMessage(next?'Đã đồng ý PDF. Đang xem giấy tờ cần kiểm tra tiếp theo.':'Đã đồng ý PDF. Không còn giấy tờ chưa đồng ý.');
   });
  }
  async function conclude(){
@@ -91,29 +94,29 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  }
  const responded=application.supplementRequests?.find(s=>!s.evidenceContextId&&s.status==='responded');
  return <section className={styles.taskGroup} aria-label="Xử lý hồ sơ chuyên viên" aria-busy={busy}>
-  {error&&<Alert>{error}</Alert>}{message&&<p className={styles.success} role="status">{message}</p>}
+  <nav id={'staff-overview-'+application.id} className={styles.tabs+' '+styles.overviewTabs} aria-label="Các phần tổng quan"><button type="button" aria-pressed={section==='info'} onClick={()=>onSectionChange('info')}>Thông tin hồ sơ</button><button type="button" aria-pressed={section==='review'} onClick={()=>onSectionChange('review')}>Kiểm tra PDF &amp; kết luận</button></nav>
+  {error&&<Alert>{error}</Alert>}{message&&<ActionFeedback>{message}</ActionFeedback>}
   {loadingReview&&<p role="status">Đang cập nhật thông tin kiểm tra hồ sơ…</p>}
   {responded&&<aside className={styles.requestNote}><strong>Sinh viên đã trả lời yêu cầu bổ sung lần {responded.roundNumber}</strong><p>{responded.reason}</p><span>Nhận phản hồi: {dateTime(responded.respondedAt)}</span></aside>}
-  <details className={styles.disclosure}><summary>Đối chiếu thông tin sinh viên</summary><section className={styles.contentBlock}>
+  <div className={styles.overviewPage} hidden={section!=='info'} aria-label="Thông tin hồ sơ">
+  <details className={styles.disclosure} open><summary>Thông tin sinh viên</summary><section className={styles.contentBlock}>
    {labelError&&<p role="status">Chưa đọc được tên danh mục; đang hiển thị giá trị nguồn gốc. Đọc lại hồ sơ để thử lại.</p>}
    {!review?<p role="status">Đang đọc thông tin đối chiếu…</p>:<div className={styles.reviewTable}><table><thead><tr><th>Thông tin</th><th>Đã kê khai</th><th>Nguồn đào tạo</th><th>Kết quả</th></tr></thead>
-    <tbody>{review.comparisons.map(c=><tr key={c.field}><th>{claimLabels[c.field as keyof typeof claimLabels]??c.field}</th><td>{comparisonValue(c.field,c.declaredValue,true)}</td><td>{comparisonValue(c.field,c.sourceValue)}</td><td>{{trung_khop:'Trùng khớp',khac_biet:'Cần đối chiếu',khong_co_nguon:'Chưa có nguồn'}[c.status??'']??'Chưa xác định'}</td></tr>)}</tbody></table></div>}
+    <tbody>{review.comparisons.map(c=><tr key={c.field} className={c.status!=='trung_khop'?styles.comparisonDifference:undefined} data-comparison={c.status==='khac_biet'?'different':c.status==='trung_khop'?'matching':'unavailable'}><th>{claimLabels[c.field as keyof typeof claimLabels]??c.field}</th><td>{comparisonValue(c.field,c.declaredValue,true)}</td><td>{comparisonValue(c.field,c.sourceValue)}</td><td>{{trung_khop:'Trùng khớp',khac_biet:'Cần đối chiếu',khong_co_nguon:'Chưa có nguồn'}[c.status??'']??'Chưa xác định'}</td></tr>)}</tbody></table></div>}
   </section></details>
+  {overview}
+  <div className={styles.overviewFooter}><button type="button" className="primary" onClick={()=>onSectionChange('review')}>Tiếp tục kiểm tra PDF <span aria-hidden="true">→</span></button></div>
+  </div>
+  {(reviewVisited||section==='review')&&<div className={styles.overviewPage} hidden={section!=='review'} aria-label="Kiểm tra PDF và kết luận">
   <div className={styles.reviewLayout}><section id={'review-pdf-'+application.id} className={styles.contentBlock}><h3>Kiểm tra PDF</h3><p className={styles.muted}>Kiểm tra từng PDF trước khi duyệt hồ sơ.</p>
-   <p role="status" className={styles.reviewProgress}>{papers.filter(pdfAccepted).length} / {papers.length} giấy tờ đã đồng ý nội dung</p>
-   <div className={styles.paperChoices}>{papers.map((p,index)=><button type="button" disabled={busy} aria-pressed={paper?.id===p.id} data-review-state={pdfAccepted(p)?'accepted':'pending'} key={p.id} onClick={()=>{setSelected(p.id);setError('');}}>
-    <span>{index+1}. {title(p)}</span><small>{pdfAccepted(p)?'✓ Đã đồng ý PDF':lastCheck(p)?'! Cần kiểm tra lại':'○ Chưa đồng ý PDF'}</small></button>)}</div>
+   <p role="status" className={styles.reviewProgress}>{papers.filter(paperReady).length} / {papers.length} giấy tờ đã đồng ý nội dung</p>
+   <div className={styles.paperChoices}>{papers.map((p,index)=><button type="button" disabled={busy} aria-pressed={paper?.id===p.id} data-review-state={paperReady(p)?'accepted':'pending'} key={p.id} onClick={()=>{setSelected(p.id);setError('');}}>
+    <span>{index+1}. {title(p)}</span><small>{paperReady(p)?'✓ Đã đồng ý PDF':lastCheck(p)?'! Cần kiểm tra lại':'○ Chưa đồng ý PDF'}</small></button>)}</div>
    {paper&&<><PdfViewer client={client} fileId={paper.fileId} title={title(paper)}/>
     {editable&&<div className={styles.reviewActions}><div className={styles.actions}>
-     <button type="button" className="primary" disabled={busy||pdfAccepted(paper)} onClick={()=>void check()}>{pdfAccepted(paper)?'Đã đồng ý PDF':'Đồng ý PDF'}</button>
+     <button type="button" className="primary" disabled={busy||paperReady(paper)} onClick={()=>void check()}>{paperReady(paper)?'Đã đồng ý PDF':'Đồng ý PDF'}</button>
      <button type="button" disabled={busy} onClick={onSupplement}>Yêu cầu bổ sung</button></div></div>}
-    {editable&&<details className={styles.disclosure} open={blockers.otherCheckIds.includes(paper.id)}><summary>Kiểm tra điều kiện giấy tờ khác</summary>
-     <p className={styles.muted}>Chỉ xác nhận mục đã kiểm tra. Nếu giấy chưa phù hợp, yêu cầu bổ sung.</p>
-     <div className={styles.checkOptions}>{[['form','Hình thức giấy tờ'],['validity','Thời hạn giấy tờ'],['subject','Đúng chủ thể']].map(([kind,label])=>{
-      const checked=['pass','not_applicable','received'].includes(currentCheck(paper,kind)?.result??'');
-      return <div key={kind}><span>{label}</span><button type="button" disabled={busy||loadingReview||checked} onClick={()=>void check(kind)}>{checked?'✓ Đã xác nhận':'Xác nhận'}</button></div>;
-     })}</div>
-    </details>}
+    {editable&&<p className={styles.muted}>Đồng ý PDF xác nhận nội dung, hình thức, thời hạn và đúng chủ thể của giấy tờ.</p>}
    </>}
    {review&&!papers.length&&<p>Không có PDF trong bản nộp mới nhất.</p>}
   </section>
@@ -127,6 +130,8 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
    </div>:<p>Hồ sơ đang ở trạng thái kết thúc hoặc chưa đủ điều kiện thao tác; không sửa kết luận tại đây.</p>}
 
   </section>
+  <div className={styles.overviewFooter}><button type="button" onClick={()=>onSectionChange('info')}>← Về thông tin hồ sơ</button></div>
+  </div>}
   <dialog className={styles.confirmDialog} ref={dialog} aria-labelledby="disposition-title" onCancel={e=>{e.preventDefault();if(!busy)setDecision(null);}}>
    <h3 id="disposition-title">{decision==='approved'?'Duyệt hồ sơ online này?':'Từ chối hồ sơ này?'}</h3>
    {decision==='rejected'&&<label className={styles.reviewActions}>Lý do từ chối hồ sơ<textarea required maxLength={4000} value={reason} onChange={e=>{setReason(e.currentTarget.value);setError('');}}/></label>}

@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { EditorialTabs, SideInspector, StatePanel, StatusTag, kitStyles } from '../../../shared/ui/kit';
 import { Icon } from '../../../shared/ui/Icon';
@@ -123,9 +124,9 @@ function EffectivePermissionSummary({ data, open, onToggle }: {
   open: boolean;
   onToggle: (open: boolean) => void;
 }) {
-  const permissions = { ...data.managementPermissions };
-  if (data.platformPermissions.length) permissions.CTSV = data.platformPermissions;
-  const modules = sortModuleCodes(Object.keys(permissions));
+  const permissions: Record<string, string[]> = { ...data.managementPermissions, CTSV: data.platformPermissions };
+  for (const code of Object.keys(permissions)) permissions[code] = permissions[code].filter(isAdminPermissionVisible);
+  const modules = sortModuleCodes(Object.keys(permissions).filter(code => permissions[code].length > 0));
   if (!modules.length) return null;
 
   return (

@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { ConfirmReasonDialog } from './AuthzAdminComponents';
@@ -63,11 +64,11 @@ export function GrantInspector({
   const shownName = displayIdentityName(current.fullName, current.email, current.userId);
   const shownEmail = current.email;
   const shownStatus = activeDetail?.effectiveBreakdown.grantStatus ?? grant.grantStatus;
-  const deniedCodes = activeDetail?.effectiveBreakdown.deniedPermissions ?? [];
-  const inactiveDeniedCodes = activeDetail?.effectiveBreakdown.inactiveDeniedPermissions ?? [];
-  const killSwitchedCodes = activeDetail?.effectiveBreakdown.killSwitchedPermissions ?? [];
-  const effectiveCodes = activeDetail?.effectiveBreakdown.effectivePermissions ?? [];
-  const projectedCodes = activeDetail?.effectiveBreakdown.projectedPermissions ?? [];
+  const deniedCodes = (activeDetail?.effectiveBreakdown.deniedPermissions ?? []).filter(isAdminPermissionVisible);
+  const inactiveDeniedCodes = (activeDetail?.effectiveBreakdown.inactiveDeniedPermissions ?? []).filter(isAdminPermissionVisible);
+  const killSwitchedCodes = (activeDetail?.effectiveBreakdown.killSwitchedPermissions ?? []).filter(isAdminPermissionVisible);
+  const effectiveCodes = (activeDetail?.effectiveBreakdown.effectivePermissions ?? []).filter(isAdminPermissionVisible);
+  const projectedCodes = (activeDetail?.effectiveBreakdown.projectedPermissions ?? []).filter(isAdminPermissionVisible);
 
   const cancelling = confirm?.target.effectiveBreakdown.grantStatus === 'SCHEDULED';
   const confirmLabel = confirm?.restore ? 'Bỏ chặn riêng' : cancelling ? 'Hủy lịch cấp' : 'Thu hồi quyền';

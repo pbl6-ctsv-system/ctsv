@@ -1,10 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mghpManagementMenus,mghpLegacyTarget} from '../src/features/mghp/api/navigation.mjs';
 test('CV, PP/PHT and Admin menus follow effective permissions',()=>{
- const labels=permissions=>mghpManagementMenus.filter(m=>m.requiredPermissions.some(p=>permissions.includes(p))).map(m=>m.view);
- assert.deepEqual(labels(['mghp.signing.read','mghp.report.summary','mghp.notification.read']),['signing','statistics','inbox']);
+ const labels=permissions=>mghpManagementMenus.filter(m=>!m.hideFromNavigation&&m.requiredPermissions.some(p=>permissions.includes(p))).map(m=>m.view);
+ // The approved round workspace is now the entry for permitted tabs, including signing-only users.
+ assert.deepEqual(labels(['mghp.signing.read','mghp.report.summary','mghp.notification.read']),['rounds','statistics','inbox']);
  assert.deepEqual(labels(['ctsv.signing.support']),[]);
- assert.ok(labels(['mghp.record.read']).includes('evidence'));assert.ok(labels(['mghp.record.read']).includes('evaluations'));
+ assert.ok(labels(['mghp.record.read']).includes('evidence'));assert.ok(labels(['mghp.record.read']).includes('rounds'));
+ assert.ok(mghpManagementMenus.find(m=>m.view==='evaluations').requiredPermissions.includes('mghp.record.read'));
 });
 test('Legacy deep links retain dossier/round query without mounting an old permission probe',()=>{
  const snapshot={managementPermissions:{MGHP:['mghp.record.read','mghp.round.read']}};

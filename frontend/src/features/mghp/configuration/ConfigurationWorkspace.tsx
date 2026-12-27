@@ -1,6 +1,8 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {ContinuationPicker} from '../continuation/ContinuationPicker';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
+import {useBoundRound} from '../round-workspace/context.mjs';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {archiveEnabled} from './archive/model.mjs';
 const RoundArchive=lazy(()=>import('./archive/RoundArchive').then(m=>({default:m.RoundArchive})));
@@ -14,7 +16,7 @@ import {RoundPolicySelection} from './RoundPolicySelection';
 import {StudentRoundDetails} from './StudentRoundDetails';
 import {Icon} from '../../../shared/ui/Icon';
 import styles from './ConfigurationWorkspace.module.css';
-import {displayName,dateTime,submissionWindow} from '../presentation.mjs';
+import {displayName,dateTime} from '../presentation.mjs';
 type Item=Record<string,any>;type Mode='policies'|'rounds';
 const BASE='/api/ctsv/mghp';
 const labels:Record<string,string>={name:'Tên',rate:'Tỷ lệ miễn giảm (0 đến 1)',scopeCode:'Phạm vi hưởng',effectiveFrom:'Ngày bắt đầu hiệu lực',effectiveUntil:'Ngày kết thúc hiệu lực',legalBasis:'Căn cứ pháp lý',ruleVersion:'Mã phiên bản quy tắc',benefitDuration:'Thời hạn hưởng',tiePriority:'Ưu tiên cùng mức',documentNumber:'Số văn bản',article:'Điều khoản',sourceUrl:'Đường dẫn căn cứ',evidenceUpdateMode:'Chu kỳ cập nhật minh chứng',evidenceUpdateGuidance:'Hướng dẫn cập nhật minh chứng',minimumAge:'Tuổi tối thiểu',maximumAge:'Tuổi tối đa',ageReferenceRule:'Hướng dẫn mốc tuổi',firstDegreeRequired:'Yêu cầu văn bằng thứ nhất',code:'Mã',assessmentGuidance:'Hướng dẫn xét',required:'Bắt buộc',conditional:'Có điều kiện áp dụng',applicabilityGuidance:'Hướng dẫn áp dụng',order:'Thứ tự',minimumRequired:'Số giấy tối thiểu đạt',type:'Loại giấy',hardCopyRequired:'Đối chiếu bản giấy',maxAgeDays:'Tuổi tối đa giấy (ngày)',certifiedCopyRequired:'Bản sao chứng thực',stampRequired:'Dấu xác nhận',confirmationContent:'Nội dung xác nhận',confirmingAuthority:'Cơ quan xác nhận',reviewGuidance:'Hướng dẫn kiểm tra',evidenceSubject:'Chủ thể minh chứng',semesterId:'Học kỳ',description:'Mô tả',opensAt:'Mở nhận lúc',submissionDeadline:'Hạn nộp',reviewDeadline:'Hạn rà soát',allowRetroactive:'Tiếp nhận đề nghị kỳ trước'};
@@ -31,7 +33,8 @@ function Field({field,value,onChange,disabled=false,prefix='',choices}:{field:st
  if(disabled)return <div className={styles.field}><span className={styles.status}>{label}</span><strong>{value===null||value===undefined?'Chưa xác định':field==='rate'?new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:3}).format(Number(value)):booleans.has(field)?(value?'Có':'Không'):['opensAt','submissionDeadline','reviewDeadline'].includes(field)?dateTime(value):field.startsWith('effective')?new Intl.DateTimeFormat('vi-VN').format(new Date(String(value)+'T00:00:00')):options?.[value]??String(value)}</strong></div>;
  return <label className={styles.field}><span>{label}</span>{input}</label>;
 }
-export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;mode:Mode;manager:boolean}){
+export function ConfigurationWorkspace({client,mode,manager,roundId,onOpenRound,embedded=false}:{client:AuthClient;mode:Mode;manager:boolean;roundId?:string;onOpenRound?:(id:string)=>void;embedded?:boolean}){
+ const boundRound=useBoundRound();
  const[policySelectionInvalid,setPolicySelectionInvalid]=useState(true);
  const[items,setItems]=useState<Item[]>([]),[policies,setPolicies]=useState<Item[]>([]),[semesters,setSemesters]=useState<Item[]>([]),[versions,setVersions]=useState<Item[]>([]),[selectedPolicy,setSelectedPolicy]=useState('');
  const[record,setRecord]=useState<Item|null>(null),[form,setForm]=useState<Item>(mode==='policies'?emptyPolicy():emptyRound()),[tag,setTag]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(''),[page,setPage]=useState(0),[total,setTotal]=useState(0),[semesterFilter,setSemesterFilter]=useState(''),[evidence,setEvidence]=useState(''),[reason,setReason]=useState(''),[newForm,setNewForm]=useState(false);
@@ -43,7 +46,7 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
  const [formTab,setFormTab]=useState(0);
  const archived=archiveEnabled(record,manager)&&!policyMode;
  const restoreGeneration=useRef(0);
- useEffect(()=>{const id=new URLSearchParams(window.location.search).get('archiveRound');if(!manager||policyMode||!id||!(/^[1-9]\d*$/.test(id)))return;let live=true;const generation=restoreGeneration.current;const abort=new AbortController();void client.request(BASE+'/dot-xet/'+id,{signal:abort.signal}).then(async response=>({data:await response.json(),tag:response.headers.get('ETag')??''})).then(({data,tag})=>{if(live&&generation===restoreGeneration.current){setRecord(data);setForm(roundContent(data));setTag(tag);setNewForm(false);}}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;abort.abort();};},[client,manager,policyMode,canConfigRead]);
+ useEffect(()=>{const id=roundId??new URLSearchParams(window.location.search).get('archiveRound');if(!manager||policyMode||!id||!(/^[1-9]\d*$/.test(id)))return;let live=true;const generation=restoreGeneration.current;const abort=new AbortController();void client.request(BASE+'/dot-xet/'+id,{signal:abort.signal}).then(async response=>({data:await response.json(),tag:response.headers.get('ETag')??''})).then(({data,tag})=>{if(live&&generation===restoreGeneration.current){setRecord(data);setForm(roundContent(data));setTag(tag);setNewForm(false);}}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;abort.abort();};},[client,manager,policyMode,canConfigRead,roundId]);
  async function run(action:()=>Promise<void>){setBusy(true);setError('');setSuccess('');try{await action();}catch(e){setError(message(e));}finally{setBusy(false);}}
  async function request(method:string,path:string,body?:unknown,match?:string){return client.request(BASE+path,{method,headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(match?{'If-Match':match}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});}
  async function loadList(p=page,filter=semesterFilter,year=academicYear,round=roundFilter){const path=policyMode?'/chinh-sach':'/dot-xet?page='+p+'&size=20'+(filter?'&semesterId='+encodeURIComponent(filter):'')+(year?'&academicYear='+encodeURIComponent(year):'')+(round?'&roundId='+round:'');const r=await request('GET',path);const data=await r.json();setItems(policyMode?data:data.items);if(!policyMode)setTotal(data.totalElements);}
@@ -63,7 +66,13 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
   return()=>{live=false;};
  },[client,manager,policyMode,canConfigRead]);
  async function readPolicy(id:string){const r=await request('GET','/phien-ban-chinh-sach/'+id);const data=await r.json();setRecord(data);setForm(policyContent(data));setTag(r.headers.get('ETag')??'');setNewForm(false);setSuccess('Đã đọc phiên bản chính sách.');}
- async function readRound(id:string){restoreGeneration.current++;const r=await request('GET','/dot-xet/'+id);const data=await r.json();setRecord(data);setForm(roundContent(data));setTag(r.headers.get('ETag')??'');setNewForm(false);setSuccess('Đã đọc đợt xét.');}
+ async function readRound(id:string){
+  if(onOpenRound&&!roundId){onOpenRound(id);return;}
+  restoreGeneration.current++;
+  const r=await request('GET','/dot-xet/'+id),data=await r.json();
+  setRecord(data);setForm(roundContent(data));setTag(r.headers.get('ETag')??'');setNewForm(false);
+  boundRound?.onChanged?.();setSuccess('Đã đọc đợt xét.');
+ }
  async function choosePolicy(id:string){setSelectedPolicy(id);setRecord(null);setNewForm(false);const r=await request('GET','/chinh-sach/'+id+'/phien-ban');setVersions(await r.json());}
  async function save(){if(!policyMode&&policySelectionInvalid)throw new Error('Chọn đủ phiên bản chính sách.');const path=policyMode?(newForm?'/chinh-sach/'+selectedPolicy+'/phien-ban':'/phien-ban-chinh-sach/'+record!.id):(newForm?'/dot-xet':'/dot-xet/'+record!.id);const r=await request(newForm?'POST':'PUT',path,policyMode?policyContent(form):roundContent(form),newForm?undefined:tag);const data=await r.json();if(policyMode){await choosePolicy(selectedPolicy);await readPolicy(data.id);}else{await loadList();await readRound(data.id);}setSuccess('Đã lưu. Dữ liệu được đọc lại từ hệ thống.');}
  async function transition(action:string){
@@ -75,7 +84,7 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
    const versionsResponse=await request('GET','/chinh-sach/'+data.policyId+'/phien-ban');
    setVersions(await versionsResponse.json());
   }else await loadList();
-  setSuccess('Đã cập nhật trạng thái.');
+  boundRound?.onChanged?.();setSuccess('Đã cập nhật trạng thái.');
  }
  function change(field:string,value:any){setForm(f=>({...f,[field]:value}));}
  const editable=canManage&&(newForm||record?.status==='draft'&&!record?.configLockedAt);
@@ -90,36 +99,36 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
   {title:'Tiếp nhận đề nghị kỳ trước',keys:['allowRetroactive']},
  ];
  function arrayChange(key:string,index:number,field:string,value:any){setForm(f=>({...f,[key]:f[key].map((item:Item,i:number)=>i===index?{...item,[field]:value}:item)}));}
+ if(manager&&!policyMode&&roundId&&!record)return <section aria-label="Thông tin đợt xét" aria-busy={!error}>{error?<Alert>{error} <Button onClick={()=>void run(()=>readRound(roundId))}>Thử lại</Button></Alert>:<p role="status">Đang đọc thông tin đợt…</p>}</section>;
  if(!manager&&!policyMode)return <section className={styles.studentPage} aria-label="Đợt xét MGHP" aria-busy={busy}>
   <header className={styles.pageHead}><h1>Đợt tiếp nhận</h1><div className={styles.actions}>
    {record&&<Button variant="secondary" disabled={busy} onClick={()=>{setRecord(null);setError('');setSuccess('');}}><Icon name="chevron-left" size={16}/>Về danh sách</Button>}
    <Button variant="secondary" disabled={busy} onClick={()=>void run(()=>record?readRound(record.id):loadList())}><Icon name="refresh" size={16}/>{record?'Đọc lại đợt':'Tải lại danh sách'}</Button>
   </div></header>
-  {error&&<Alert>{error}</Alert>}{success&&<p role="status" className={styles.success}>{success}</p>}{busy&&<p role="status">Đang tải đợt tiếp nhận…</p>}
+  {error&&<Alert>{error}</Alert>}{success&&<ActionFeedback>{success}</ActionFeedback>}{busy&&<p role="status">Đang tải đợt tiếp nhận…</p>}
   {!record?<>
-   <section className={styles.studentFilters}><RoundFilterBar client={client} value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}} disabled={busy} onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}/></section>
-   <p className={styles.studentCount}>{total} đợt tiếp nhận</p>
+   <section className={styles.studentFilters}><RoundFilterBar client={client} value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}} disabled={busy} onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}/><p className={styles.studentCount}>{total} đợt tiếp nhận</p></section>
    {!busy&&!items.length&&!error&&<div className={styles.empty}><Icon name="calendar" size={32}/><h2>Chưa có đợt tiếp nhận phù hợp</h2><p>Thử chọn đợt khác hoặc quay lại sau để xem lịch nhận hồ sơ.</p></div>}
-   <ul className={styles.studentRounds}>{items.map(item=>{const window=submissionWindow(item);return <li className={styles.studentRound} key={item.id}>
-    <div className={styles.studentRoundHead}><span className={styles.badge} data-state={item.status}>{stateLabel[item.status]??'Chưa xác minh'}</span><span className={styles.studentCount}>{item.code}</span></div>
-    <h2>{displayName(item.name,item.code)}</h2><p className={styles.status}>{semesterChoices[item.semesterId]??'Chưa có thông tin học kỳ'}</p>
+   <ul className={styles.studentRounds}>{items.map(item=><li className={styles.studentRound} key={item.id}>
+    <div className={styles.studentRoundName}><h2>{displayName(item.name,item.code)}</h2><p className={styles.status}>{semesters.find(s=>String(s.id)===String(item.semesterId))?.name||'Chưa có thông tin học kỳ'}</p></div>
+    <span className={styles.badge} data-state={item.status}>{stateLabel[item.status]??'Chưa xác minh'}</span>
     <dl className={styles.studentDates}><div><dt>Mở nhận hồ sơ</dt><dd>{dateTime(item.opensAt)}</dd></div><div><dt>Hạn nộp hồ sơ</dt><dd>{dateTime(item.submissionDeadline)}</dd></div></dl>
-    <div className={styles.studentRoundFoot}><span>{window.label}</span><Button disabled={busy} variant="secondary" onClick={()=>void run(()=>readRound(item.id))}>Xem đợt <Icon name="arrow" size={16}/></Button></div>
-   </li>;})}</ul>
+    <Button disabled={busy} variant="secondary" onClick={()=>void run(()=>readRound(item.id))}>Xem đợt <Icon name="arrow" size={16}/></Button>
+   </li>)}</ul>
    <div className={styles.pagination}><span>{total} đợt · Trang {page+1}</span><div className={styles.actions}><Button variant="secondary" disabled={busy||page===0} onClick={()=>{setPage(p=>p-1);void run(()=>loadList(page-1));}}>Trang trước</Button><Button variant="secondary" disabled={busy||(page+1)*20>=total} onClick={()=>{setPage(p=>p+1);void run(()=>loadList(page+1));}}>Trang sau</Button></div></div>
   </>:<section className={styles.studentRoundDetail}><StudentRoundDetails key={record.id} client={client} round={record as Parameters<typeof StudentRoundDetails>[0]['round']} status={stateLabel[record.status]??'Chưa xác minh'} semester={semesterChoices[record.semesterId]}/></section>}
  </section>;
  if(manager&&!policyMode)return <section className={styles.page+' '+styles.management} aria-label="Đợt xét MGHP" aria-busy={busy}>
-  {!archived&&<header className={styles.pageHead}><div>{(record||newForm)&&<button className={styles.backLink} disabled={busy} onClick={()=>{setRecord(null);setContinuation(false);setNewForm(false);setSuccess('');setError('');}}><Icon name="chevron-left" size={15}/>Về danh sách đợt</button>}<h1>{newForm?'Tạo đợt xét':record?displayName(record.name,record.code):'Đợt xét MGHP'}</h1><p className={styles.status}>{record?<><span className={styles.code}>{record.code}</span><span className={styles.badge} data-state={record.status}>{stateLabel[record.status]}</span></>:newForm?'Thiết lập thông tin, lịch trình và chính sách áp dụng.':total+' đợt xét'}</p></div>
+  {!archived&&<header className={styles.pageHead}><div>{!embedded&&(record||newForm)&&<button className={styles.backLink} disabled={busy} onClick={()=>{setRecord(null);setContinuation(false);setNewForm(false);setSuccess('');setError('');}}><Icon name="chevron-left" size={15}/>Về danh sách đợt</button>}<h1 data-round-info-heading={embedded||undefined}>{newForm?'Tạo đợt xét':record?displayName(record.name,record.code):'Đợt xét MGHP'}</h1><p hidden={embedded} className={styles.status}>{record?<><span className={styles.code}>{record.code}</span><span className={styles.badge} data-state={record.status}>{stateLabel[record.status]}</span></>:newForm?'Thiết lập thông tin, lịch trình và chính sách áp dụng.':total+' đợt xét'}</p></div>
    <div className={styles.actions}>{!record&&!newForm?<><Button variant="secondary" disabled={busy} onClick={()=>run(()=>loadList())}><Icon name="refresh" size={15}/>Tải lại</Button>{canManage&&<Button disabled={busy} onClick={()=>{restoreGeneration.current++;setRecord(null);setForm(emptyRound());setTag('');setNewForm(true);setFormTab(0);setError('');setSuccess('');}}><Icon name="plus" size={16}/>Tạo đợt xét</Button>}</>:record&&<><Button variant="secondary" disabled={busy} onClick={()=>run(()=>readRound(record.id))}><Icon name="refresh" size={15}/>Đọc lại dữ liệu</Button>{canReview&&<Button variant="secondary" disabled={busy} onClick={()=>setContinuation(v=>!v)}>Lấy hồ sơ chờ xét đợt sau</Button>}</>}</div>
   </header>}
-  {error&&<Alert>{error}</Alert>}{success&&!archived&&<p role="status" className={styles.success}>{success}</p>}{busy&&<p role="status" className={styles.status}>Đang tải hoặc xử lý…</p>}
+  {error&&<Alert>{error}</Alert>}{success&&!archived&&<ActionFeedback>{success}</ActionFeedback>}{busy&&<p role="status" className={styles.status}>Đang tải hoặc xử lý…</p>}
   {!record&&!newForm&&<section className={styles.listPanel}><div className={styles.filterPanel}><RoundFilterBar client={client} value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}} disabled={busy} onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}/></div>
    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Mã đợt</th><th>Tên đợt xét</th><th>Học kỳ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><span className={styles.code}>{item.code}</span></td><td>{displayName(item.name,item.code)}</td><td>{semesterChoices[item.semesterId]??'—'}</td><td><span className={styles.badge} data-state={item.status}>{stateLabel[item.status]??'Chưa xác minh'}</span></td><td><Button disabled={busy} variant="secondary" onClick={()=>{setFormTab(0);void run(()=>readRound(item.id));}}>Xem đợt</Button></td></tr>)}</tbody></table></div>
    {!busy&&items.length===0&&!error&&<div className={styles.empty}><Icon name="calendar" size={30}/><h3>Chưa có đợt xét</h3><p>{roundFilter?'Thử chọn đợt khác trong bộ lọc.':'Tạo đợt xét để thiết lập lịch tiếp nhận và chính sách áp dụng.'}</p></div>}
    <div className={styles.pagination}><span>{total} đợt · Trang {page+1}</span><div className={styles.actions}><Button variant="secondary" disabled={busy||page===0} onClick={()=>{setPage(p=>p-1);void run(()=>loadList(page-1));}}>Trang trước</Button><Button variant="secondary" disabled={busy||(page+1)*20>=total} onClick={()=>{setPage(p=>p+1);void run(()=>loadList(page+1));}}>Trang sau</Button></div></div>
   </section>}
-  {archived&&record&&<Suspense fallback={<p role="status">Đang mở lưu trữ đợt…</p>}><RoundArchive key={record.id} client={client} roundId={record.id} onBack={()=>{setRecord(null);setSuccess('');setError('');}}/></Suspense>}
+  {archived&&record&&<Suspense fallback={<p role="status">Đang mở lưu trữ đợt…</p>}><RoundArchive key={record.id} client={client} roundId={record.id} embedded={embedded} onBack={()=>{setRecord(null);setSuccess('');setError('');}}/></Suspense>}
   {continuation&&record&&!archived&&<ContinuationPicker key={record.id} client={client} round={{id:record.id,name:record.name}} onClose={()=>setContinuation(false)} onReceived={async()=>{await Promise.all([loadList(),readRound(record.id)]);}}/>}
   {!archived&&!continuation&&(record||newForm)&&<>
    <section className={styles.formPanel}><nav className={styles.tabs} aria-label="Cấu hình đợt xét">{['Thông tin đợt','Lịch trình','Chính sách áp dụng'].map((title,i)=><button key={title} aria-current={formTab===i?'page':undefined} onClick={()=>setFormTab(i)}><span className={styles.stepNumber}>{i+1}</span>{title}</button>)}</nav>
@@ -137,7 +146,7 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
   </>}
  </section>;
  return <section className={styles.page} aria-label={policyMode?'Quản lý chính sách MGHP':'Đợt xét MGHP'}><h1>{policyMode?'Chính sách miễn giảm học phí':manager&&record?'Chi tiết đợt xét':'Đợt xét miễn giảm học phí'}</h1>{manager&&!archived&&null}
-  {busy&&<p role="status">Đang tải hoặc xử lý…</p>}{error&&<Alert>{error}</Alert>}{success&&!archived&&<p role="status" className={styles.success}>{success}</p>}
+  {busy&&<p role="status">Đang tải hoặc xử lý…</p>}{error&&<Alert>{error}</Alert>}{success&&!archived&&<ActionFeedback>{success}</ActionFeedback>}
   {!archived&&<div className={styles.toolbar}>{manager&&canReview&&!policyMode&&record&&record.status!=='completed'&&<Button variant="secondary" disabled={busy} onClick={()=>setContinuation(v=>!v)}>Lấy hồ sơ chờ xét đợt sau</Button>}{(record||newForm||selectedPolicy)&&<Button variant="secondary" disabled={busy} onClick={()=>{setRecord(null);setContinuation(false);setNewForm(false);if(policyMode&&!record&&!newForm)setSelectedPolicy('');}}>{policyMode&&(record||newForm)?'Danh sách phiên bản':'Về danh sách'}</Button>}{!record&&!newForm&&<Button variant="secondary" disabled={busy} onClick={()=>run(()=>loadList())}>Tải lại danh sách</Button>}{canManage&&!policyMode&&!record&&!newForm&&<Button disabled={busy} onClick={()=>{restoreGeneration.current++;setRecord(null);setForm(emptyRound());setTag('');setNewForm(true);setError('');}}>Tạo đợt xét</Button>}</div>}
   {!policyMode&&!record&&!newForm&&<RoundFilterBar client={client} value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}} disabled={busy} onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}/>}
   {!busy&&items.length===0&&!error&&<p>Chưa có dữ liệu.</p>}
@@ -145,7 +154,7 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
   {!policyMode&&!record&&!newForm&&<div className={styles.actions}><span>{total} đợt · Trang {page+1}</span><Button disabled={busy||page===0} onClick={()=>{setPage(p=>p-1);void run(()=>loadList(page-1));}}>Trang trước</Button><Button disabled={busy||(page+1)*20>=total} onClick={()=>{setPage(p=>p+1);void run(()=>loadList(page+1));}}>Trang sau</Button></div>}
   {policyMode&&selectedPolicy&&!record&&!newForm&&<section className={styles.card}><h3>Các phiên bản</h3>{versions.length===0&&<p>Chưa có phiên bản.</p>}{versions.map(v=><div className={styles.actions} key={v.id}><span>Phiên bản {v.version} · {stateLabel[v.status]??'Chưa xác minh'} · {new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:3}).format(Number(v.rate))}</span><Button disabled={busy} variant="secondary" onClick={()=>run(()=>readPolicy(v.id))}>Xem bản {v.version}</Button></div>)}{canManage&&<Button disabled={busy} onClick={()=>{setForm(record?policyContent(record):emptyPolicy());setRecord(null);setTag('');setNewForm(true);}}>Tạo phiên bản chính sách</Button>}</section>}
   {!manager&&!policyMode&&record&&<StudentRoundDetails key={record.id} client={client} round={record as Parameters<typeof StudentRoundDetails>[0]['round']} status={stateLabel[record.status]??'Chưa xác minh'} semester={semesterChoices[record.semesterId]}/>}
-  {archived&&record&&<Suspense fallback={<p role="status">Đang mở lưu trữ đợt…</p>}><RoundArchive key={record.id} client={client} roundId={record.id} onBack={()=>{setRecord(null);setSuccess('');setError('');}}/></Suspense>}
+  {archived&&record&&<Suspense fallback={<p role="status">Đang mở lưu trữ đợt…</p>}><RoundArchive key={record.id} client={client} roundId={record.id} embedded={embedded} onBack={()=>{setRecord(null);setSuccess('');setError('');}}/></Suspense>}
   {continuation&&manager&&record&&!policyMode&&!archived&&<ContinuationPicker key={record.id} client={client} round={{id:record.id,name:record.name}} onClose={()=>setContinuation(false)} onReceived={async()=>{await Promise.all([loadList(),readRound(record.id)]);}}/>}
   {manager&&!archived&&(!continuation||policyMode)&&(record||newForm)&&<section className={styles.card}><h3>{newForm?(policyMode?'Tạo phiên bản chính sách':'Tạo đợt xét'):(record?.name??'Chi tiết')+' · '+(stateLabel[record?.status]??'')}</h3>{record&&<Button disabled={busy} variant="secondary" onClick={()=>run(()=>policyMode?readPolicy(record.id):readRound(record.id))}>Đọc lại dữ liệu</Button>}
    {canManage&&policyMode&&record&&<Button disabled={busy} onClick={()=>{setForm(policyContent(record));setRecord(null);setTag('');setNewForm(true);}}>Tạo phiên bản chính sách</Button>}

@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
@@ -171,11 +172,11 @@ export function GrantDetailModal({
   const templateChanged = !!currentTemplate && (snapshotTemplateCodes.size !== metadataGrantedCodes.size
     || [...snapshotTemplateCodes].some((code) => !metadataGrantedCodes.has(code)));
   const lockedPermissionCodes = new Set(metadata.filter((permission) => permission.locked).map((permission) => permission.permissionCode));
-  const templatePermissions = metadata.filter((permission) => permission.locked
-    || (permission.granted && snapshotTemplateCodes.has(permission.permissionCode)));
+  const templatePermissions = metadata.filter((permission) => isAdminPermissionVisible(permission.permissionCode)
+    && (permission.locked || (permission.granted && snapshotTemplateCodes.has(permission.permissionCode))));
   const editablePermissionCodes = new Set(templatePermissions.filter((permission) => !permission.locked)
     .map((permission) => permission.permissionCode));
-  const inactiveDenied = (breakdown?.inactiveDeniedPermissions ?? []).filter((code) => !lockedPermissionCodes.has(code));
+  const inactiveDenied = (breakdown?.inactiveDeniedPermissions ?? []).filter((code) => isAdminPermissionVisible(code) && !lockedPermissionCodes.has(code));
   const inactiveDeniedCodes = new Set(inactiveDenied);
   const currentDenied = new Set([...(breakdown?.deniedPermissions ?? []), ...(breakdown?.inactiveDeniedPermissions ?? [])]);
   const denied = new Set(currentDenied);
@@ -459,7 +460,7 @@ export function GrantDetailModal({
                 { label: 'Tắt toàn hệ thống', codes: breakdown.killSwitchedPermissions },
                 { label: 'Chặn ngoài mẫu hiện tại', codes: breakdown.inactiveDeniedPermissions },
                 { label: 'Mẫu quyền hiện hành', codes: breakdown.templatePermissions },
-              ].map(({ label, codes }) => (
+              ].map(({ label, codes }) => ({ label, codes: codes.filter(isAdminPermissionVisible) })).map(({ label, codes }) => (
                 <div key={label} className={styles.modalSection}>
                   <h3 className={styles.modalSectionTitle}>{label} ({codes.length})</h3>
                   <span className={styles.cellSub}>{codes.map(permissionDisplayLabel).join(' · ') || 'Không có'}</span>

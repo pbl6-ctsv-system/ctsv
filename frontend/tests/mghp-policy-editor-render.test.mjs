@@ -13,7 +13,7 @@ function component(fileName, stubs) {
   const file=new URL('../src/features/mghp/configuration/policies/'+fileName,import.meta.url);
   const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const module={exports:{}},load=createRequire(file);
-  vm.runInNewContext(code,{module,exports:module.exports,require:id=>id in stubs?stubs[id]:id.endsWith('.css')?{default:{}}:load(id)});
+  vm.runInNewContext(code,{module,exports:module.exports,require: id => id.endsWith('/shared/ui/Feedback') ? {ActionFeedback: () => null} : id in stubs?stubs[id]:id.endsWith('.css')?{default:{}}:load(id)});
   return module.exports;
 }
 

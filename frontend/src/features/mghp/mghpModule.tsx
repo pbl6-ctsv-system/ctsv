@@ -9,6 +9,8 @@ import {mghpManagementMenus,mghpPersonalMenus} from './api/navigation.mjs';
 import {MghpPermissions} from './api/MghpPermissions';
 import {ConfigurationPage} from './ConfigurationPage';
 import {StudentWorkspace} from './components/StudentWorkspace';
+import {RoundWorkspace} from './round-workspace/RoundWorkspace';
+import {roundTabs} from './round-workspace/model.mjs';
 
 function MghpAreaPage(props:SubsystemAreaPageProps){
  const {client,scope,area,managementPermissions,activeSubMenu,subPath,degraded,onRetryDegraded,onNavigate}=props;
@@ -22,13 +24,13 @@ function MghpAreaPage(props:SubsystemAreaPageProps){
  if(degraded)return <><Alert>Chưa tải được quyền MGHP.</Alert><Button onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(!transport||!['QUAN_LY','CA_NHAN'].includes(scope)||!selection||!selection.requiredPermissions.some((p:string)=>permissions.includes(p)))return <Alert>Bạn chưa có quyền mở chức năng MGHP này.</Alert>;
  return <MghpPermissions.Provider value={permissions}>
-  {management?<ConfigurationPage key={view} client={transport as AuthClient} view={view}/>:<StudentWorkspace selectedSlug={selection.slug} historyOnly={area?.mode==='HISTORY_ONLY'} onNavigate={onNavigate}>
+  {management?(roundTabs.some(tab=>tab.view===view)?<RoundWorkspace client={client!} permissions={permissions} view={view} currentUrl={props.currentUrl} onNavigate={onNavigate}/>:<ConfigurationPage key={view} client={transport as AuthClient} view={view}/>):<StudentWorkspace selectedSlug={selection.slug} historyOnly={area?.mode==='HISTORY_ONLY'} onNavigate={onNavigate}>
    <ConfigurationPage key={view} client={transport as AuthClient} view={view}/>
   </StudentWorkspace>}
  </MghpPermissions.Provider>;
 }
 /** Platform support reuses only the approved technical screens, outside any MGHP business area. */
-export function MghpSigningSupportPage({client,view,permissions}:{client:AuthClient;view:'signing-support'|'signing-certificates';permissions:readonly string[]}){
+export function MghpSigningSupportPage({client,view,permissions}:{client:AuthClient;view:'signing-support';permissions:readonly string[]}){
  const transport=useMemo(()=>createMghpClient(client,{scope:'PLATFORM',permissions,view},{apiJson,downloadBlob}),[client,view,permissions]);
  if(!permissions.includes('ctsv.signing.support'))return <Alert>Bạn chưa có quyền hỗ trợ ký số.</Alert>;
  return <MghpPermissions.Provider value={permissions}><ConfigurationPage client={transport as AuthClient} view={view}/></MghpPermissions.Provider>;

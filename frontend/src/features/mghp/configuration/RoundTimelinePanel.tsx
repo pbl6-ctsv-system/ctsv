@@ -1,3 +1,4 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -32,7 +33,7 @@ export function RoundTimelinePanel({client,round,onChanged,parentBusy=false}:{cl
  const canManage=useMghpCan('mghp.round.manage');
  const editable=canManage&&round.status!=='completed';
  return <section className={styles.card} aria-label="Lịch trình đợt xét"><div className={styles.sectionTitle}><h2>Theo dõi đợt xét</h2><span className={styles.status}>Giờ Việt Nam</span></div><nav className={styles.subTabs} aria-label="Theo dõi đợt xét">{['Tiến độ','Điều chỉnh lịch','Lịch sử thay đổi'].map((title,i)=><button key={title} aria-current={tab===i?'page':undefined} onClick={()=>setTab(i)}>{title}</button>)}</nav>
-  {error&&<Alert>{error}</Alert>}{success&&<p role="status" className={styles.success}>{success}</p>}
+  {error&&<Alert>{error}</Alert>}{success&&<ActionFeedback>{success}</ActionFeedback>}
   {working&&<p role="status" className={styles.status}>Đang tải hoặc lưu lịch trình…</p>}
   {tab===0&&progress&&<><div className={styles.timelineStages}>{progress.stages.map((s:Row,i:number)=><div className={styles.stage} data-state={s.status} key={s.code}><span className={styles.stageNumber}>{i+1}</span><div><strong>{stageNames[s.code]}</strong><span>{states[s.status]}</span><small>{s.code==='completion'?'Tự động sau công bố và cập nhật Portal':s.plannedDate??`${dates(s.plannedStart)} → ${dates(s.plannedEnd)}`}</small>{s.actualTime&&<small>Thực tế: {dates(s.actualTime)}</small>}</div></div>)}</div>{progress.warnings.length>0&&<p role="status" className={styles.notice}>Lưu ý kế hoạch: {progress.warnings.map((w:string)=>w==='UNPLANNED'?'Chưa lập đầy đủ lịch':w==='PUBLICATION_OVERLAPS_SIGNING'?'Công bố dự kiến chồng với thời gian ký':w==='SUPPLEMENT_EXCEEDS_REVIEW_PLAN'?'Bổ sung dự kiến vượt hạn rà soát':`${stageNames[w.split(':')[0]]??'Lịch trình'} đã quá hạn dự kiến`).join('; ')}.</p>}</>}
   <div hidden={tab!==1}><h3>{editable?'Điều chỉnh lịch dự kiến':'Lịch dự kiến'}</h3><PlannedFields value={plan} onChange={setPlan} disabled={working||!editable} review/>

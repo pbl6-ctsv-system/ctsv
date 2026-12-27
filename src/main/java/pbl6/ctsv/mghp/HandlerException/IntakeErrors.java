@@ -33,7 +33,6 @@ import pbl6.ctsv.mghp.controller.publication.PortalController;
 import pbl6.ctsv.mghp.controller.publication.PublicationController;
 import pbl6.ctsv.mghp.controller.round.RoundArchiveController;
 import pbl6.ctsv.mghp.controller.round.RoundFilterController;
-import pbl6.ctsv.mghp.controller.signing.SigningCertificateController;
 import pbl6.ctsv.mghp.controller.signing.SigningController;
 import pbl6.ctsv.mghp.controller.signing.SigningSupportController;
 import pbl6.ctsv.shared.files.FileProblem;
@@ -42,7 +41,7 @@ import pbl6.ctsv.shared.files.FileProblem;
         assignableTypes = { MghpFileController.class, BackpayController.class, ReviewContinuationController.class,
                 EvidenceLifecycleController.class, ApplicationController.class, OnlineChecklistController.class,
                 EvaluationController.class, BenefitController.class, DecisionController.class, SigningController.class,
-                SigningSupportController.class, SigningCertificateController.class, PublicationController.class,
+                SigningSupportController.class, PublicationController.class,
                 PortalController.class, RoundFilterController.class, RoundArchiveController.class })
 public class IntakeErrors {
 

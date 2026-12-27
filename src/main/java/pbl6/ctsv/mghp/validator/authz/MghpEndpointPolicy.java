@@ -108,8 +108,6 @@ public final class MghpEndpointPolicy {
         management(rules, "SigningController", "mghp.signing.reconcile", "reconcile");
         platform(rules, "SigningSupportController", "ctsv.signing.support", "list", "read", "start", "finish", "note",
                 "files", "delete");
-        platform(rules, "SigningCertificateController", "ctsv.signing.support", "list", "read", "all", "check", "note",
-                "renew", "renewal");
         return Map.copyOf(rules);
     }
 

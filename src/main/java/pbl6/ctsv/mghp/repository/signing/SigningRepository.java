@@ -542,8 +542,33 @@ public class SigningRepository {
     public String roundFilter(RoundSearch filter, List<Object> args) {
         if (filter.equals(RoundSearch.ALL))
             return "";
-        return " AND EXISTS(SELECT 1 FROM dbo.mghp_lien_ket_phien_ban_van_ban fl LEFT JOIN dbo.mghp_bien_ban fb ON fb.id=fl.bien_ban_id JOIN dbo.mghp_phien_ban_qd fv ON fv.id=COALESCE(fl.phien_ban_qd_id,fb.phien_ban_qd_nguon_id) JOIN dbo.mghp_quyet_dinh fr ON fr.id=fv.quyet_dinh_id JOIN dbo.mghp_dot_xet rd ON rd.id=fr.dot_xet_id WHERE fl.phien_ban_van_ban_dung_chung_id=q.phien_ban_van_ban_id"
+        return " AND EXISTS(SELECT 1 FROM dbo.mghp_lien_ket_phien_ban_van_ban fl LEFT JOIN dbo.mghp_bien_ban fb ON fb.id=fl.bien_ban_id JOIN dbo.mghp_phien_ban_qd fv ON fv.id=COALESCE(fl.phien_ban_qd_id,fb.phien_ban_qd_nguon_id) JOIN dbo.mghp_quyet_dinh fr ON fr.id=fv.quyet_dinh_id JOIN dbo.mghp_dot_xet rd ON rd.id=fr.dot_xet_id WHERE fl.phien_ban_van_ban_dung_chung_id=v.id"
                 + RoundSearchSql.append(filter, "rd", args) + ")";
+    }
+
+    private String visibleDocumentSource() {
+        return """
+                 FROM dbo.phien_ban_van_ban v
+                 JOIN dbo.van_ban d ON d.id=v.van_ban_id AND d.ma_phan_he=N'MGHP'
+                 JOIN dbo.mghp_lien_ket_phien_ban_van_ban l ON l.phien_ban_van_ban_dung_chung_id=v.id
+                 LEFT JOIN dbo.yeu_cau_ky q ON q.phien_ban_van_ban_id=v.id AND q.phien_ban_adapter=N'ctsv-p11-v1'
+                 LEFT JOIN dbo.mghp_bien_ban bb ON bb.id=l.bien_ban_id
+                 JOIN dbo.mghp_phien_ban_qd qv ON qv.id=COALESCE(l.phien_ban_qd_id,bb.phien_ban_qd_nguon_id)
+                 JOIN dbo.mghp_quyet_dinh root ON root.id=qv.quyet_dinh_id
+                 JOIN dbo.mghp_dot_xet rd ON rd.id=root.dot_xet_id
+                 JOIN dbo.hoc_ky h ON h.id=rd.hoc_ky_id
+                """;
+    }
+
+    private String visibleDocumentFilter(boolean manager, boolean pp, boolean pht, boolean mine, String status,
+            String view) {
+        String requestFilter = listFilter(manager, pp, pht, mine, status, view).substring(" WHERE ".length());
+        boolean includeUnprepared = manager && !mine && "all".equals(view)
+                && (status == null || "not_prepared".equals(status));
+        if (includeUnprepared) {
+            return " WHERE ((" + requestFilter + ") OR (q.id IS NULL AND l.trang_thai=N'current'))";
+        }
+        return " WHERE " + requestFilter;
     }
 
     public long visibleCount(long user, boolean manager, boolean pp, boolean pht, boolean mine, String status,
@@ -558,8 +583,9 @@ public class SigningRepository {
         args.add(status);
         String round = roundFilter(filter, args);
         return jdbc
-            .queryForObject("DECLARE @user bigint=?,@state nvarchar(128)=?; SELECT COUNT_BIG(*) FROM dbo.yeu_cau_ky q"
-                    + listFilter(manager, pp, pht, mine, status, view) + round, Long.class, args.toArray());
+            .queryForObject("DECLARE @user bigint=?,@state nvarchar(128)=?; SELECT COUNT_BIG(*)"
+                    + visibleDocumentSource() + visibleDocumentFilter(manager, pp, pht, mine, status, view) + round,
+                    Long.class, args.toArray());
     }
 
     public List<Map<String, Object>> visibleRows(long user, boolean manager, boolean pp, boolean pht, boolean mine,
@@ -578,8 +604,9 @@ public class SigningRepository {
         return jdbc.queryForList(
                 """
                         DECLARE @user bigint=?,@state nvarchar(128)=?;
-                        SELECT CONVERT(varchar(20),q.id) id,CONVERT(varchar(20),v.id) documentVersionId,v.tieu_de_tai_thoi_diem_chot title,
-                         v.so_phien_ban version,d.loai_van_ban documentType,q.trang_thai status,q.che_do_thuc_hien mode,
+                        SELECT CONVERT(varchar(20),COALESCE(q.id,v.id)) id,CONVERT(varchar(20),q.id) signingRequestId,
+                         CONVERT(varchar(20),v.id) documentVersionId,v.tieu_de_tai_thoi_diem_chot title,
+                         v.so_phien_ban version,d.loai_van_ban documentType,COALESCE(q.trang_thai,N'not_prepared') status,q.che_do_thuc_hien mode,
                          CONVERT(varchar(20),rd.id) roundId,rd.ten roundName,h.ten semesterName,
                          cur.thu_tu_ky currentStep,cur.vai_tro_nguoi_ky waitingForRole,
                          CONVERT(varchar(20),f.id) inputFileId,f.ten_tep inputFileName,CONVERT(varchar(20),f.kich_thuoc_tep) inputFileSize,f.sha256 inputFileHash,
@@ -589,20 +616,15 @@ public class SigningRepository {
                          CASE WHEN cur.nguoi_dung_noi_bo_id=@user AND cur.trang_thai=N'waiting' AND q.trang_thai IN(N'prepared',N'waiting_next') AND l.trang_thai=N'current'
                           AND EXISTS(SELECT 1 FROM dbo.uy_quyen_ky au WHERE au.buoc_ky_id=cur.id AND au.trang_thai=N'active' AND au.thoi_diem_uy_quyen<=SYSUTCDATETIME() AND (au.thoi_diem_het_han IS NULL OR au.thoi_diem_het_han>SYSUTCDATETIME()))
                           THEN 1 ELSE 0 END canSign,
-                         CONVERT(varchar(42),q.thoi_diem_yeu_cau,127) createdAt,CONVERT(varchar(42),q.thoi_diem_hoan_tat,127) completedAt
-                        FROM dbo.yeu_cau_ky q JOIN dbo.phien_ban_van_ban v ON v.id=q.phien_ban_van_ban_id
-                        JOIN dbo.van_ban d ON d.id=v.van_ban_id
-                        JOIN dbo.mghp_lien_ket_phien_ban_van_ban l ON l.phien_ban_van_ban_dung_chung_id=v.id
-                        LEFT JOIN dbo.mghp_bien_ban bb ON bb.id=l.bien_ban_id
-                        JOIN dbo.mghp_phien_ban_qd qv ON qv.id=COALESCE(l.phien_ban_qd_id,bb.phien_ban_qd_nguon_id)
-                        JOIN dbo.mghp_quyet_dinh root ON root.id=qv.quyet_dinh_id JOIN dbo.mghp_dot_xet rd ON rd.id=root.dot_xet_id
-                        JOIN dbo.hoc_ky h ON h.id=rd.hoc_ky_id
+                         CONVERT(varchar(42),COALESCE(q.thoi_diem_yeu_cau,v.thoi_diem_tao),127) createdAt,
+                         CONVERT(varchar(42),q.thoi_diem_hoan_tat,127) completedAt
+                        """ + visibleDocumentSource() + """
                         OUTER APPLY(SELECT TOP(1) s.id,s.thu_tu_ky,s.vai_tro_nguoi_ky,s.nguoi_dung_noi_bo_id,s.trang_thai FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.trang_thai<>N'completed' ORDER BY s.thu_tu_ky,s.id) cur
                         OUTER APPLY(SELECT TOP(1) a.tep_dinh_kem_id fileId FROM dbo.tep_ket_qua_ky a WHERE a.yeu_cau_ky_id=q.id AND a.trang_thai_toan_ven=N'verified' ORDER BY a.id DESC) latest
                         JOIN dbo.tep_dinh_kem f ON f.id=COALESCE(latest.fileId,v.tep_goc_id)
                         """
-                        + listFilter(manager, pp, pht, mine, status, view) + round
-                        + " ORDER BY q.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                        + visibleDocumentFilter(manager, pp, pht, mine, status, view) + round
+                        + " ORDER BY COALESCE(q.thoi_diem_yeu_cau,v.thoi_diem_tao) DESC,v.id DESC,q.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
                 args.toArray());
     }
 

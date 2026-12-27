@@ -579,7 +579,7 @@ function AccountWorkspace({
           </div>
         );
       }
-      if(route.page==='signing-support'||route.page==='signing-certificates')return <div data-workspace="signing-admin" className={styles.editorialRouteWrap}><ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}><Suspense fallback={<p role="status">Đang mở hỗ trợ ký số…</p>}><MghpSigningSupportPage client={client} view={route.page} permissions={authzState.snapshot?.platformPermissions??[]}/></Suspense></ChunkErrorBoundary></div>;
+      if(route.page==='signing-support')return <div data-workspace="signing-admin" className={styles.editorialRouteWrap}><ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}><Suspense fallback={<p role="status">Đang mở hỗ trợ ký số…</p>}><MghpSigningSupportPage client={client} view={route.page} permissions={authzState.snapshot?.platformPermissions??[]}/></Suspense></ChunkErrorBoundary></div>;
       if (route.page === 'authz') {
         return (
           <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>

@@ -21,8 +21,6 @@ test('navigation identifies implemented feature entries without publishing empty
   ['roles','foundation'],
   ['auth','auth'],
   ['auth-rbac','auth'],
-  ['signing-support','mghp'],
-  ['signing-certificates','mghp'],
   ['mghp-policies','mghp'],
   ['mghp-rounds','mghp'],
   ['mghp-applications','mghp'],

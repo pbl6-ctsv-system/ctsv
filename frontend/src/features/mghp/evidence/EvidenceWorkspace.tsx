@@ -1,3 +1,4 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -33,7 +34,7 @@ export function EvidenceWorkspace({client,own=false}:{client:AuthClient;own?:boo
    {where.kind!=='dashboard'&&<button onClick={()=>go('dashboard')} disabled={busy}>← Về danh sách</button>}
   </div>
   {error&&<Alert>{error} {!denied&&<button onClick={()=>{setError('');setReload(n=>n+1);}}>Đọc lại dữ liệu</button>}</Alert>}
-  {notice&&<p role="status" className={css.success}>{notice}</p>}
+  {notice&&<ActionFeedback>{notice}</ActionFeedback>}
   {denied?<div className={css.card}><h2>Bạn chưa có quyền dùng chức năng này</h2><p>Liên hệ bộ phận quản trị nếu cần được cấp quyền phù hợp.</p></div>:loading?<p role="status">Đang mở dữ liệu minh chứng…</p>:authorized&&<>
    {where.kind==='dashboard'&&<EvidenceDashboard api={api} own={own} go={go} busy={busy} run={run} failed={failed}/>}
    {where.kind==='create'&&!own&&canAdjust&&<EvidenceCreate api={api} go={go} busy={busy} run={run}/>}

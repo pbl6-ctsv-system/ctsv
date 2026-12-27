@@ -1,0 +1,17 @@
+.workspace{width:100%;min-width:0}
+.header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px}
+.header h1{margin:0;font-size:24px;line-height:1.35}
+.header p{display:flex;align-items:center;gap:12px;color:var(--ed-text-3);margin:8px 0 0}
+.badge{font-size:12px;white-space:nowrap;color:var(--ed-info-text);background:var(--ed-accent-soft);border-radius:5px;padding:4px 9px}
+.panel{border:1px solid var(--ed-border-strong);border-radius:9px;background:var(--ed-surface);min-width:0}
+.tabs{display:flex;flex-wrap:wrap;gap:5px;border-bottom:1px solid var(--ed-border-strong);padding:0 17px}
+.tabs a{display:block;padding:15px 13px 13px;text-decoration:none;font-size:14px;font-weight:600;color:var(--ed-text-3);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a:hover{color:var(--ed-accent);background:var(--ed-hover)}
+.tabs a[aria-current=page]{color:var(--ed-accent);border-bottom-color:var(--ed-accent)}
+.tabs a:focus-visible{outline:2px solid var(--ed-accent);outline-offset:-3px}
+.body{padding:20px;min-width:0}
+.body>section,.body>div{width:100%;max-width:none;margin:0;padding:0}
+.body h1{font-size:19px!important}
+.body :global([data-round-info-heading]){display:none}
+.body :global([data-mghp-stage-toolbar]){display:flex;justify-content:flex-end}
+.body :global([data-mghp-stage-toolbar] > :only-child){flex:0 1 auto;margin-left:auto}

@@ -1,7 +1,8 @@
+import {managementRoundSelection} from '../filters/selection.mjs';
 const ROOT='/api/ctsv/mghp';
 const PLATFORM='/api/ctsv/nen-tang/quan-tri/ky-so/mghp';
-const READ={'export-applications':['mghp.report.export'],policies:['mghp.config.read'],rounds:['mghp.round.read'],'public-rounds':['mghp.self.read'],applications:['mghp.self.read'],'staff-applications':['mghp.record.read'],inbox:['mghp.notification.read','mghp.self.read'],evaluations:['mghp.record.read'],benefits:['mghp.benefit.read'],'own-benefits':['mghp.self.read'],decisions:['mghp.decision.read'],publication:['mghp.decision.read'],statistics:['mghp.report.read'],'result-reports':['mghp.report.summary','mghp.report.read'],evidence:['mghp.record.read'],'own-evidence':['mghp.self.read'],backpay:['mghp.backpay.read'],signing:['mghp.signing.read'],'signing-support':['ctsv.signing.support'],'signing-certificates':['ctsv.signing.support'],'own-results':['mghp.self.read']};
-const WRITE={policies:'mghp.config.manage',rounds:'mghp.round.manage',applications:'mghp.self.interact','staff-applications':'mghp.record.review',evaluations:'mghp.record.review',benefits:'mghp.benefit.review',decisions:'mghp.decision.manage',publication:'mghp.decision.publish',evidence:'mghp.record.adjust','own-evidence':'mghp.self.interact',backpay:'mghp.backpay.manage',signing:'mghp.signing.prepare','signing-support':'ctsv.signing.support','signing-certificates':'ctsv.signing.support'};
+const READ={'export-applications':['mghp.report.export'],policies:['mghp.config.read'],rounds:['mghp.round.read'],'public-rounds':['mghp.self.read'],applications:['mghp.self.read'],'staff-applications':['mghp.record.read'],inbox:['mghp.notification.read','mghp.self.read'],evaluations:['mghp.record.read'],benefits:['mghp.benefit.read'],'own-benefits':['mghp.self.read'],decisions:['mghp.decision.read'],publication:['mghp.decision.read'],statistics:['mghp.report.read'],'result-reports':['mghp.report.summary','mghp.report.read'],evidence:['mghp.record.read'],'own-evidence':['mghp.self.read'],backpay:['mghp.backpay.read'],signing:['mghp.signing.read'],'signing-support':['ctsv.signing.support'],'own-results':['mghp.self.read']};
+const WRITE={policies:'mghp.config.manage',rounds:'mghp.round.manage',applications:'mghp.self.interact','staff-applications':'mghp.record.review',evaluations:'mghp.record.review',benefits:'mghp.benefit.review',decisions:'mghp.decision.manage',publication:'mghp.decision.publish',evidence:'mghp.record.adjust','own-evidence':'mghp.self.interact',backpay:'mghp.backpay.manage',signing:'mghp.signing.prepare','signing-support':'ctsv.signing.support'};
 
 /** UI projection of the real bootstrap snapshot. It never probes legacy role endpoints. */
 export function mghpAccess(client){return client.mghpCapabilities??Object.freeze({canRead:false,canManage:false,canSign:false,canPrepare:false,student:false});}
@@ -25,7 +26,7 @@ export function createMghpClient(client,context,{apiJson,downloadBlob}){
   if(/^\/api\/ctsv\/(phien-ban-van-ban|yeu-cau-ky|buoc-ky|can-cu-gui-ky|tai-lieu-ky)([/?]|$)/.test(path)){if(personal)throw new Error('Không thuộc khu vực tài liệu ký.');return base+path.slice('/api/ctsv'.length);}
   throw new Error('Đường dẫn không thuộc chức năng MGHP.');
  }
- return {...client,mghpCapabilities:capabilities,request:async(path,init={})=>{
+ return {...client,mghpRoundSelection:personal||platform?null:managementRoundSelection(client),mghpCapabilities:capabilities,request:async(path,init={})=>{
   const target=url(path),method=init.method??'GET';
   const multipart=typeof FormData!=='undefined'&&init.body instanceof FormData?init.body:null;
   if(multipart&&(method!=='POST'||!new RegExp('^'+ROOT+'/(ca-nhan/tep/minh-chung|quan-ly/tep/van-ban)$').test(target)))throw new Error('Yêu cầu tải PDF không hợp lệ.');

@@ -1,5 +1,9 @@
+import {keepRoundWorkspace} from '../round-workspace/model.mjs';
+import {useBoundRound} from '../round-workspace/context.mjs';
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
+import {loadOpenRoundFilter,loadRoundOptions,selectRoundFilter} from '../filters/model.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';import {Alert} from '../../../shared/ui/Alert';import {PdfViewer} from '../../../shared/ui/pdf';
 import {createPublicationApi} from './api.mjs';import {publicationLabel,portalLabel,publicationError,shortDate,rateLabel} from './model.mjs';
@@ -7,6 +11,7 @@ import {dateTime} from '../presentation.mjs';import {Dialog,Pager,ResultFacts} f
 import type {Context,Page,Line,History,Round,PublishedResult} from './types';import styles from './Publication.module.css';
 const empty=<T,>():Page<T>=>({items:[],page:0,size:20,totalElements:0,hasMore:false});
 export function PublicationWorkspace({client}:{client:AuthClient}){
+ const boundRound=useBoundRound();
  const canPublish=useMghpCan('mghp.decision.publish');
  const api=useMemo(()=>createPublicationApi(client),[client]);
  const [terms,setTerms]=useState<{id:string;code:string;name:string|null}[]>([]),[semester,setSemester]=useState(''),[rounds,setRounds]=useState<Round[]>([]),[round,setRound]=useState('');
@@ -18,11 +23,34 @@ export function PublicationWorkspace({client}:{client:AuthClient}){
  const live=useRef(true),flight=useRef(false),selection=useRef('');
  function fail(e:unknown){setError(publicationError(e));if([401,403].includes((e as {status:number})?.status)){setDenied(true);setContext(null);setItems(empty());setPublished(empty());setConfirm(false);setPreview(null);}else if((e as {status?:number})?.status===412||!(e as {status?:number})?.status)setNeedsRead(true);}
  async function run(action:()=>Promise<void>){if(flight.current)return;flight.current=true;setBusy(true);setError('');setNotice('');try{await action();}catch(e){if(live.current)fail(e);}finally{flight.current=false;if(live.current)setBusy(false);}}
- function url(s=semester,r=round,id?:string){const p=new URLSearchParams();if(s)p.set('hoc-ky',s);if(r)p.set('dot-xet',r);if(id)p.set('phien-ban',id);window.history.replaceState(null,'',window.location.pathname+(p.size?'?'+p:''));}
+ function url(s=semester,r=round,id?:string){const p=new URLSearchParams();if(s)p.set('hoc-ky',s);if(r)p.set('dot-xet',r);if(id)p.set('phien-ban',id);window.history.replaceState(window.history.state,'',keepRoundWorkspace(window.location.pathname+(p.size?'?'+p:''),window.location.href));}
  async function load(s=semester,r=round,status=filter,page=0,which=view,signal?:AbortSignal){if(!s)return;const response=which==='results'?await api.results(s,r,page,signal):await api.list(s,r,status,page,signal);if(!live.current||signal?.aborted)return;if(which==='results')setPublished(response.data);else setItems(response.data);}
  async function open(id:string,signal?:AbortSignal){selection.current=id;const c=await api.context(id,signal);if(!live.current||signal?.aborted||selection.current!==id)return;const [l,h]=await Promise.all([api.lines(id,0,signal),api.history(c.data.decision.decisionId,0,signal)]);if(!live.current||signal?.aborted||selection.current!==id)return;setContext(c.data);setTag(c.tag);setLines(l.data);setHistory(h.data.versions);setNeedsRead(false);setConfirm(false);setTab('documents');url(c.data.round.semesterId,c.data.round.id,id);}
- async function reread(){if(context){const c=await api.context(context.decision.id);if(!live.current)return;setContext(c.data);setTag(c.tag);setNeedsRead(false);setConfirm(false);}await load();setNotice('Đã đọc lại trạng thái hiện hành.');}
- useEffect(()=>{live.current=true;const abort=new AbortController();setBusy(true);void(async()=>{try{const access=await api.access(abort.signal);if(abort.signal.aborted)return;if(!access.data.canRead){setDenied(true);return;}const t=await api.semesters(abort.signal);if(abort.signal.aborted)return;setTerms(t);const params=new URLSearchParams(window.location.search);let s=params.get('hoc-ky')??'',r=params.get('dot-xet')??'';const id=params.get('phien-ban');if(id&&/^[1-9]\d*$/.test(id)){const c=await api.context(id,abort.signal);s=c.data.round.semesterId;r=c.data.round.id;}if(s){const rr=await api.rounds(s,abort.signal);if(abort.signal.aborted)return;setSemester(s);setRound(r);setRounds(rr);await load(s,r,'all',0,'decisions',abort.signal);if(id)await open(id,abort.signal);}}catch(e){if(!abort.signal.aborted)fail(e);}finally{if(!abort.signal.aborted)setBusy(false);}})();return()=>{live.current=false;abort.abort();selection.current='';};},[api]);
+ async function reread(){if(context){const c=await api.context(context.decision.id);if(!live.current)return;setContext(c.data);setTag(c.tag);setNeedsRead(false);setConfirm(false);boundRound?.onChanged?.();}await load();setNotice('Đã đọc lại trạng thái hiện hành.');}
+ useEffect(()=>{
+  live.current=true;const abort=new AbortController();setBusy(true);
+  void(async()=>{
+   try{
+    const access=await api.access(abort.signal);if(abort.signal.aborted)return;
+    if(!access.data.canRead){setDenied(true);return;}
+    const t=await api.semesters(abort.signal);if(abort.signal.aborted)return;setTerms(t);
+    const params=new URLSearchParams(window.location.search);
+    let s=params.get('hoc-ky')??'',r=params.get('dot-xet')??'';
+    const id=params.get('phien-ban');
+    if(!s&&!r&&!id){
+     const initial=await loadOpenRoundFilter(client,abort.signal);s=initial.semesterId;r=initial.roundId;
+     if(!abort.signal.aborted)setAcademicYear(initial.academicYear);
+    }
+    if(id&&/^[1-9]\d*$/.test(id)){const c=await api.context(id,abort.signal);s=c.data.round.semesterId;r=c.data.round.id;}
+    else if(r&&!s){const options=await loadRoundOptions(client,'rounds',abort.signal);s=selectRoundFilter(options,r).semesterId;}
+    if(s){
+     const rr=await api.rounds(s,abort.signal);if(abort.signal.aborted)return;
+     setSemester(s);setRound(r);setRounds(rr);await load(s,r,'all',0,'decisions',abort.signal);if(id)await open(id,abort.signal);
+    }
+   }catch(e){if(!abort.signal.aborted)fail(e);}finally{if(!abort.signal.aborted)setBusy(false);}
+  })();
+  return()=>{live.current=false;abort.abort();selection.current='';};
+ },[api]);
  useEffect(()=>{if(!context?.publication||context.round.status==='completed'||busy)return;const id=context.decision.id;const timer=setInterval(()=>{void api.context(id).then(c=>{if(live.current&&selection.current===id&&!flight.current){setContext(c.data);setTag(c.tag);}}).catch(()=>{/* Explicit read button remains available; never replay a write. */});},5000);return()=>clearInterval(timer);},[api,context?.decision.id,context?.round.status,!!context?.publication,busy]);
  function clear(){selection.current='';setContext(null);setConfirm(false);setPreview(null);setNeedsRead(false);setError('');setNotice('');setNote('');}
  async function changeTerm(s:string){clear();setSemester(s);setRound('');setRounds([]);setItems(empty());setPublished(empty());url(s,'');if(s){setRounds(await api.rounds(s));await load(s,'',filter,0,view);}}
@@ -32,7 +60,7 @@ export function PublicationWorkspace({client}:{client:AuthClient}){
  if(denied)return <div className={styles.page}><h1>Công bố quyết định MGHP</h1><Alert>{error||'Tài khoản không có quyền công bố kết quả.'}</Alert></div>;
  return <div className={styles.page} aria-busy={busy} role="region" aria-label="Công bố quyết định MGHP">
   <header className={styles.head}><div>{context&&<button className={styles.link} disabled={busy} onClick={()=>{clear();url();void run(()=>load());}}>← Danh sách công bố</button>}<h1>{context?(context.decision.code??'Chi tiết công bố'):'Công bố quyết định MGHP'}</h1>{context&&<p className={styles.muted}>{context.round.name}</p>}</div>{context?<span className={styles.badge}>{publicationLabel(context)}</span>:null}</header>
-  {error&&<Alert>{error}</Alert>}{notice&&<p role="status" className={styles.notice+' '+styles.success}>{notice}</p>}{busy&&<p role="status">Đang xử lý…</p>}
+  {error&&<Alert>{error}</Alert>}{notice&&<ActionFeedback>{notice}</ActionFeedback>}{busy&&<p role="status">Đang xử lý…</p>}
   {needsRead&&<div className={styles.notice+' '+styles.warning}>Đọc lại trạng thái trước khi công bố. Ghi chú đang nhập vẫn được giữ. <button className={styles.outline} disabled={busy} onClick={()=>void run(reread)}>Đọc lại trạng thái</button></div>}
   {!context?<><section className={styles.card}><div className={styles.toolbar}><RoundFilterBar client={client} requireRound value={{academicYear,semesterId:semester,roundId:round}} disabled={busy} onChange={v=>void run(()=>chooseRound(v))}/><button className={styles.outline} disabled={busy||!semester} onClick={()=>void run(()=>load())}>Đọc lại danh sách</button></div>
    <div className={styles.tabs} role="tablist" aria-label="Phạm vi công bố">{[['decisions','Quyết định'],['results','Kết quả đã công bố']].map(([v,label])=><button key={v} role="tab" aria-selected={view===v} disabled={busy} onClick={()=>{setView(v);void run(()=>load(semester,round,filter,0,v));}}>{label}</button>)}</div>

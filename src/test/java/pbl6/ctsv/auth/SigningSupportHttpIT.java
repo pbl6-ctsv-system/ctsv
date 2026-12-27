@@ -33,23 +33,16 @@ class SigningSupportHttpIT {
   var account=f.identity("mghp_quan_tri_ky");operatorId=Long.parseLong(account[0]);operator=account[1];
   String suffix=UUID.randomUUID().toString();for(String key:List.of("minutes-first","decision-first","last"))System.setProperty("ctsv.mghp.signing."+key+".email",(key.equals("last")?"signer-b+":"signer-a+")+suffix+"@example.invalid");
  }
- @Test void certificateCheckPreservesLastGoodAndRenewSendsOnlyOnceThenReadsReplacement()throws Exception{
+ @Test void retiredCertificateAdministrationDoesNotCallCa()throws Exception{
   var p=(SigningHttpIT.ProviderStub)provider;
-  var saved=new HashMap<String,String>();for(String key:List.of("minutes-first","decision-first","last")){String property="ctsv.mghp.signing."+key+".email";saved.put(property,System.getProperty(property));System.setProperty(property,"cert-"+key+"-"+UUID.randomUUID()+"@example.invalid");}
-  try{
-  var list=f.call("GET",BASE+"/chung-thu",null,operator,null).expect(200);String id=list.body().path("items").get(0).path("id").asText(),path=BASE+"/chung-thu/"+id;
-  var checked=f.call("POST",path+"/kiem-tra",Map.of(),operator,null).expect(200);String old=checked.body().path("certificateId").asText();assertThat(old).isNotBlank();
-  p.certificateCheckFails=true;try{var failed=f.call("POST",path+"/kiem-tra",Map.of(),operator,null).expect(200);assertThat(failed.body().path("checkFailed").asBoolean()).isTrue();assertThat(failed.body().path("certificateId").asText()).isEqualTo(old);assertThat(failed.body().path("lastSuccessfulAt")).isEqualTo(checked.body().path("lastSuccessfulAt"));}finally{p.certificateCheckFails=false;}
-  p.certificateUnavailable=true;try{f.call("POST",path+"/kiem-tra",Map.of(),operator,null).expect(200);}finally{p.certificateUnavailable=false;}
-  // An authoritative empty active list is not a transport failure and must not invent expiry.
-  var current=f.call("POST",path+"/kiem-tra",Map.of(),operator,null).expect(200);
-  int before=p.renews;var sent=f.call("POST",path+"/gia-han",Map.of("reason","SYNTHETIC đề nghị gia hạn"),operator,current.tag()).expect(201);
-  assertThat(sent.body().path("renewal").path("status").asText()).isEqualTo("pending");assertThat(p.renews).isEqualTo(before+1);
-  f.call("POST",path+"/gia-han",Map.of("reason","SYNTHETIC retry"),operator,sent.tag()).expect(200);assertThat(p.renews).isEqualTo(before+1);
-  p.renewalState="approved";p.replacement=true;
-  try{var approved=f.call("POST",path+"/kiem-tra-gia-han",Map.of(),operator,null).expect(200);assertThat(approved.body().path("certificateId").asText()).isNotEqualTo(old);assertThat(approved.body().path("renewal").path("status").asText()).isEqualTo("approved");}
-  finally{p.replacement=false;p.renewalState="pending";}
-  }finally{saved.forEach(System::setProperty);}
+  int renews=p.renews,signs=p.signs;
+  f.call("GET",BASE+"/chung-thu",null,operator,null).expect(404);
+  f.call("GET",BASE+"/chung-thu/1",null,operator,null).expect(404);
+  for(String suffix:List.of("/kiem-tra","/1/kiem-tra","/1/ghi-chu","/1/gia-han","/1/kiem-tra-gia-han")){
+   f.call("POST",BASE+"/chung-thu"+suffix,Map.of(),operator,null).expect(404);
+  }
+  assertThat(p.renews).isEqualTo(renews);
+  assertThat(p.signs).isEqualTo(signs);
  }
  @Autowired pbl6.ctsv.shared.files.PrivateFileStorage storage;
  @Test void downloadedPdfSurvivesCloudFailureAndAdminDeleteDoesNotMarkJobComplete()throws Exception{
