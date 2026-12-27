@@ -1,7 +1,7 @@
 import {useState} from 'react';
-import {ScrollView,Text,View} from 'react-native';
+import {ScrollView,Text} from 'react-native';
 import type {ScreenProps} from '../home/Shell';
-import {Button,ui} from '../ui';
+import {NavigationGroup,ScreenHeader,ui} from '../ui';
 import {sections,type Section} from './menu';
 import {Offers} from './Offers';
 import {Applications} from './Applications';
@@ -13,11 +13,11 @@ export function Scholarships({back,...props}:ScreenProps){
   const available=sections(props.rights);
   const section=selected&&available.includes(selected)?selected:undefined;
   return <ScrollView key={section??'menu'} contentContainerStyle={ui.page}>
-    <Button title={section?'‹  Học bổng':'‹  Trang chủ'} secondary onPress={()=>section?open(undefined):back()}/>
-    <Text style={ui.h1}>{section?titles[section]:'Học bổng'}</Text>
-    {!section?<View style={ui.panel}>
-      {available.includes('offers')&&<Text style={ui.body}>Xem thông báo và theo dõi hồ sơ. Nộp hoặc bổ sung hồ sơ trên cổng web CTSV.</Text>}
-      {available.map(id=><Button key={id} title={titles[id]} secondary onPress={()=>open(id)}/>)}
-    </View>:section==='offers'?<Offers {...props}/>:section==='applications'?<Applications {...props}/>:<Publications {...props}/>}
+    <ScreenHeader title={section?titles[section]:'Học bổng'}
+      backLabel={section?'Về mục học bổng':'Về trang chủ'} back={()=>section?open(undefined):back()}/>
+    {!section?<>
+      <NavigationGroup items={available} titles={titles} open={open}/>
+      {available.includes('offers')&&<Text style={ui.muted}>Nộp hoặc bổ sung hồ sơ trên cổng web CTSV.</Text>}
+    </>:section==='offers'?<Offers {...props}/>:section==='applications'?<Applications {...props}/>:<Publications {...props}/>}
   </ScrollView>;
 }

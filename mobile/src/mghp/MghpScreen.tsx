@@ -1,7 +1,7 @@
 import {useCallback,useState} from 'react';
 import {ScrollView,Text,View} from 'react-native';
 import type {ScreenProps} from '../home/Shell';
-import {Button,Loading,Notice,dateTime,ui} from '../ui';
+import {Button,Loading,NavigationGroup,Notice,ScreenHeader,dateTime,ui} from '../ui';
 import {useRead} from '../useRead';
 import {evidence,papers} from './evidence-data';
 import {Benefits} from './Benefits';
@@ -54,12 +54,12 @@ type Section=keyof typeof sections;
 export function MghpScreen({back,...props}:ScreenProps){
   const [section,open]=useState<Section>();
   return <ScrollView key={section??'menu'} contentContainerStyle={ui.page}>
-    <Button title={section?'‹  Miễn giảm học phí':'‹  Trang chủ'} secondary onPress={()=>section?open(undefined):back()}/>
-    <Text style={ui.h1}>{section?sections[section]:'Miễn giảm học phí'}</Text>
-    {!section?<View style={ui.panel}>
-      <Text style={ui.muted}>Tra cứu cá nhân · Nộp hồ sơ và bổ sung giấy tờ trên cổng web CTSV.</Text>
-      {(Object.keys(sections) as Section[]).map(id=><Button key={id} title={sections[id]} secondary onPress={()=>open(id)}/>)}
-    </View>:section==='records'?<Records {...props}/>:section==='evidence'?<Evidence {...props}/>:
+    <ScreenHeader title={section?sections[section]:'Miễn giảm học phí'}
+      backLabel={section?'Về mục miễn giảm học phí':'Về trang chủ'} back={()=>section?open(undefined):back()}/>
+    {!section?<>
+      <NavigationGroup items={Object.keys(sections) as Section[]} titles={sections} open={open}/>
+      <Text style={ui.muted}>Nộp hồ sơ và bổ sung giấy tờ trên cổng web CTSV.</Text>
+    </>:section==='records'?<Records {...props}/>:section==='evidence'?<Evidence {...props}/>:
       section==='rounds'||section==='inbox'?<Notices {...props} inbox={section==='inbox'}/>:
       <Benefits {...props} results={section==='results'}/>}
   </ScrollView>;

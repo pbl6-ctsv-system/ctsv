@@ -1,20 +1,22 @@
 import {type ComponentRef,useEffect,useRef,useState} from 'react';
-import {Alert,BackHandler,Keyboard,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {Alert,BackHandler,Keyboard,KeyboardAvoidingView,StatusBar,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScreenProps} from '../home/Shell';
 import {access} from '../auth/rights';
 import {SessionError} from '../auth/session';
-import {Button,colors,dateTime,Loading,Notice,ui} from '../ui';
+import {Button,Chevron,ScreenHeader,colors,dateTime,Loading,Notice,ui} from '../ui';
 import {canEdit,saveAndCheck,reconcile} from './ballot';
 import {getPersonal,writePersonal,type PersonalDetail} from './personal';
 import {displayScore,evaluate,initialValues} from './score';
+import {entryPlan} from './entry-plan';
 import {Result} from './Result';
 
 type Props=ScreenProps&{id:string;changed:()=>void};
 export function Ballot({client,rights,id,back,changed}:Props){
-  const width=Math.min(680,useWindowDimensions().width)-76;
   const [detail,setDetail]=useState<PersonalDetail>();
   const [values,setValues]=useState<Record<string,string>>({});
   const [collapsed,collapse]=useState<string[]>([]);
+  const [showGuide,setShowGuide]=useState(false);
+  const [hint,setHint]=useState('');
   const [focus,setFocus]=useState('');
   const [message,note]=useState('');
   const [failure,fail]=useState('');
@@ -29,6 +31,25 @@ export function Ballot({client,rights,id,back,changed}:Props){
   const epoch=useRef(0);
   const fields=useRef<Record<string,ComponentRef<typeof TextInput>|null>>({});
   const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
+  const [keyboard,setKeyboard]=useState(false);
+  useEffect(()=>{
+    const shown=Keyboard.addListener('keyboardDidShow',()=>setKeyboard(true));
+    const hidden=Keyboard.addListener('keyboardDidHide',()=>setKeyboard(false));
+    return ()=>{shown.remove();hidden.remove()};
+  },[]);
+  const offset=useRef(0);
+  useEffect(()=>{
+    if(!focus)return;
+    const align=()=>scroll.current?.measureInWindow((_,top,__,height)=>{
+      fields.current[focus]?.measureInWindow((_,y,__,h)=>{
+        if(y+h>top+height-24||y<top+18)
+          scroll.current?.scrollTo({y:Math.max(0,offset.current+y-top-height/2),animated:false});
+      });
+    });
+    const listener=Keyboard.addListener('keyboardDidShow',align);
+    const timer=setTimeout(align,350);
+    return ()=>{listener.remove();clearTimeout(timer)};
+  },[focus,keyboard]);
   const active=access(rights,'DRL','CA_NHAN','drl.self.interact')==='ACTIVE';
   const read=()=>getPersonal(client.session,id);
   function apply(data:PersonalDetail,keep=false){
@@ -88,7 +109,7 @@ export function Ballot({client,rights,id,back,changed}:Props){
     return ()=>sub.remove();
   });
   if(!detail)return <View style={ui.page}>
-    <Button title="‹  Danh sách phiếu" secondary onPress={leave} disabled={busy}/>
+    <ScreenHeader title="Phiếu tự đánh giá" back={leave} backLabel="Danh sách phiếu" disabled={busy}/>
     {busy?<Loading/>:<Notice retry={reload}>{failure}</Notice>}
   </View>;
   const data=detail;
@@ -135,83 +156,146 @@ export function Ballot({client,rights,id,back,changed}:Props){
     Keyboard.dismiss();
     if(!calc.valid){reveal(calc.errors);return}
     if(!confirm){void save(false);return}
-    Alert.alert('Xác nhận tự đánh giá?','Tổng tự chấm '+calc.total+' điểm.\nSau xác nhận, bạn không thể sửa điểm cá nhân.',[
+    Alert.alert('Xác nhận tự đánh giá?','Tổng tự chấm '+calc.total+' điểm.'+(calc.empty?' Còn '+calc.empty+' ô trống.':'')+'\nSau xác nhận, bạn không thể sửa điểm cá nhân.',[
       {text:'Quay lại sửa',style:'cancel'},{text:'Xác nhận',onPress:()=>void save(true)}]);
   }
-  return <ScrollView ref={scroll} contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
-    <Button title="‹  Danh sách phiếu" secondary onPress={leave} disabled={busy}/>
-    <Text style={ui.h1}>Phiếu tự đánh giá</Text>
-    {!!message&&<Text accessibilityLiveRegion="polite" style={ui.title}>{message}</Text>}
-    {!!failure&&<View style={ui.panel}><Text style={ui.body}>{failure}</Text><Button secondary title="Thử đọc lại" disabled={busy} onPress={reload}/></View>}
-    {dirty&&<Text style={ui.title}>Thay đổi chưa lưu{!writable?' · Các thay đổi chưa lưu chưa được ghi nhận.':''}</Text>}
-    {review&&<View style={ui.panel}>
-      <Text style={ui.body}>Bản lưu trên máy chủ đã thay đổi. Hãy đối chiếu các ô trước khi chọn.</Text>
-      <Button title="Lấy bản đã lưu" onPress={()=>apply(data)}/>
-      <Button title="Giữ phần đang nhập" secondary onPress={()=>compare(false)}/>
-    </View>}
-    {!failure&&<Button secondary title="Đọc lại phiếu" disabled={busy} onPress={reload}/>}
-    <View style={ui.panel}>
-      <Text style={ui.title}>{data.roundName}</Text>
-      <Text style={ui.muted}>{[data.semesterName,data.className].filter(Boolean).join(' · ')}</Text>
-      <Text style={ui.body}>Mở từ {dateTime(data.selfStartAt)}</Text>
-      <Text style={ui.body}>{data.extendedDeadline?'Hạn bổ sung':'Hạn tự đánh giá'} · {dateTime(data.effectiveSelfDeadline)}</Text>
-      <Text style={ui.title}>{data.published?'Đã công bố':data.selfConfirmed?'Đã xác nhận':data.classLockedAt?'Lớp đã chốt':
-        data.draftState==='HIDDEN'?'Chưa đến giờ tự đánh giá':now>=Date.parse(data.effectiveSelfDeadline)?'Đã hết hạn tự đánh giá':
-        writable?'Đang tự đánh giá':'Chỉ xem'}</Text>
-      {data.draftState==='SAVED'&&<Text style={ui.body}>Bản nháp đã lưu · {data.draftTotal?.replace('.',',')}</Text>}
-      <Result item={data}/>
-    </View>
-    {!!data.form.generalInstructions&&<Text style={ui.body}>{data.form.generalInstructions}</Text>}
-    {width<320&&<Text style={ui.muted}>Vuốt ngang trong nhóm để xem đủ cột.</Text>}
-    {data.form.groups.map(group=>{
-      const key=group.groupId;
-      const rows=group.criteria.filter(c=>c.kind==='SCORING');
-      const closed=collapsed.includes(key);
-      return <View style={[ui.panel,{backgroundColor:'#EDF4FE'}]} key={key}>
-        <Pressable accessibilityRole="button" accessibilityState={{expanded:!closed}}
-          onPress={()=>collapse(old=>closed?old.filter(v=>v!==key):[...old,key])}>
-          <Text style={ui.title}>{closed?'＋':'−'} {group.name}</Text>
-          <Text style={ui.muted}>{rows.filter(c=>values[c.criterionId]).length}/{rows.length} tiêu chí · {data.draftState==='HIDDEN'?'—':calc.groupTotals[key]} / {group.maxScore} điểm</Text>
+  const plan=entryPlan(data.form.groups,values);
+  const editable=writable&&!failure;
+  const hidden=data.draftState==='HIDDEN';
+  function focusField(cid:string){
+    collapse(old=>old.filter(key=>!data.form.groups.find(g=>g.groupId===key)?.criteria.some(c=>c.criterionId===cid)));
+    setTimeout(()=>fields.current[cid]?.focus(),100);
+  }
+  function change(cid:string,value:string){
+    if(lock.current||!editable)return;
+    setValues(old=>({...old,[cid]:value}));
+    edit(true);issues({});note('');
+  }
+  const header=<ScreenHeader title="Phiếu tự đánh giá" back={leave} backLabel="Danh sách phiếu" disabled={busy}
+    right={<Pressable style={s.refresh} accessibilityLabel="Đọc lại phiếu" accessibilityRole="button"
+      disabled={busy} onPress={reload}><Text style={{fontSize:25,color:colors.blue}}>↻</Text></Pressable>}/>;
+  return <KeyboardAvoidingView style={ui.grow} behavior="padding" keyboardVerticalOffset={StatusBar.currentHeight??0}>
+    {!keyboard&&<View style={s.header}>{header}</View>}
+    <ScrollView ref={scroll} contentContainerStyle={[ui.page,{paddingTop:4,gap:12}]} keyboardShouldPersistTaps="handled"
+      onScroll={e=>{offset.current=e.nativeEvent.contentOffset.y}} scrollEventThrottle={32}>
+      {!!message&&<Text accessibilityLiveRegion="polite" style={ui.title}>{message}</Text>}
+      {!!failure&&<Notice retry={reload}>{failure}</Notice>}
+      {review&&<View style={ui.panel}>
+        <Text style={ui.body}>Bản lưu trên máy chủ đã thay đổi. Hãy đối chiếu các ô trước khi chọn.</Text>
+        <Button title="Lấy bản đã lưu" onPress={()=>apply(data)}/>
+        <Button title="Giữ phần đang nhập" secondary onPress={()=>compare(false)}/>
+      </View>}
+      <View style={s.summary}>
+        <Text style={ui.title}>{data.semesterName||data.roundName}</Text>
+        <Text style={ui.muted}>{[data.semesterName&&data.roundName,data.className].filter(Boolean).join(' · ')}</Text>
+        <Text style={ui.muted}>{hidden?'Mở từ '+dateTime(data.selfStartAt):(data.extendedDeadline?'Hạn bổ sung':'Hạn tự đánh giá')+' · '+dateTime(data.effectiveSelfDeadline)}</Text>
+        {editable?<Pressable accessibilityRole="button" disabled={!plan.empty||busy}
+          accessibilityLabel={'Đã nhập '+plan.filled+' trên '+plan.total+' tiêu chí. Đến ô còn trống'}
+          onPress={()=>plan.empty&&focusField(plan.empty)} style={{gap:7,paddingVertical:8}}>
+          <View style={s.line}><Text style={[ui.title,ui.grow]}>Đã nhập {plan.filled}/{plan.total}</Text>
+            {!!plan.empty&&<Text style={s.link}>Ô còn trống ›</Text>}</View>
+          <View style={s.track}><View style={[s.fill,{width:(100*plan.filled/plan.total)+'%' as `${number}%`}]}/></View>
+        </Pressable>:<>
+          <Text style={ui.title}>{data.published?'Đã công bố':data.selfConfirmed?'Đã xác nhận':data.classLockedAt?'Lớp đã chốt':
+            hidden?'Chưa đến giờ tự đánh giá':now>=Date.parse(data.effectiveSelfDeadline)?'Đã hết hạn tự đánh giá':'Chỉ xem'}</Text>
+          <Result item={data}/>
+        </>}
+        {editable&&(data.classTotal!==null||data.officeTotal!==null||data.finalScore!==null)&&<Result item={data}/>}
+        {data.draftState==='SAVED'&&<Text style={ui.muted}>Nháp đã lưu · {data.draftTotal?.replace('.',',')??'—'} điểm</Text>}
+        {dirty&&!editable&&<Text style={s.error}>Các thay đổi trên máy chưa được ghi nhận.</Text>}
+      </View>
+      {!!data.form.generalInstructions&&<View>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:showGuide}}
+          style={[s.line,{minHeight:44}]} onPress={()=>setShowGuide(!showGuide)}>
+          <Text style={s.link}>Hướng dẫn chung</Text><Chevron expanded={showGuide}/>
         </Pressable>
-        {!!errors['group:'+key]&&<Text style={s.error}>{errors['group:'+key]}</Text>}
-        {!closed&&<ScrollView horizontal keyboardShouldPersistTaps="handled"><View style={{width:Math.max(320,width),gap:10,backgroundColor:'white'}}>
-          <View style={s.line}><Text style={[ui.muted,s.index]}>STT</Text><Text style={[ui.muted,ui.grow]}>Tiêu chí và hướng dẫn</Text>
-            <Text style={[ui.muted,s.max]}>Tối đa</Text><Text style={[ui.muted,s.score]}>Tự chấm</Text></View>
-          {group.criteria.map((row,i)=>{
+        {showGuide&&<Text style={s.hint}>{data.form.generalInstructions}</Text>}
+      </View>}
+      {data.form.groups.map(group=>{
+        const key=group.groupId;
+        const rows=group.criteria.filter(c=>c.kind==='SCORING');
+        const closed=collapsed.includes(key);
+        return <View style={s.group} key={key}>
+          <Pressable accessibilityRole="button" accessibilityState={{expanded:!closed}}
+            style={s.line} onPress={()=>collapse(old=>closed?old.filter(v=>v!==key):[...old,key])}>
+            <View style={[ui.grow,{gap:4}]}>
+              <Text style={ui.title}>{group.name}</Text>
+              <Text style={ui.muted}>{!hidden&&rows.filter(c=>values[c.criterionId]).length+'/'+rows.length+' tiêu chí · '}{hidden?'—':calc.groupTotals[key]} / {group.maxScore} điểm</Text>
+            </View>
+            <Chevron expanded={!closed}/>
+          </Pressable>
+          {!!errors['group:'+key]&&<Text style={s.error}>{errors['group:'+key]}</Text>}
+          {!closed&&group.criteria.map((row,i)=>{
             const cid=row.criterionId;
-            if(row.kind==='GUIDANCE')return <Text key={cid} style={[ui.muted,{marginLeft:32}]}>{row.content}</Text>;
-            return <View key={cid} style={{gap:6}}>
+            if(row.kind==='GUIDANCE')return null;
+            const hints=plan.hints.get(cid);
+            const expanded=hint===cid;
+            const next=plan.next(cid);
+            const label=row.outlineLabel||String(i+1);
+            return <View key={cid} style={{gap:5}}>
               <View style={ui.rule}/>
-              <View style={s.line}>
-                <Text style={[ui.muted,s.index]}>{row.outlineLabel||i+1}</Text>
-                <Text style={[ui.body,ui.grow]}>{row.content}</Text>
-                <Text style={[ui.body,s.max]}>{row.maxScore}</Text>
-                <TextInput ref={el=>{fields.current[cid]=el}} style={[s.score,s.input,!!errors[cid]&&{borderColor:colors.red}]}
-                  accessibilityLabel={'Tự chấm '+(row.outlineLabel||i+1)+', tối đa '+row.maxScore+' điểm. '+row.content}
-                  accessibilityHint={errors[cid]} editable={writable&&!busy&&!failure}
-                  keyboardType="decimal-pad" maxLength={12} placeholder="—" placeholderTextColor={colors.muted}
-                  value={focus===cid?values[cid]:displayScore(values[cid],row.maxScore!)}
-                  onFocus={()=>setFocus(cid)} onBlur={()=>setFocus('')}
-                  onChangeText={v=>{setValues(old=>({...old,[cid]:v}));edit(true);issues({});note('')}}/>
+              <View style={s.criterion}>
+                <Pressable style={[ui.grow,{minHeight:44,justifyContent:'center'}]} disabled={!hints}
+                  accessibilityRole={hints?'button':'text'} accessibilityState={hints?{expanded}:undefined}
+                  onPress={()=>setHint(expanded?'':cid)}>
+                  <Text style={ui.body}><Text style={s.link}>{label}  </Text>{row.content}
+                    {!!hints&&<Text style={s.hintLink}>{expanded?'   Ẩn gợi ý':'   Gợi ý'}</Text>}
+                  </Text>
+                </Pressable>
+                <View style={s.value}>
+                  {editable?<TextInput ref={el=>{fields.current[cid]=el}}
+                    accessibilityLabel={'Tự chấm '+label+', tối đa '+row.maxScore+' điểm. '+row.content}
+                    accessibilityHint={errors[cid]} editable={!busy} keyboardType="decimal-pad"
+                    maxLength={12} selectTextOnFocus placeholder="—" placeholderTextColor={colors.muted}
+                    hitSlop={6} style={[s.score,s.input,focus===cid&&s.active,!!errors[cid]&&{borderColor:colors.red}]}
+                    value={focus===cid?values[cid]:displayScore(values[cid],row.maxScore!)}
+                    onFocus={()=>setFocus(cid)} onBlur={()=>setFocus(old=>old===cid?'':old)}
+                    onChangeText={v=>change(cid,v)} returnKeyType={next?'next':'done'}
+                    submitBehavior={next?'submit':'blurAndSubmit'} onSubmitEditing={next?()=>focusField(next):undefined}/>:
+                    <Text style={s.score}>{hidden?'—':displayScore(values[cid],row.maxScore!)||'—'}</Text>}
+                  <Text style={ui.muted}>/ {row.maxScore?.replace('.',',')}</Text>
+                </View>
               </View>
-              {!!errors[cid]&&<Text style={s.error}>{errors[cid]}</Text>}
-              {review&&<Text style={ui.muted}>Máy chủ · {initialValues(data)[cid]||'—'}</Text>}
+              {!!errors[cid]&&<Text accessibilityRole="alert" style={s.error}>{errors[cid]}</Text>}
+              {expanded&&hints&&<Text style={s.hint}>{hints.join('\n\n')}</Text>}
+              {review&&<Text style={ui.muted}>Đang nhập · {values[cid]||'—'}   Máy chủ · {initialValues(data)[cid]||'—'}</Text>}
             </View>;
           })}
-        </View></ScrollView>}
-      </View>;
-    })}
-    <Text style={ui.h2}>Tổng tự chấm · {data.draftState==='HIDDEN'?'—':calc.total} / {data.form.maxScore}</Text>
-    {!!errors.ballot&&<Text style={s.error}>{errors.ballot}</Text>}
-    {busy&&<Loading/>}
-    {writable&&!failure&&<View style={ui.row}>
-      {can('update')&&<View style={ui.grow}><Button secondary title="Lưu nháp" disabled={busy} onPress={()=>submit(false)}/></View>}
-      {can('submit')&&<View style={ui.grow}><Button title="Xác nhận" disabled={busy} onPress={()=>submit(true)}/></View>}
+        </View>;
+      })}
+      {busy&&<Loading/>}
+    </ScrollView>
+    {editable&&<View style={s.footer}>
+      <View style={s.line}>
+        <Text style={[ui.title,ui.grow]}>Tổng {calc.total} / {data.form.maxScore}</Text>
+        {dirty&&<Text style={ui.muted}>Chưa lưu</Text>}
+      </View>
+      {!!(errors.ballot||Object.keys(errors).length)&&!(keyboard&&errors[focus])&&<Pressable onPress={()=>reveal(errors)}><Text style={s.error}>{errors.ballot||Object.values(errors)[0]}</Text></Pressable>}
+      <View style={s.line}>
+        {can('update')&&<View style={ui.grow}><Button secondary title="Lưu nháp" disabled={busy} onPress={()=>submit(false)}/></View>}
+        {can('submit')&&<View style={ui.grow}><Button title="Xác nhận" disabled={busy} onPress={()=>submit(true)}/></View>}
+      </View>
     </View>}
-  </ScrollView>;
+  </KeyboardAvoidingView>;
 }
 const s=StyleSheet.create({
-  line:{flexDirection:'row',alignItems:'flex-start',gap:5},index:{width:30},max:{width:40,textAlign:'center'},
-  score:{width:64,textAlign:'center'},input:{minHeight:48,fontSize:16,padding:5,color:colors.ink,borderWidth:1,borderColor:'#A8BAD0',borderRadius:9},
-  error:{color:colors.red,fontSize:14,lineHeight:21},
+  hint:{...ui.muted,backgroundColor:'#EDF4FC',padding:12,borderRadius:10},
+  hintLink:{color:colors.blue,fontSize:14,fontWeight:'500'},
+  criterion:{flexDirection:'row',alignItems:'center',gap:12,minHeight:48,paddingTop:4},
+  value:{flexDirection:'row',alignItems:'center',gap:5},
+  score:{fontSize:15,fontWeight:'400',textAlign:'center',color:colors.ink,fontVariant:['tabular-nums']},
+  input:{width:54,height:36,
+    borderColor:'#C6D2E2',backgroundColor:'#F7F9FC',borderRadius:9,borderWidth:1,padding:3},
+  active:{backgroundColor:'white',borderColor:colors.blue,borderWidth:1.5},
+  header:{paddingHorizontal:20,width:'100%',maxWidth:680,alignSelf:'center'},
+  refresh:{width:48,height:48,alignItems:'center',justifyContent:'center'},
+  line:{flexDirection:'row',alignItems:'center',gap:8,minHeight:24},
+  summary:{gap:4,paddingVertical:6},
+  group:{padding:14,gap:9,backgroundColor:'white',borderRadius:18},
+  track:{height:6,borderRadius:3,backgroundColor:'#DFE6EF',overflow:'hidden'},
+  fill:{height:6,borderRadius:3,backgroundColor:colors.blue},
+  link:{color:colors.blue,fontWeight:'600',fontSize:15},
+  footer:{backgroundColor:'white',borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.line,
+    gap:6,paddingVertical:8,paddingHorizontal:16,alignSelf:'center',width:'100%',maxWidth:680},
+  error:{color:colors.red,fontSize:14,lineHeight:19},
 });

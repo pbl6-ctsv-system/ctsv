@@ -18,6 +18,49 @@ export const ui=StyleSheet.create({
   rule:{height:1,backgroundColor:colors.line},
   grow:{flex:1},
 });
+const nav=StyleSheet.create({
+  header:{flexDirection:'row',alignItems:'center',minHeight:48,marginHorizontal:-8},
+  edge:{width:48,minHeight:48,alignItems:'center',justifyContent:'center'},
+  title:{flex:1,textAlign:'center',fontSize:18,lineHeight:24,fontWeight:'700',color:colors.ink},
+  back:{width:14,height:14,borderColor:colors.blue,borderLeftWidth:2.5,borderBottomWidth:2.5,transform:[{rotate:'45deg'}]},
+  list:{backgroundColor:'white',borderRadius:16,overflow:'hidden'},
+  item:{flexDirection:'row',alignItems:'center',paddingHorizontal:16,paddingVertical:13,minHeight:52,gap:12},
+  arrow:{width:9,height:9,borderColor:'#788697',borderRightWidth:2,borderTopWidth:2,transform:[{rotate:'45deg'}]},
+  divider:{marginLeft:16,height:StyleSheet.hairlineWidth,backgroundColor:'#CBD5E1'},
+});
+export function Chevron({expanded}:{expanded:boolean}){
+  return <View pointerEvents="none" style={{width:20,height:20,alignItems:'center',justifyContent:'center'}}>
+    <View style={[nav.arrow,{borderColor:colors.blue,transform:[{translateY:expanded?2:-2},{rotate:expanded?'-45deg':'135deg'}]}]}/>
+  </View>;
+}
+export function ScreenHeader({title,back,backLabel,disabled=false,right}:{
+  title:string;back:()=>void;backLabel:string;disabled?:boolean;right?:ReactNode;
+}){
+  return <View style={nav.header}>
+    <Pressable accessibilityRole="button" accessibilityLabel={backLabel} disabled={disabled}
+      onPress={back} style={({pressed})=>[nav.edge,(pressed||disabled)&&ui.pressed]}>
+      <View style={nav.back}/>
+    </Pressable>
+    <Text accessibilityRole="header" style={nav.title}>{title}</Text>
+    <View style={nav.edge}>{right}</View>
+  </View>;
+}
+
+export function NavigationGroup<T extends string>({items,titles,open}:{
+  items:readonly T[];titles:Record<T,string>;open:(id:T)=>void;
+}){
+  return <View style={nav.list}>
+    {items.map((id,index)=><View key={id}>
+      {index>0&&<View style={nav.divider}/>}
+      <Pressable accessibilityRole="button" onPress={()=>open(id)}
+        style={({pressed})=>[nav.item,pressed&&{backgroundColor:'#E6EFFB'}]}>
+        <Text style={[ui.body,ui.grow,{fontSize:16}]}>{titles[id]}</Text>
+        <View style={nav.arrow}/>
+      </Pressable>
+    </View>)}
+  </View>;
+}
+
 export function Button({title,onPress,secondary=false,disabled=false,danger=false}:{
   title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;danger?:boolean;
 }) {

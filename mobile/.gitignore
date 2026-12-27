@@ -18,6 +18,15 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Android distribution artifacts
+*.apk
+*.aab
+
+# Signing credentials
+*.keystore
+keystore.properties
+credentials.json
+
 # Metro
 .metro-health-check*
 

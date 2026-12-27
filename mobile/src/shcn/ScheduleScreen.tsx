@@ -1,7 +1,7 @@
 import {useCallback,useRef,useState,type ComponentRef} from 'react';
 import {Keyboard,ScrollView,Text,TextInput,View} from 'react-native';
 import type {ScreenProps} from '../home/Shell';
-import {Button,Loading,Notice,colors,ui} from '../ui';
+import {Button,Loading,Notice,ScreenHeader,colors,ui} from '../ui';
 import {useRead} from '../useRead';
 import {schedule,validTerm} from './schedule';
 
@@ -27,8 +27,7 @@ export function ScheduleScreen({client,rights,back,checking}:ScreenProps&{checki
     if(term===code&&!page)retry();
   }
   return <ScrollView ref={scroll} contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
-    <Button title="‹  Trang chủ" secondary onPress={back}/>
-    <Text style={ui.h1}>Lịch sinh hoạt</Text>
+    <ScreenHeader title="Lịch sinh hoạt" back={back} backLabel="Về trang chủ"/>
     <View style={ui.row}>
       <TextInput accessibilityLabel="Mã học kỳ" placeholder="Mã học kỳ" value={draft} onChangeText={type}
         autoCorrect={false} autoCapitalize="none" returnKeyType="search" onSubmitEditing={()=>apply(draft.trim())}

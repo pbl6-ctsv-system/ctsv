@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useState} from 'react';
 import {useRead} from '../useRead';
+import {tileContent,tileGap,tileSide} from './layout';
 import {scheduleAccess} from '../shcn/access';
 import {ScheduleScreen} from '../shcn/ScheduleScreen';
 import {MghpScreen} from '../mghp/MghpScreen';
 import {Scholarships} from '../hb/Scholarships';
-import {BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {useWindowDimensions,BackHandler,Image,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {client} from '../auth/client';
 import type {Rights} from '../auth/rights';
 import {Button,Loading,Notice,colors,dateTime,ui} from '../ui';
@@ -23,6 +24,31 @@ const hues:Record<Destination,[string,string]>={
 };
 const moduleLabels:Record<string,string>={DRL:'Điểm rèn luyện',SHCN:'Sinh hoạt chủ nhiệm',MGHP:'Miễn giảm học phí',HOC_BONG:'Học bổng'};
 
+function ServiceTile({item,side,fontScale,open}:{
+  item:ReturnType<typeof destinations>[number];side:number;fontScale:number;open:(id:Destination)=>void;
+}){
+  const {iconSide,lineHeight,captionHeight}=tileContent(side,fontScale,item.history);
+  const [color,backgroundColor]=hues[item.id];
+  return <Pressable accessibilityRole="button" accessibilityLabel={item.title+(item.history?', chỉ xem lịch sử':'')}
+    onPress={()=>open(item.id)} style={({pressed})=>[s.tile,{width:side,height:side},pressed&&ui.pressed]}>
+    <View style={[s.icon,{width:iconSide,height:iconSide,borderRadius:iconSide/3,backgroundColor}]}>
+      <View style={{transform:[{scale:Math.min(1.22,iconSide/36)}]}}><Mark id={item.id} color={color}/></View>
+    </View>
+    <View style={[s.tileLabel,{height:lineHeight*2}]}>
+      <Text numberOfLines={2} allowFontScaling={false} adjustsFontSizeToFit
+        style={[s.tileName,{fontSize:Math.round(lineHeight*.78),lineHeight}]}>{item.title}</Text>
+    </View>
+    {item.history&&<Text allowFontScaling={false} style={{fontSize:captionHeight-3,lineHeight:captionHeight,color:colors.muted}}>Lịch sử</Text>}
+  </Pressable>;
+}
+
+function RetryRow({message,onPress}:{message:string;onPress:()=>void}){
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({pressed})=>[s.retry,pressed&&ui.pressed]}>
+    <Text style={[ui.body,ui.grow]}>{message}</Text>
+    <Text style={[ui.title,{color:colors.blue}]}>Thử lại</Text>
+  </Pressable>;
+}
+
 function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:Route,id:string)=>void}){
   const [attempt,retry]=useState(0);
   const [state,set]=useState<{source?:Rights;items?:Awaited<ReturnType<typeof tasks>>;failed?:boolean}>({});
@@ -33,21 +59,24 @@ function Tasks({client,rights,open}:{client:Services;rights:Rights;open:(route:R
     return ()=>{current=false};
   },[client,rights,attempt]);
   if(state.source!==rights)return <Loading/>;
-  if(state.failed)return <Notice retry={()=>retry(n=>n+1)}>Chưa tải được việc cần làm.</Notice>;
-  return <View style={ui.panel}>
-    {!state.items?<Loading/>:!state.items.length?<Text style={ui.muted}>Hiện không có phiếu cần tự đánh giá.</Text>:
-      state.items.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.destination,item.id)}
-        style={({pressed})=>[ui.row,{minHeight:52},pressed&&ui.pressed]}>
+  if(state.failed)return <RetryRow message="Chưa tải được việc cần làm" onPress={()=>retry(n=>n+1)}/>;
+  if(!state.items?.length)return null;
+  return <View style={s.section}><Text accessibilityRole="header" style={ui.h2}>Việc cần làm</Text><View style={s.taskList}>
+    {state.items.map((item,index)=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.destination,item.id)}
+        style={({pressed})=>[ui.row,s.task,index>0&&s.divider,pressed&&ui.pressed]}>
         <View style={ui.grow}><Text style={ui.title}>{item.title}</Text>
           <Text style={ui.muted}>Hạn {dateTime(item.due)}</Text></View><Text style={s.arrow}>›</Text>
       </Pressable>)}
-  </View>;
+  </View></View>;
 }
 
 export function Shell({client,rights,username,logout}:Props){
   const [requested,open]=useState<Route>('home');
   const [ballot,setBallot]=useState<string>();
   const [refreshing,setRefreshing]=useState(false);
+  const [gridWidth,measure]=useState(0);
+  const {fontScale}=useWindowDimensions();
+  const side=tileSide(gridWidth,fontScale);
   const schedule=useRead(useCallback(()=>scheduleAccess(client.session,rights),[client,rights]));
   const links=destinations(rights,schedule.value===true);
   const checkingSchedule=schedule.value===undefined&&!schedule.failed;
@@ -78,34 +107,24 @@ export function Shell({client,rights,username,logout}:Props){
   return <>
     <ScrollView key={route} style={ui.grow} contentContainerStyle={ui.page}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.blue]}/>}>
-      <View style={ui.row}>
-        <Image source={require('../../assets/dut-logo.png')} style={{width:42,height:42}} resizeMode="contain"/>
-        <View style={ui.grow}><Text style={s.brand}>Công tác sinh viên</Text><Text style={ui.muted}>Đại học Bách khoa · Đà Nẵng</Text></View>
-      </View>
       {route==='home'?<>
-        <View style={s.hero}>
-          <View style={s.orbit}/><View style={[s.orbit,{right:-55,top:-15}]}/>
-          <Text style={s.hello}>Xin chào,</Text>
-          <Text style={s.name}>{username}</Text>
-          <Text style={s.role}>{leader?'Sinh viên  ·  Lớp trưởng':'Sinh viên'}</Text>
+        <View style={ui.row}>
+          <Image source={require('../../assets/dut-logo.png')} style={{width:38,height:38}} resizeMode="contain"/>
+          <View style={ui.grow}><Text accessibilityRole="header" style={s.brand}>Công tác sinh viên</Text>
+            <Text style={ui.muted}>{username} · {leader?'Lớp trưởng':'Sinh viên'}</Text></View>
         </View>
-        {degraded.length>0&&<Notice retry={refresh}>Chưa tải được quyền truy cập {degraded.join(', ')}.</Notice>}
-        <Text style={ui.h2}>Dịch vụ sinh viên</Text>
-        {schedule.failed?<Notice retry={schedule.retry}>Chưa kiểm tra được quyền xem lịch sinh hoạt.</Notice>
-          :schedule.value===undefined?<Loading label="Đang kiểm tra quyền xem lịch…"/>
-          :links.length===0&&!degraded.length&&<Notice retry={refresh}>Tài khoản chưa có dịch vụ khả dụng.</Notice>}
-        <View style={s.grid}>
-          {links.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>open(item.id)}
-            style={({pressed})=>[s.tile,pressed&&ui.pressed]}>
-            <View style={[s.icon,{backgroundColor:hues[item.id][1]}]}><Mark id={item.id} color={hues[item.id][0]}/></View>
-            <Text style={ui.title}>{item.title}</Text>
-            {item.history&&<Text style={ui.muted}>Chỉ xem lịch sử</Text>}
-          </Pressable>)}
+        <View style={s.section}>
+          <Text accessibilityRole="header" style={ui.h2}>Dịch vụ</Text>
+          <View style={s.grid} onLayout={e=>measure(e.nativeEvent.layout.width)}>
+            {side>0&&links.map(item=><ServiceTile key={item.id} item={item} side={side} fontScale={fontScale} open={open}/>)}
+          </View>
+          {degraded.length>0&&<RetryRow message={'Chưa tải được quyền truy cập '+degraded.join(', ')} onPress={refresh}/>}
+          {schedule.failed?<RetryRow message="Chưa tải được lịch SHCN" onPress={schedule.retry}/>
+            :checkingSchedule?<Loading label="Đang kiểm tra quyền xem lịch…"/>
+            :links.length===0&&!degraded.length&&<Notice retry={refresh}>Tài khoản chưa có dịch vụ khả dụng.</Notice>}
         </View>
-        {links.some(item=>item.id==='personal'&&!item.history)&&<>
-          <Text style={ui.h2}>Việc cần làm</Text>
-          <Tasks client={client} rights={rights} open={(route,id)=>{setBallot(id);open(route)}}/>
-        </>}
+        {links.some(item=>item.id==='personal'&&!item.history)&&
+          <Tasks client={client} rights={rights} open={(route,id)=>{setBallot(id);open(route)}}/>}
       </>:<>
         <Text style={ui.h1}>Hồ sơ cá nhân</Text>
         <View style={ui.panel}>
@@ -123,7 +142,7 @@ export function Shell({client,rights,username,logout}:Props){
         const color=active?colors.blue:colors.muted;
         return <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active}}
           onPress={()=>open(id)} style={s.tab}>
-          <View style={[s.tabIcon,active&&{backgroundColor:'#E4EFFD'}]}><Mark id={id} color={color}/></View>
+          <Mark id={id} color={color}/>
           <Text style={{color,fontSize:13,fontWeight:active?'700':'500'}}>{id==='home'?'Trang chủ':'Hồ sơ'}</Text>
         </Pressable>;
       })}
@@ -131,13 +150,18 @@ export function Shell({client,rights,username,logout}:Props){
   </>;
 }
 const s=StyleSheet.create({
-  brand:{fontSize:17,fontWeight:'700',color:colors.ink},
-  hero:{backgroundColor:'#104C97',borderRadius:20,padding:20,gap:4,overflow:'hidden'},
-  orbit:{position:'absolute',width:185,height:185,borderRadius:94,borderWidth:24,borderColor:'#2861A6',right:-86,top:-64},
-  hello:{fontSize:16,color:'#E0EDFF'},name:{fontSize:26,fontWeight:'700',color:'white'},
-  role:{fontSize:14,fontWeight:'500',color:'#E0EDFF',marginTop:9},
-  grid:{flexDirection:'row',flexWrap:'wrap',gap:12},tile:{flexBasis:'46%',flexGrow:1,minHeight:118,backgroundColor:'white',borderWidth:1,borderColor:colors.line,borderRadius:16,padding:14,gap:10},
-  icon:{padding:9,borderRadius:13,alignSelf:'flex-start'},arrow:{fontSize:25,color:colors.blue},
-  nav:{flexDirection:'row',backgroundColor:'white',borderTopWidth:1,borderColor:colors.line,paddingTop:8,paddingBottom:10},
-  tab:{flex:1,alignItems:'center',gap:4},tabIcon:{paddingVertical:3,paddingHorizontal:18,borderRadius:20},
+  brand:{fontSize:21,fontWeight:'700',color:colors.ink},
+  section:{gap:10},
+  grid:{flexDirection:'row',flexWrap:'wrap',gap:tileGap},
+  tile:{alignItems:'center',justifyContent:'center',backgroundColor:'white',borderWidth:StyleSheet.hairlineWidth,borderColor:colors.line,borderRadius:17,padding:4,gap:5},
+  icon:{alignItems:'center',justifyContent:'center'},
+  tileLabel:{justifyContent:'center',alignSelf:'stretch'},
+  tileName:{color:colors.ink,fontWeight:'600',textAlign:'center',includeFontPadding:false},
+  retry:{minHeight:48,flexDirection:'row',alignItems:'center',gap:12},
+  taskList:{backgroundColor:'white',borderRadius:16,paddingHorizontal:14},
+  task:{minHeight:52,paddingVertical:12},
+  divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.line},
+  arrow:{fontSize:25,color:colors.blue},
+  nav:{flexDirection:'row',backgroundColor:'white',borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.line},
+  tab:{flex:1,alignItems:'center',justifyContent:'center',minHeight:56,paddingVertical:5,gap:2},
 });
