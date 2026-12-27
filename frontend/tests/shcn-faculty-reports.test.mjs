@@ -215,3 +215,69 @@ test('SK06 report timeout tells the user to read current state before continuing
  assert.match(reportError(error),/Quá thời gian chờ/);
  assert.doesNotMatch(reportError(error),/signal timed out/);
 });
+
+
+test('specialist report view shows only PDF even if a caller requests inline content',()=>{
+ const {FacultyReportReadView}=load('pages/FacultyReportsPage.tsx');
+ const html=render(FacultyReportReadView,{detail:detail({trangThai:'HOAN_TAT_DA_GUI_CTSV'}),showContent:true,originals:[],pdf:React.createElement('p',null,'Chưa có PDF sẵn sàng')});
+ assert.match(html,/Chưa có PDF sẵn sàng/);
+ assert.doesNotMatch(html,/Nội dung báo cáo|I\. Thông tin chung|Đã triển khai|Đề nghị thực hiện|role="tab"/);
+ assert.doesNotMatch(html,/<textarea|Lưu nháp|Tạo &amp; Xem trước PDF|Ký số chuyển Trưởng khoa/);
+});
+test('specialist content view never exposes a report before it has been submitted',()=>{
+ const {FacultyReportReadView}=load('pages/FacultyReportsPage.tsx');
+ for(const state of ['DANG_SOAN','CHO_THU_KY_KHOA_KY','CHO_TRUONG_KHOA_KY']){
+  const html=render(FacultyReportReadView,{detail:detail({trangThai:state}),showContent:true,pdf:React.createElement('p',null,'PDF')});
+  assert.doesNotMatch(html,/Đã triển khai|Đề nghị thực hiện|Nội dung báo cáo/);
+ }
+});
+test('report selection guidance follows the enabled field instead of implying data is missing',()=>{
+ const {FacultyReportSelectionState,FacultyReportContextPicker}=load('pages/FacultyReportsPage.tsx');
+ const first=render(FacultyReportSelectionState,{faculty:''});assert.match(first,/Chọn Khoa để xem báo cáo/);assert.doesNotMatch(first,/Dữ liệu sẽ xuất hiện/);
+ const next=render(FacultyReportSelectionState,{faculty:'CNTT'});assert.match(next,/Chọn đợt SHCN/);
+ const c={dotId:'3',tenDot:'Đợt',maKhoa:'CNTT',tenKhoa:'CNTT'};
+ const picker=render(FacultyReportContextPicker,{contexts:[c,{...c,maKhoa:'D',tenKhoa:'Điện'}],faculty:'',dotId:'',onChange(){}});
+ assert.match(picker,/Chọn Khoa trước/);
+});
+test('PDF-only report access uses backend read capability without a separate content-review flag',async()=>{
+ for(const allowed of [true,false]){
+  const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>({json:async()=>url==='/api/xac-thuc/toi'?{functions:[{code:'shcn.kienNghi.manage',active:true}]}:{baoCaoKhoa:allowed,kienNghi:true}})});
+  const access=await api.access();assert.equal(access.read,allowed);assert.equal(Object.hasOwn(access,'canReview'),false);
+ }
+});
+
+const bootstrapPath='/api/ctsv/nen-tang/toi/quyen-han';
+const secretaryBootstrap=(patch={})=>({contextualAreas:{SHCN:{DON_VI:{mode:'ACTIVE',navPermissions:['shcn.baoCaoKhoa.manage']}}},degradedModules:[],...patch});
+test('canonical secretary permission enables report preparation and signing without IAM legacy functions',async()=>{
+ const calls=[];
+ const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>{calls.push(url);return {json:async()=>url===bootstrapPath?secretaryBootstrap():{baoCaoKhoa:true,vaiTroDongSanSang:true}};}});
+ assert.deepEqual(await api.access(),{read:true,canPrepare:true,canSignThuKy:true,canSignTruongKhoa:false});
+ assert.deepEqual(calls.sort(),['/api/shcn/lich-cua-toi/quyen',bootstrapPath].sort());
+});
+test('secretary write controls fail closed on revoked, historical, degraded or wrong-area permissions',async()=>{
+ const cases=[
+  {bootstrap:secretaryBootstrap({contextualAreas:{}}),scope:{baoCaoKhoa:true}},
+  {bootstrap:secretaryBootstrap({contextualAreas:{SHCN:{DON_VI:{mode:'ACTIVE',navPermissions:[]}}}}),scope:{baoCaoKhoa:true}},
+  {bootstrap:secretaryBootstrap({contextualAreas:{SHCN:{DON_VI:{mode:'HISTORY_ONLY',navPermissions:['shcn.baoCaoKhoa.manage']}}}}),scope:{baoCaoKhoa:true}},
+  {bootstrap:secretaryBootstrap({contextualAreas:{SHCN:{CA_NHAN:{mode:'ACTIVE',navPermissions:['shcn.baoCaoKhoa.manage']}}}}),scope:{baoCaoKhoa:true}},
+  {bootstrap:secretaryBootstrap({degradedModules:['SHCN']}),scope:{baoCaoKhoa:true}},
+  {bootstrap:secretaryBootstrap(),scope:{baoCaoKhoa:false}},
+  {bootstrap:secretaryBootstrap(),scope:{baoCaoKhoa:true,vaiTroDongSanSang:false}},
+ ];
+ for(const fixture of cases){
+  const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>({json:async()=>url===bootstrapPath?fixture.bootstrap:url==='/api/xac-thuc/toi'?{functions:[{code:'shcn.baoCaoKhoa.prepare',active:true},{code:'shcn.baoCaoKhoa.signThuKy',active:true},{code:'shcn.baoCaoKhoa.manage',active:true}]}:fixture.scope})});
+  const rights=await api.access();assert.equal(rights.canPrepare,false);assert.equal(rights.canSignThuKy,false);
+ }
+});
+test('faculty-scoped preparation also requires report evidence and never converts a head reader into an editor',()=>{
+ const {facultyReportWorkspaceAccess}=load('pages/FacultyReportsPage.tsx');
+ assert.equal(facultyReportWorkspaceAccess(access,progress(41),null).canPrepare,true);
+ assert.equal(facultyReportWorkspaceAccess(access,null,null).canPrepare,false);
+ assert.equal(facultyReportWorkspaceAccess(access,progress(41),detail()).canPrepare,true);
+ assert.equal(facultyReportWorkspaceAccess(access,progress(41),detail({duocSua:false,trangThai:'CHO_THU_KY_KHOA_KY'})).canPrepare,true);
+ for(const trangThai of ['DANG_SOAN','CHO_TRUONG_KHOA_KY','HOAN_TAT_DA_GUI_CTSV']){
+  const scoped=facultyReportWorkspaceAccess({...access,canSignTruongKhoa:true},progress(41),detail({duocSua:false,trangThai}));
+  assert.equal(scoped.canPrepare,false);assert.equal(scoped.canSignTruongKhoa,true);
+ }
+ assert.equal(facultyReportWorkspaceAccess({...access,canPrepare:false},progress(41),detail()).canPrepare,false);
+});

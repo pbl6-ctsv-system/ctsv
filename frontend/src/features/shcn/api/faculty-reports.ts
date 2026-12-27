@@ -1,4 +1,5 @@
 import type {AuthClient} from '../../../shared/types/api';
+import type {AuthzBootstrapSnapshot} from '../../../shared/authz/authzTypes';
 import {mySchedulesApi} from './my-schedules';
 import type {FacultyProgress,ReportAccess,ReportContext,ReportContent,ReportDetail,ReportDossier,ReportOriginals,ReportSignBody} from '../types/faculty-reports';
 
@@ -10,9 +11,12 @@ export function facultyReportsApi(client:AuthClient){
  const detail=(dotId:string,faculty:string,signal?:AbortSignal)=>get<ReportDetail>(`${round(dotId)}?${new URLSearchParams({maKhoa:faculty})}`,signal);
  return {
   access:async(signal?:AbortSignal):Promise<ReportAccess>=>{
-   const [scope,self]=await Promise.all([mySchedulesApi(client).permissions(signal),get<{functions:{code:string;active:boolean}[]}>('/api/xac-thuc/toi',signal)]);
-   const active=new Set(self.functions.filter(f=>f.active===true).map(f=>f.code));
-   return {read:scope.baoCaoKhoa===true,canPrepare:active.has('shcn.baoCaoKhoa.prepare'),canSignThuKy:active.has('shcn.baoCaoKhoa.signThuKy'),canSignTruongKhoa:scope.kyBaoCaoKhoa===true};
+   const [scope,bootstrap]=await Promise.all([mySchedulesApi(client).permissions(signal),get<AuthzBootstrapSnapshot>('/api/ctsv/nen-tang/toi/quyen-han',signal)]);
+   const area=bootstrap.contextualAreas?.SHCN?.DON_VI;
+   // KHOA permissions are shared by faculty duties; the workspace still verifies its specific report scope.
+   const manage=scope.baoCaoKhoa===true&&scope.vaiTroDongSanSang!==false&&!bootstrap.degradedModules?.includes('SHCN')
+    &&area?.mode==='ACTIVE'&&area.navPermissions?.includes('shcn.baoCaoKhoa.manage')===true;
+   return {read:scope.baoCaoKhoa===true,canPrepare:manage,canSignThuKy:manage,canSignTruongKhoa:scope.kyBaoCaoKhoa===true};
   },
   contexts:async(signal?:AbortSignal):Promise<ReportContext[]>=>{
    const data=await get<{items:ReportContext[]}>(`${base}/ngu-canh`,signal),seen=new Set<string>();
