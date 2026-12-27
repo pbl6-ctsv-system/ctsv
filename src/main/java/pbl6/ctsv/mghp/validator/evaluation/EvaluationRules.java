@@ -20,6 +20,26 @@ public final class EvaluationRules {
     public record Interval(LocalDate from, LocalDate to) {
     }
 
+    /** Owner26/12: enrollment is assumed for current MGHP assessments, not written back to SIS. */
+    public static Interval policyWindow(String code, Map<String, Object> policy, Map<String, Object> term) {
+        boolean verified = "da_doi_chieu_nguon".equals(policy.get("ruleVerificationStatus"))
+                || "M9".equals(code) && "quy_uoc_do_an".equals(policy.get("ruleVerificationStatus"));
+        if (!verified || !"verified".equals(term.get("state"))
+                || !(term.get("start") instanceof LocalDate semesterFrom)
+                || !(term.get("finish") instanceof LocalDate semesterUntil)
+                || semesterFrom.isAfter(semesterUntil) || policy.get("effectiveFrom") == null)
+            throw conflict("EVALUATION_NOT_READY");
+        LocalDate from = LocalDate.parse(policy.get("effectiveFrom").toString());
+        if (semesterFrom.isAfter(from)) from = semesterFrom;
+        LocalDate until = semesterUntil;
+        if (policy.get("effectiveUntil") != null) {
+            LocalDate policyUntil = LocalDate.parse(policy.get("effectiveUntil").toString());
+            if (policyUntil.isBefore(until)) until = policyUntil;
+        }
+        if (from.isAfter(until)) throw conflict("EVALUATION_NOT_READY");
+        return new Interval(from, until);
+    }
+
     /**
      * Shared P08/EL time boundary; a new source workflow cannot widen an existing benefit
      * rule.

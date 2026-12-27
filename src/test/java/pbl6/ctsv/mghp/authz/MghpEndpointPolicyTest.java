@@ -32,7 +32,7 @@ class MghpEndpointPolicyTest {
                 }
             }
         }
-        assertEquals(149, count, "145 existing handlers + 4 scoped PDF/operation handlers");
+        assertEquals(142, count, "149 handlers minus 7 retired certificate administration handlers");
     }
 
     @Test void unknownHandlerIsNotAuthorizedByControllerOrVerbFallback() {
@@ -65,11 +65,10 @@ class MghpEndpointPolicyTest {
     }
 
     @Test void technicalSigningSupportIsPlatformPermissionNotAMghpBusinessGrant() {
-        for (var controller : Set.of("SigningSupportController", "SigningCertificateController")) {
-            var rule = MghpEndpointPolicy.find(controller, "read").orElseThrow();
-            assertEquals("ctsv.signing.support", rule.platformPermission());
-            assertTrue(rule.managementPermissions().isEmpty());
-            assertNull(rule.personalPermission());
-        }
+        var rule = MghpEndpointPolicy.find("SigningSupportController", "read").orElseThrow();
+        assertEquals("ctsv.signing.support", rule.platformPermission());
+        assertTrue(rule.managementPermissions().isEmpty());
+        assertNull(rule.personalPermission());
+        assertTrue(MghpEndpointPolicy.find("SigningCertificateController", "read").isEmpty());
     }
 }

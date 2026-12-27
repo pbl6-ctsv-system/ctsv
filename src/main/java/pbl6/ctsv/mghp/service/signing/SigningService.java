@@ -80,8 +80,13 @@ public class SigningService {
         if (!signingRepository.minutesCompleted(link))
             throw IntakeProblem.conflict("MINUTES_NOT_COMPLETED");
         var plan = options.plan(link.minutesId != null);
-        for (var s : plan.signers())
-            access.require(s.user(), s.role());
+        for (var signer : plan.signers()) {
+            if (!access.canSignStep(signer.user(), signer.role())) {
+                // These identities come from server configuration, not from the caller.
+                // Stale recipients must not be reported as the preparer's permission loss.
+                throw new IntakeProblem(503, "SIGNING_CONFIGURATION_REQUIRED", "request");
+            }
+        }
         var q = new SigningRequest();
         q.code = UUID.randomUUID();
         q.versionId = version;
@@ -130,7 +135,7 @@ public class SigningService {
         var i = access.actor(p);
         if (status != null && !Set
             .of("prepared", "queued", "signing", "waiting_next", "failed", "unknown", "needs_support", "refused",
-                    "completed")
+                    "completed", "not_prepared")
             .contains(status))
             throw IntakeProblem.invalid("status");
         return reads.list(i.userId(), status, mine, page, size, view, filter);

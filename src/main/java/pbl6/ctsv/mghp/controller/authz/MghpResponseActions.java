@@ -40,9 +40,7 @@ public final class MghpResponseActions implements ResponseBodyAdvice<Object> {
             Map.entry("evaluate", "mghp.record.review"), Map.entry("review_online", "mghp.record.review"),
             Map.entry("request_supplement", "mghp.record.review"), Map.entry("withdraw", "mghp.self.interact"),
             Map.entry("start", "ctsv.signing.support"), Map.entry("finish", "ctsv.signing.support"),
-            Map.entry("add_note", "ctsv.signing.support"), Map.entry("copy", "ctsv.signing.support"),
-            Map.entry("check", "ctsv.signing.support"), Map.entry("renew", "ctsv.signing.support"),
-            Map.entry("check_renewal", "ctsv.signing.support"));
+            Map.entry("add_note", "ctsv.signing.support"), Map.entry("copy", "ctsv.signing.support"));
 
     public static Map<String, Object> project(Map<String, Object> body, Set<String> permissions) {
         var out = new LinkedHashMap<>(body);

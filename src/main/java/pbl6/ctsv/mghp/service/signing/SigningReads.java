@@ -126,7 +126,10 @@ public class SigningReads {
                 item.put("allowedActions",
                         ((Number) item.remove("canSign")).intValue() == 1 && capable ? List.of("sign") : List.of());
                 try {
-                    var progress = new ObjectMapper().readTree((String) item.remove("progressJson"));
+                    var json = new ObjectMapper();
+                    var progressJson = (String) item.remove("progressJson");
+                    // A PDF without a signing request has no step rows yet.
+                    var progress = progressJson == null ? json.createArrayNode() : json.readTree(progressJson);
                     for (var step : progress)
                         if (step.isObject())
                             ((ObjectNode) step).put("status",

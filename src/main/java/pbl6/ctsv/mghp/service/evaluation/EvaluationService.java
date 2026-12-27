@@ -435,7 +435,7 @@ public class EvaluationService {
         if ((e.applicationId == null || !"dat".equals(e.result)) && (reason == null || reason.isBlank()))
             throw invalid("reason");
         source(e);
-        ready(e);
+        readyForConfirmation(e);
         var chain = evaluationRepository.chain(e);
         if (!chain.getLast().id.equals(e.id))
             throw conflict("EVALUATION_CHAIN_CONFLICT");
@@ -482,9 +482,17 @@ public class EvaluationService {
         return view(next);
     }
 
-    // Same-module preflight reuses the confirmed assessment rules; it never changes the
-    // assessment.
+    public void readyForConfirmation(EligibilityEvaluation evaluation) {
+        // Hard-copy acceptance may precede the entitlement dates. Source sealing still
+        // requires those dates through ready(), before any Council/publication work.
+        validateReadiness(evaluation, evaluation.applicationId != null);
+    }
+
     public void ready(EligibilityEvaluation e) {
+        validateReadiness(e, false);
+    }
+
+    private void validateReadiness(EligibilityEvaluation e, boolean allowPendingBenefitPeriod) {
         if (e.evidenceContextId != null) {
             evidenceSource.ready(e);
             return;
@@ -546,7 +554,8 @@ public class EvaluationService {
                 throw conflict("EVALUATION_NOT_READY");
             return;
         }
-        if (failed || requiredUnresolved || periods.isEmpty() || e.timeEvidence == null || e.timeEvidence.isBlank()
+        if (failed || requiredUnresolved || !allowPendingBenefitPeriod && periods.isEmpty()
+                || !periods.isEmpty() && (e.timeEvidence == null || e.timeEvidence.isBlank())
                 || evidence.isEmpty()
                 || !EvaluationRules.ageReady(config.policyCode(e.policyVersionId), e.birthDateUsed, e.ageReferenceDate))
             throw conflict("EVALUATION_NOT_READY");
@@ -564,34 +573,42 @@ public class EvaluationService {
                         .isEmpty()))
                 throw conflict("EVALUATION_NOT_READY");
         }
-        EvaluationRules.Interval window;
         if (e.trainingSourceJson != null) {
             training.requireProgram(e.studentId, e.programId);
-            window = EvaluationRules.window(code, policy, term, training.snapshot(e.trainingSourceJson),
-                    training.resolution(e.trainingResolutionJson));
         }
-        else {
-            var process = evaluationRepository.findQuaTrinhTheoHocForEvaluationReady(e.processId);
-            window = EvaluationRules.window(code, policy, term, process);
-        }
+        var window = EvaluationRules.policyWindow(code, policy, term);
         EvaluationRules.periods(periods.stream().map(p -> new EvaluationRules.Interval(p.from, p.to)).toList(),
                 window.from(), window.to());
-        // A pass uses explicitly accepted evidence for each required group, for every
-        // claimed interval.
-        for (var period : periods)
+        // Even before entitlement dates are known, every required group needs its own
+        // accepted paper. Missing paper dates impose no extra limit in this assessment;
+        // they never manufacture an entitlement interval or a permanent validity date.
+        var periodsToCheck = new ArrayList<EligibilityPeriod>(periods);
+        if (periodsToCheck.isEmpty())
+            periodsToCheck.add(null);
+        for (var period : periodsToCheck)
             for (var group : IntakeConfiguration.list(policy, "documentGroups")) {
                 long count = 0;
                 for (var requirement : IntakeConfiguration.list(group, "documents")) {
                     boolean accepted = false;
                     for (var use : evidence) {
-                        if (!"dat".equals(use.result) || use.from == null || use.to == null
-                                || use.from.isAfter(period.from) || use.to.isBefore(period.to))
+                        if (!"dat".equals(use.result)
+                                || e.applicationId == null && (use.from == null || use.to == null)
+                                || use.from != null && use.to != null && use.from.isAfter(use.to)
+                                || period != null && (use.from != null && use.from.isAfter(period.from)
+                                        || use.to != null && use.to.isBefore(period.to)))
                             continue;
                         var doc = intakeRepository.find(IntakeDocument.class, use.documentId);
-                        if (!doc.requirementId.toString().equals(requirement.get("id")))
+                        if (doc == null || !doc.requirementId.toString().equals(requirement.get("id"))
+                                || e.applicationId != null && !Objects.equals(doc.versionId, e.submissionId))
                             continue;
-                        if (doc.expiresOn != null && doc.expiresOn.isBefore(period.to))
+                        if (period != null && doc.expiresOn != null && doc.expiresOn.isBefore(period.to))
                             continue;
+                        // V2 is concluded by the staff approval itself; separate paper-check
+                        // flags no longer gate this workflow. Keep the evidence/time rules above.
+                        if (e.applicationId != null) {
+                            accepted = true;
+                            break;
+                        }
                         var checks = intakeRepository.children(IntakeDocumentCheck.class, "documentId", doc.id,
                                 "id desc");
                         boolean checked = true;

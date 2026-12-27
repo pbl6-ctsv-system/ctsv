@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { useEffect, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { StatusTag } from '../../../shared/ui/kit';
@@ -121,8 +122,9 @@ export function GrantPermissionPreview({
   setPermissionsOpen: (open: boolean) => void;
   onRetry: () => void;
 }) {
-  const activeTemplatePerms = (template?.permissions ?? []).filter((p) => p.granted || p.locked);
-  const nonTemplateCeilingPerms = (template?.permissions ?? []).filter((p) => !p.granted && !p.locked);
+  const visiblePermissions = (template?.permissions ?? []).filter((p) => isAdminPermissionVisible(p.permissionCode));
+  const activeTemplatePerms = visiblePermissions.filter((p) => p.granted || p.locked);
+  const nonTemplateCeilingPerms = visiblePermissions.filter((p) => !p.granted && !p.locked);
   const deniedCount = activeTemplatePerms.filter((p) => !p.locked && uncheckedCodes.has(p.permissionCode)).length;
   const templateReady = activeTemplatePerms.length > 0;
   const disabledCount = activeTemplatePerms.filter((p) =>
@@ -151,7 +153,7 @@ export function GrantPermissionPreview({
           />
         ) : !templateReady ? (
           <InlineBanner tone="warning" title="Chưa có quyền áp dụng">
-            {template.permissions.length
+            {visiblePermissions.length
               ? 'Mẫu chưa bật quyền nào. Kiểm tra ma trận quyền của vai trò này trước khi cấp.'
               : 'Vai trò này chưa có mẫu trong phân hệ đã chọn. Hãy chọn vai trò hoặc phân hệ khác.'}
           </InlineBanner>

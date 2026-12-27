@@ -30,20 +30,22 @@ public final class TrainingFactsValidator {
             if (from.isAfter(semesterUntil)) throw IntakeProblem.conflict("EVALUATION_NOT_READY");
             return new Interval(from, semesterUntil);
         }
-        if (source == null || source.program() == null || resolution == null || resolution.reason() == null
-                || resolution.reason().isBlank() || resolution.reason().length() > 16000
+        if (source == null || source.program() == null || resolution == null
+                || resolution.reason() != null && resolution.reason().length() > 16000
                 || semesterFrom == null || semesterUntil == null || semesterFrom.isAfter(semesterUntil)
                 || resolution.studyingFrom() == null || resolution.studyingUntil() == null
                 || resolution.studyingFrom().isAfter(resolution.studyingUntil())) {
             throw IntakeProblem.conflict("EVALUATION_NOT_READY");
         }
-        LocalDate startedOn = resolution.studyStartedOn() == null ? admissionDate(source.admissionDate())
-                : resolution.studyStartedOn();
-        if (startedOn == null || resolution.studyEndedOn() != null && startedOn.isAfter(resolution.studyEndedOn())) {
+        // A staff-entered study window resolves the missing/conflicting source dates
+        // for this assessment only. Do not force another admission-date override.
+        // Explicit bounds in legacy snapshots still apply until a new revision edits them.
+        LocalDate startedOn = resolution.studyStartedOn();
+        if (startedOn != null && resolution.studyEndedOn() != null && startedOn.isAfter(resolution.studyEndedOn())) {
             throw IntakeProblem.conflict("EVALUATION_NOT_READY");
         }
         LocalDate from = semesterFrom;
-        if (startedOn.isAfter(from)) from = startedOn;
+        if (startedOn != null && startedOn.isAfter(from)) from = startedOn;
         if (resolution.studyingFrom().isAfter(from)) from = resolution.studyingFrom();
         LocalDate until = semesterUntil;
         if (resolution.studyEndedOn() != null && resolution.studyEndedOn().isBefore(until)) until = resolution.studyEndedOn();

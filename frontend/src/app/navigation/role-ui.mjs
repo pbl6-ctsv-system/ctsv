@@ -8,7 +8,7 @@ const searchAliases={'mghp-evidence':'bổ sung giấy tờ minh chứng','mghp-
 export function searchNavigation(entries,query){const words=fold(query.trim()).split(/\s+/).filter(Boolean);return entries.filter(e=>words.every(w=>fold([e.label,e.section,e.group,searchAliases[e.id]??''].join(' ')).includes(w))).slice(0,30);}
 export function workspacePresentation(entries){const ids=new Set(entries.map(e=>e.id));
  if(ids.has('mghp-casework'))return {kind:'staff',label:'Chuyên viên CTSV',space:'Quản lý nghiệp vụ'};
- if(['auth','auth-rbac','roles','signing-support','signing-certificates'].some(id=>ids.has(id)))return {kind:'admin',label:'Quản trị CTSV',space:'Quản trị hệ thống'};
+ if(['auth','auth-rbac','roles','signing-support'].some(id=>ids.has(id)))return {kind:'admin',label:'Quản trị CTSV',space:'Quản trị hệ thống'};
  if(ids.has('mghp-applications'))return {kind:'student',label:'Sinh viên',space:'Dịch vụ sinh viên'};
  if(ids.has('mghp-signing')||ids.has('mghp-result-reports'))return {kind:'leader',label:'Duyệt và ký văn bản',space:'Văn bản & kết quả'};
  return {kind:'other',label:'Tài khoản CTSV',space:'Không gian làm việc'};

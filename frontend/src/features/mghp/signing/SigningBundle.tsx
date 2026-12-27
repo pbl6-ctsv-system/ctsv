@@ -1,3 +1,4 @@
+import {useBoundRound} from '../round-workspace/context.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -12,6 +13,7 @@ import styles from './SigningWorkspace.module.css';
 
 type Bound=DocumentView&{signingRequestId:string|null;signingStatus:string|null};
 export function SigningBundle({client,initialVersion,onOpen,onBack}:{client:AuthClient;initialVersion:string|null;onOpen:(doc:Bound)=>Promise<void>;onBack:()=>void}){
+ const boundRound=useBoundRound();
  const [roundSearch,setRoundSearch]=useState({academicYear:'',semesterId:'',roundId:''});
  const decision=useMemo(()=>createDecisionApi(client),[client]),api=useMemo(()=>createSigningApi(client),[client]);
  const [version,setVersion]=useState<Version|null>(null),[sourceTag,setSourceTag]=useState(''),[stale,setStale]=useState(false),[docs,setDocs]=useState<Bound[]>([]);
@@ -20,7 +22,7 @@ export function SigningBundle({client,initialVersion,onOpen,onBack}:{client:Auth
  const [uploadUnknown,setUploadUnknown]=useState(false);
  async function run(action:()=>Promise<void>){if(gate.current)return;gate.current=true;setBusy(true);setError('');try{await action();}catch(e){if(live.current){setError(signingError(e));if((e as {status?:number}).status===412)setStale(true);}}finally{gate.current=false;if(live.current)setBusy(false);}}
  async function load(id:string){const v=await decision.version(id);if(!live.current)return;if(v.data.status!=='locked'||!v.data.minutes)throw new Error('Bộ dữ liệu chưa chốt. Hoàn tất Hội đồng và chốt dữ liệu trước khi chuẩn bị PDF.');const source=v.data as Version;const loaded=await Promise.all(source.documents.map(l=>api.document(l.documentVersionId)));if(live.current){setVersion(source);setSourceTag(v.tag);setDocs(loaded.map(v=>v.data));setStale(false);}}
- useEffect(()=>{live.current=true;let cancelled=false;const abort=new AbortController();setBusy(true);void(async()=>{try{if(initialVersion){await load(initialVersion);const v=await decision.version(initialVersion,abort.signal);const root=await decision.root(v.data.decisionId,abort.signal);const r=await decision.round(root.data.roundId,abort.signal);if(!cancelled)setRoundSearch({academicYear:'',semesterId:r.data.semesterId,roundId:r.data.id});}}catch(e){if(!cancelled)setError(signingError(e));}finally{if(!cancelled)setBusy(false);}})();return()=>{cancelled=true;live.current=false;abort.abort();};},[api,decision,initialVersion]);
+ useEffect(()=>{live.current=true;let cancelled=false;const abort=new AbortController();setBusy(true);void(async()=>{try{if(initialVersion){await load(initialVersion);const v=await decision.version(initialVersion,abort.signal);const root=await decision.root(v.data.decisionId,abort.signal);const r=await decision.round(root.data.roundId,abort.signal);if(!cancelled)setRoundSearch({academicYear:'',semesterId:r.data.semesterId,roundId:r.data.id});}else if(boundRound){const result=await decision.list(boundRound.id);const locked=result.data.items.find((item:Version)=>item.status==='locked');if(!locked)throw new Error('Đợt chưa có bộ dữ liệu đã chốt. Hoàn tất tại Hội đồng.');await load(locked.id);if(!cancelled)setRoundSearch({academicYear:boundRound.academicYear??'',semesterId:boundRound.semesterId,roundId:boundRound.id});}}catch(e){if(!cancelled)setError(signingError(e));}finally{if(!cancelled)setBusy(false);}})();return()=>{cancelled=true;live.current=false;abort.abort();};},[api,decision,initialVersion,boundRound]);
  function current(type:string){const link=version?.documents.find(l=>l.documentType===type&&l.status==='current');return docs.find(d=>d.id===link?.documentVersionId);}
  async function save(){
   if(!version||!kind||!file||!checked||!title.trim())throw new Error('Chọn PDF, nhập tên và xác nhận đã đối chiếu với dữ liệu Hội đồng.');

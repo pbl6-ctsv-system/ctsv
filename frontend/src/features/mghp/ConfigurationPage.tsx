@@ -11,19 +11,19 @@ import {ApplicationExportWorkspace} from './reports/ApplicationExportWorkspace';
 const DecisionWorkspace=lazy(()=>import('./decisions/DecisionWorkspace').then(m=>({default:m.DecisionWorkspace})));
 const SigningWorkspace=lazy(()=>import('./signing/SigningWorkspace').then(m=>({default:m.SigningWorkspace})));
 const SigningAdminWorkspace=lazy(()=>import('./signing-admin/SigningAdminWorkspace').then(m=>({default:m.SigningAdminWorkspace})));
-const CertificateWorkspace=lazy(()=>import('./signing-admin/CertificateWorkspace').then(m=>({default:m.CertificateWorkspace})));
 const PublicationWorkspace=lazy(()=>import('./publication/PublicationWorkspace').then(m=>({default:m.PublicationWorkspace})));
 const OwnResultsWorkspace=lazy(()=>import('./publication/OwnResultsWorkspace').then(m=>({default:m.OwnResultsWorkspace})));
 const ReportsWorkspace=lazy(()=>import('./reports/ReportsWorkspace').then(m=>({default:m.ReportsWorkspace})));
 const PolicyWorkspace=lazy(()=>import('./configuration/policies/PolicyWorkspace').then(m=>({default:m.PolicyWorkspace})));
 const EvidenceWorkspace=lazy(()=>import('./evidence/EvidenceWorkspace').then(m=>({default:m.EvidenceWorkspace})));
 const BackpayWorkspace=lazy(()=>import('./backpay/BackpayWorkspace').then(m=>({default:m.BackpayWorkspace})));
-export function ConfigurationPage({client,view}:FeaturePageProps) {
+type RoundPageOptions={embedded?:boolean;roundId?:string;onOpenRound?:(id:string)=>void};
+export function ConfigurationPage({client,view,embedded,...roundOptions}:FeaturePageProps&RoundPageOptions) {
  const managed=['staff-applications','evaluations','benefits','evidence','decisions','signing','publication','backpay','statistics','result-reports','export-applications'].includes(view)||(view==='inbox'&&!mghpAccess(client).student);
- const content=<ConfigurationContent client={client} view={view}/>;
- return managed?<ManagementWorkspace view={view}>{content}</ManagementWorkspace>:content;
+ const content=<ConfigurationContent client={client} view={view} embedded={embedded} {...roundOptions}/>;
+ return !embedded&&managed?<ManagementWorkspace view={view}>{content}</ManagementWorkspace>:content;
 }
-function ConfigurationContent({client,view}:FeaturePageProps) {
+function ConfigurationContent({client,view,embedded,roundId,onOpenRound}:FeaturePageProps&RoundPageOptions) {
  if(view==='export-applications')return <ApplicationExportWorkspace client={client}/>;
  if(view==='backpay')return <Suspense fallback={<p role="status">Đang mở truy lĩnh học phí…</p>}><BackpayWorkspace client={client}/></Suspense>;
  if(view==='evidence'||view==='own-evidence')return <Suspense fallback={<p role="status">Đang mở quản lý minh chứng…</p>}><EvidenceWorkspace client={client} own={view==='own-evidence'}/></Suspense>;
@@ -32,11 +32,10 @@ function ConfigurationContent({client,view}:FeaturePageProps) {
  if(view==='publication')return <Suspense fallback={<p role="status">Đang mở công bố…</p>}><PublicationWorkspace client={client}/></Suspense>;
  if(view==='own-results')return <Suspense fallback={<p role="status">Đang mở kết quả…</p>}><OwnResultsWorkspace client={client}/></Suspense>;
  if(view==='signing-support')return <Suspense fallback={<p role="status">Đang mở quản trị sự cố…</p>}><SigningAdminWorkspace client={client}/></Suspense>;
- if(view==='signing-certificates')return <Suspense fallback={<p role="status">Đang mở quản lý chứng thư…</p>}><CertificateWorkspace client={client}/></Suspense>;
  if(view==='signing')return <Suspense fallback={<p role="status">Đang mở tài liệu ký số…</p>}><SigningWorkspace client={client}/></Suspense>;
  if(view==='decisions')return <Suspense fallback={<p role="status">Đang mở Hội đồng và quyết định…</p>}><DecisionWorkspace client={client}/></Suspense>;
  if(['evaluations','benefits','own-benefits'].includes(view))return <ReviewWorkspace client={client} view={view}/>;
  if(view==='applications'||view==='staff-applications'||view==='inbox') return <IntakeWorkspace client={client} mode={view}/>;
- if(view!=='public-rounds')return <SplitWorkspace wide="full"><div className={managementStyles.canvas}><ConfigurationWorkspace client={client} mode="rounds" manager/></div></SplitWorkspace>;
+ if(view!=='public-rounds'){const rounds=<ConfigurationWorkspace client={client} mode="rounds" manager roundId={roundId} onOpenRound={onOpenRound} embedded={embedded}/>;return embedded?rounds:<SplitWorkspace wide="full"><div className={managementStyles.canvas}>{rounds}</div></SplitWorkspace>;}
  return <ConfigurationWorkspace client={client} mode="rounds" manager={false}/>;
 }

@@ -15,8 +15,6 @@ export const navigationItems=Object.freeze([
  {id:'roles',label:'Phân quyền MGHP',feature:'foundation',view:'roles',path:'/quan-tri/phan-quyen-mghp',group:'business-access',allow:['ctsvRoleAdmin']},
  {id:'auth',label:'Quản trị tài khoản',feature:'auth',view:'auth',path:AUTH_ACCOUNTS_PATH,group:'auth',allow:['auth.accounts.manage']},
  {id:'auth-rbac',label:'Danh mục quyền Auth',feature:'auth',view:'rbac',path:AUTH_CATALOG_PATH,group:'auth',allow:['auth.rbac.read']},
- {id:'signing-support',label:'Xử lý sự cố ký số',feature:'mghp',view:'signing-support',path:'/quan-tri/ky-so/su-co',group:'signing-admin',allow:['mghpSigningAdmin']},
- {id:'signing-certificates',label:'Quản lý chứng thư',feature:'mghp',view:'signing-certificates',path:'/quan-tri/ky-so/chung-thu',group:'signing-admin',allow:['mghpSigningAdmin']},
  {id:'mghp-policies',label:'Chính sách MGHP',feature:'mghp',view:'policies',path:'/mghp/chinh-sach',group:'policy',allow:['mghpSpecialist']},
  {id:'mghp-rounds',label:'Đợt xét MGHP',feature:'mghp',view:'rounds',studentView:'public-rounds',path:'/mghp/dot-xet',group:'intake',allow:['student','mghpSpecialist']},
  {id:'mghp-applications',label:'Hồ sơ của tôi',feature:'mghp',view:'applications',path:'/mghp/ho-so',group:'intake',allow:['student']},

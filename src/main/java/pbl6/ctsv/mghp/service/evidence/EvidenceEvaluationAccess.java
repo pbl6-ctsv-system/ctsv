@@ -137,16 +137,10 @@ public class EvidenceEvaluationAccess {
                 throw conflict("EVALUATION_NOT_READY");
         }
         var term = contexts.evidenceLifecycleRepository.findHocKyForEvidenceEvaluationAccessReady(e.semesterId);
-        EvaluationRules.Interval window;
         if (e.trainingSourceJson != null) {
             training.requireProgram(e.studentId, e.programId);
-            window = EvaluationRules.window(contexts.config.policyCode(e.policyVersionId), policy, term,
-                    training.snapshot(e.trainingSourceJson), training.resolution(e.trainingResolutionJson));
         }
-        else {
-            var process = contexts.evidenceLifecycleRepository.findQuaTrinhTheoHocForEvidenceEvaluationAccessReady(e.processId);
-            window = EvaluationRules.window(contexts.config.policyCode(e.policyVersionId), policy, term, process);
-        }
+        var window = EvaluationRules.policyWindow(contexts.config.policyCode(e.policyVersionId), policy, term);
         var periods = evaluationRepository.children(EligibilityPeriod.class, e.id);
         if (periods.isEmpty() || e.timeEvidence == null || e.timeEvidence.isBlank())
             throw conflict("EVALUATION_NOT_READY");
