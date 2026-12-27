@@ -11,7 +11,7 @@ import {reviewMessage} from '../hooks/useReviewCommand';
 import {HocBongButton as Button} from './HocBongButton';
 import {HocBongDialog} from './HocBongDialog';
 import styles from './FinalListActions.module.css';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 
 export function FinalListActions({client,detail,flight,blocked,onLock,onRefresh,onDenied}:{client:AuthClient;detail:MinutesDetail;flight:MutableRefObject<boolean>;blocked:boolean;onLock:(v:boolean)=>void;onRefresh:()=>void;onDenied:()=>void}){
  const [status,setStatus]=useState<Completion|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[reading,setReading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[file,setFile]=useState<File|null>(null),[intent,setIntent]=useState<FinalIntent|null>(null),[retry,setRetry]=useState(false),[stored,setStored]=useState(false),[confirm,setConfirm]=useState(false);

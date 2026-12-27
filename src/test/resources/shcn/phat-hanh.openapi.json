@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "SHCN-CV-10 publishing API",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "x-api-catalog": [
     {
@@ -503,7 +503,8 @@
             "type": "boolean"
           },
           "thieuTaiKhoanLopTruong": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Cảnh báo thiếu Lớp trưởng hợp lệ hoặc tài khoản của Lớp trưởng. Không chặn phát hành và không tạo người nhận giả."
           },
           "trungLopTruong": {
             "type": "boolean"
@@ -536,7 +537,8 @@
             "type": "string"
           },
           "duocPhatHanh": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Thiếu Lớp trưởng chỉ cảnh báo. Thiếu tài khoản GVCN, trùng nhiều Lớp trưởng hoặc điều kiện duyệt ký/lịch/mẫu/phạm vi chưa hợp lệ vẫn chặn phát hành."
           },
           "lyDo": {
             "type": "array",
@@ -558,7 +560,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LopLoi"
-            }
+            },
+            "description": "Gồm cả cảnh báo thiếu Lớp trưởng không chặn phát hành. Consumer cần kết hợp duocPhatHanh với các cờ thieuTaiKhoanGvcn và trungLopTruong, không chặn chỉ vì danh sách này khác rỗng."
           }
         }
       },

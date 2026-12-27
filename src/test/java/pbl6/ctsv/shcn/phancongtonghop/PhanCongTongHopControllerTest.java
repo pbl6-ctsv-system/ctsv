@@ -50,8 +50,12 @@ class PhanCongTongHopControllerTest {
     @Test void deputyDraftDetailAndClassBypassReturn404()throws Exception{
         when(f.ref.quyen(any())).thenReturn(f.deputy);
         for(String path:List.of("/1","/1/chi-tiet-lop"))assertThat(response(mvc.perform(get(base+path).header("Authorization","Bearer synthetic")),404,"ProblemDetail").path("code").asText()).isEqualTo("NOT_FOUND");
-        verify(f.ref,never()).chiTietLop(anyLong(),any(),any());
+        verify(f.ref,never()).chiTietLop(anyLong(),anyList(),any(),any());
     }
     @Test void coverageContainsCreationGatesInContract()throws Exception{response(mvc.perform(get(base+"/tinh-hinh-khoa?namHoc=2026-2027").header("Authorization","Bearer synthetic")),200,"TinhHinhKhoaDTO");}
-    @Test void classSearchUsesServerPagination()throws Exception{when(f.ref.chiTietLop(eq(1L),isNull(),any())).thenReturn(new Page<>(f.lines,1,1,2));var result=response(mvc.perform(get(base+"/1/chi-tiet-lop?page=1&size=1&q=Giảng").header("Authorization","Bearer synthetic")),200,"TrangLopDTO");assertThat(result.path("page").asInt()).isEqualTo(1);verify(f.ref).chiTietLop(eq(1L),isNull(),argThat(p->p.offset()==1&&p.size()==1&&p.q().equals("Giảng")));}
+    @Test void coverageAcceptsSelectedSemesterAndValidatesItsYear()throws Exception{
+        response(mvc.perform(get(base+"/tinh-hinh-khoa?namHoc=2025-2026&maHocKy=2520").header("Authorization","Bearer synthetic")),200,"TinhHinhKhoaDTO");
+        verify(f.ref).kiemTraHocKy("2025-2026","2520");
+    }
+    @Test void classSearchUsesServerPagination()throws Exception{when(f.ref.chiTietLop(eq(1L),anyList(),isNull(),any())).thenReturn(new Page<>(f.lines,1,1,2));var result=response(mvc.perform(get(base+"/1/chi-tiet-lop?page=1&size=1&q=Giảng").header("Authorization","Bearer synthetic")),200,"TrangLopDTO");assertThat(result.path("page").asInt()).isEqualTo(1);verify(f.ref).chiTietLop(eq(1L),anyList(),isNull(),argThat(p->p.offset()==1&&p.size()==1&&p.q().equals("Giảng")));}
 }

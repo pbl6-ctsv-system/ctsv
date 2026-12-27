@@ -1,3 +1,4 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -77,7 +78,7 @@ export function StudentSupplement({client,application,onOpen,onSubmitted}:{clien
   },submissionErrorMessage);
  }
  return <section className={styles.taskGroup} aria-label="Bổ sung hồ sơ" aria-busy={actions.busy}><h2>Yêu cầu cần trả lời</h2>
-  {actions.error&&<Alert>{actions.error}</Alert>}{actions.message&&<p className={styles.success} role="status">{actions.message}</p>}
+  {actions.error&&<Alert>{actions.error}</Alert>}{actions.message&&<ActionFeedback>{actions.message}</ActionFeedback>}
   {values.length>1&&<RequestChoices values={values} selected={wanted} busy={actions.busy} onSelect={setSelected}/>}
   {!wanted&&<p className={styles.empty}>Chưa có yêu cầu bổ sung.</p>}
   {wanted&&!context&&<p role="status">Đang đọc yêu cầu bổ sung…</p>}
@@ -126,7 +127,7 @@ export function StaffSupplement({client,application,rootTag,refresh,onOverview}:
   await Promise.all([open(id),refresh()]);actions.setMessage('Đã cập nhật yêu cầu bổ sung.');
  });}
  return <section className={styles.taskGroup} aria-label="Yêu cầu bổ sung chuyên viên" aria-busy={actions.busy}>
-  <h3>Yêu cầu sinh viên bổ sung</h3>{actions.error&&<Alert>{actions.error}</Alert>}{actions.message&&<p className={styles.success} role="status">{actions.message}</p>}
+  <h3>Yêu cầu sinh viên bổ sung</h3>{actions.error&&<Alert>{actions.error}</Alert>}{actions.message&&<ActionFeedback>{actions.message}</ActionFeedback>}
   {application.intakeSealed&&<p>Đợt đã chốt hồ sơ online. Chỉ xem nội dung và lịch sử bổ sung.</p>}
   {canReview&&!application.intakeSealed&&(!hasActive||(nextFrom&&data?.data.status==='responded'))&&['pending','supplementing','supplement_responded'].includes(application.onlineStatus??'')&&<form id={'next-supplement-'+application.id} className={styles.form} onSubmit={send}>
    {nextFrom&&<p className={styles.requestNote}>Gửi yêu cầu tiếp theo sẽ kết thúc lần trước với kết quả chưa đáp ứng, giữ nguyên phản hồi và lịch sử rồi mở lần bổ sung mới.</p>}

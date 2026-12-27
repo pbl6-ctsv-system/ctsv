@@ -4,21 +4,37 @@ import pbl6.ctsv.hocbong.access.HocBongAccess.Actor;import pbl6.ctsv.hocbong.api
 import pbl6.ctsv.hocbong.exception.HocBongFailure;import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import pbl6.ctsv.hocbong.sponsorship.application.*;import pbl6.ctsv.hocbong.sponsorship.application.entity.*;import static pbl6.ctsv.hocbong.sponsorship.review.ReviewDtos.*;
 public class ReviewService {
+ private final SponsoredAcademicReader academicReader;
  private final pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository ledger;
  private final ReviewRepository repo;private final ApplicationRepository apps;private final SupplementRepository roots;private final ApplicationService views;private final SupplementService supplements;private final ThongBaoTaiTroAccess notices;private final FoundationRoleAccess roles;private final NhatKyHocBongWriter audit;private final ObjectMapper json;private final Clock clock;
- public ReviewService(ReviewRepository r,ApplicationRepository a,SupplementRepository root,ApplicationService v,SupplementService s,ThongBaoTaiTroAccess n,FoundationRoleAccess roles,NhatKyHocBongWriter audit,ObjectMapper j,Clock c,pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository ledger){this.ledger=ledger;repo=r;apps=a;roots=root;views=v;supplements=s;notices=n;this.roles=roles;this.audit=audit;json=j;clock=c;}
+ public ReviewService(ReviewRepository r,ApplicationRepository a,SupplementRepository root,ApplicationService v,SupplementService s,ThongBaoTaiTroAccess n,FoundationRoleAccess roles,NhatKyHocBongWriter audit,ObjectMapper j,Clock c,pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository ledger,SponsoredAcademicReader reader){this.academicReader=reader;this.ledger=ledger;repo=r;apps=a;roots=root;views=v;supplements=s;notices=n;this.roles=roles;this.audit=audit;json=j;clock=c;}
  public void require(Actor a,boolean management){if(management)supplements.require(a,true,false);else views.require(a,false);}
  static String tag(SponsoredApplication a){return "\"hbttapp_"+Base64.getUrlEncoder().withoutPadding().encodeToString(a.getRowVersion())+"\"";}
  private OffsetDateTime now(){var t=OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);return t.withNano(t.getNano()/100*100);}
  public Page list(String q,Long notice,int page,int size,Actor a){return list(q,notice,null,page,size,a);}
  public Page list(String q,Long notice,String stage,int page,int size,Actor a){
-  require(a,true);ReviewRules.stage(stage);pbl6.ctsv.hocbong.sponsorship.application.SupplementDtos.Page p;
-  if(stage==null)p=supplements.list(q,notice,page,size,a);
-  else{var selected=repo.select(q,notice,stage,page,size);p=supplements.describeManagementRows(selected.applications(),page,size,selected.total(),a);}
-  var progress=repo.progress(p.items().stream().map(r->r.application().id()).toList());return new Page(p.items().stream().map(r->new ManagedItem(r.application(),r.profile(),progress.get(r.application().id()))).toList(),p.page(),p.size(),p.totalElements(),repo.stageCounts(q,notice));
+  return list(q,notice,stage,null,null,page,size,a);
  }
+ public Page list(String q,Long notice,String stage,String sortBy,String sortDirection,int page,int size,Actor a){
+  require(a,true);ReviewRules.stage(stage);
+  if(sortBy!=null&&!Set.of("average","conduct").contains(sortBy)||sortDirection!=null&&!Set.of("asc","desc").contains(sortDirection)||((sortBy==null)!=(sortDirection==null)))throw HocBongFailure.invalid("sortBy");
+  pbl6.ctsv.hocbong.sponsorship.application.SupplementDtos.Page p;
+  Map<String,ApplicationContextDtos.Academic> academic;
+  if(sortBy!=null){
+   var candidates=repo.academicCandidates(q,notice,stage);var ordered=academicReader.page(candidates,sortBy,sortDirection,page,size);
+   var selected=repo.academicPage(ordered.stream().map(pbl6.ctsv.foundation.api.StudentAcademicSource.Scores::reference).toList());
+   p=supplements.describeManagementRows(selected,page,size,candidates.size(),a);academic=new HashMap<>();ordered.forEach(s->academic.put(Long.toString(s.reference()),SponsoredAcademicReader.map(s)));
+  }else{
+   if(stage==null)p=supplements.list(q,notice,page,size,a);
+   else{var selected=repo.select(q,notice,stage,page,size);p=supplements.describeManagementRows(selected.applications(),page,size,selected.total(),a);}
+   academic=academicReader.readRequests(p.items().stream().map(r->SponsoredAcademicReader.request(Long.parseLong(r.application().id()),Long.parseLong(r.profile().studentId()),OffsetDateTime.parse(r.application().submittedAt()))).toList());
+  }
+  var progress=repo.progress(p.items().stream().map(r->r.application().id()).toList());return new Page(p.items().stream().map(r->new ManagedItem(r.application(),r.profile(),progress.get(r.application().id()),academic.get(r.application().id()))).toList(),p.page(),p.size(),p.totalElements(),repo.stageCounts(q,notice));
+ }
+ public Overview overview(Long notice,String year,Actor actor){require(actor,true);return repo.overview(notice,pbl6.ctsv.hocbong.web.HocBongListFilters.year(year));}
  public View get(long id,Actor a){require(a,true);return view(roots.root(id,false));}
- public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,int page,int size,Actor a){require(a,true);return ledger.book(search,pbl6.ctsv.hocbong.sponsorship.award.AwardRules.yearFilter(year),page,size,now());}
+ public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,int page,int size,Actor a){return ledgerBook(search,year,null,page,size,a);}
+ public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage ledgerBook(String search,String year,String entryType,int page,int size,Actor a){require(a,true);return ledger.book(pbl6.ctsv.hocbong.web.HocBongListFilters.search(search),pbl6.ctsv.hocbong.sponsorship.award.AwardRules.yearFilter(year),pbl6.ctsv.hocbong.web.HocBongListFilters.entryType(entryType),page,size,now());}
  public pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.Current currentLedger(long id,Actor a){
   require(a,true);var row=roots.root(id,true);var submission=apps.latest(id);var source=noticeBasis(submission);
   var captured=ledger.capture(row.getStudentCode(),source.path("academicYear").asText(),id,clock);String threshold=source.path("annualThreshold").asText();

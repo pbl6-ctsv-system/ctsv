@@ -2,6 +2,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {id,record,integer,invalid,requestSignal} from './validation.mjs';
 import {uuid} from './council-draft.mjs';
 import {readMinutes,type MinutesFile} from './minutes-signing';
+import {listFilterParams,type ListReadFilters} from './list-filters.mjs';
 export const FINAL_MEDIA='application/vnd.ctsv.hocbong.awards-signing-1+json';
 const base='/api/ctsv/hoc-bong/kkht/ky-danh-sach',published='/api/ctsv/hoc-bong/kkht/ket-qua-cong-bo',headers={Accept:FINAL_MEDIA};
 export type Publication={id:string;reviewId:string;roundName:string;publishedAt:string;file:MinutesFile};
@@ -31,7 +32,8 @@ const key=(account:string)=>{if(!uuid(account))throw invalid();return 'ctsv:hb:f
 export function storeFinalIntent(storage:Storage,v:FinalIntent){if(!intent(v))throw invalid();const text=JSON.stringify(v);storage.setItem(key(v.accountId),text);if(storage.getItem(key(v.accountId))!==text)throw invalid();}
 export function restoreFinalIntent(storage:Storage,account:string):FinalIntent|null{const text=storage.getItem(key(account));if(text===null)return null;const d:unknown=JSON.parse(text);if(!intent(d)||d.accountId!==account)throw invalid();return d;}
 export function clearFinalIntent(storage:Storage,account:string){storage.removeItem(key(account));}
-export async function listPublications(client:AuthClient,page=0,signal?:AbortSignal){
- if(!integer(page,0,5000))throw invalid();const r=await client.request(published+'?'+new URLSearchParams({page:String(page),size:'20'}),{headers,signal:requestSignal(signal)}),d=record(await r.json());
+export async function listPublications(client:AuthClient,page=0,signal?:AbortSignal,filters:ListReadFilters={}){
+ if(!integer(page,0,5000))throw invalid();const params=new URLSearchParams({page:String(page),size:'20'});for(const [key,value] of listFilterParams(filters))params.set(key,value);
+ const r=await client.request(published+'?'+params,{headers,signal:requestSignal(signal)}),d=record(await r.json());
  if(!d||d.page!==page||d.size!==20||!integer(d.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(d.items)||!d.items.every(publication)||d.items.length!==Math.min(20,Math.max(0,Number(d.totalElements)-page*20))||new Set(d.items.map(v=>v.id)).size!==d.items.length)throw invalid();return d as {items:Publication[];page:number;size:number;totalElements:number};
 }

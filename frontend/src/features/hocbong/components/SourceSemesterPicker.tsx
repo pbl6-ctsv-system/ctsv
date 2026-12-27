@@ -2,7 +2,7 @@ import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongButton as Button} from './HocBongButton';
 import {listSourceSemesters} from '../api/rounds';
 import type {SourceSemester,SourceSemesterPage} from '../types/round';

@@ -8,14 +8,11 @@ export function createSigningAdminApi(client){
   incidents:(status='waiting',q='',page=0,signal)=>read('/su-co?'+new URLSearchParams({status,q,page:String(page),size:'20'}),signal),
   incident:(id,signal)=>read('/su-co/'+id,signal),
   change:(id,action,tag)=>write('/su-co/'+id+'/'+(action==='start'?'bat-dau':'ket-thuc'),{},tag),
-  note:(kind,id,text,reference,tag)=>write('/'+(kind==='incident'?'su-co':'chung-thu')+'/'+id+'/ghi-chu',{text,...(reference?{reference}:{})},tag),
+  note:(kind,id,text,reference,tag)=>{
+   if(kind!=='incident')throw new Error('Loại ghi chú không được hỗ trợ.');
+   return write('/su-co/'+id+'/ghi-chu',{text,...(reference?{reference}:{})},tag);
+  },
   files:(filter='all',signal)=>read('/tep-luu-cho?filter='+filter,signal),
   deleteFile:id=>write('/tep-luu-cho/'+id+'/xoa',{confirm:true}),
-  certificates:(filter='all',signal)=>read('/chung-thu?filter='+filter,signal),
-  certificate:(id,signal)=>read('/chung-thu/'+id,signal),
-  check:id=>write('/chung-thu/'+id+'/kiem-tra'),
-  checkAll:()=>write('/chung-thu/kiem-tra'),
-  renew:(id,reason,tag)=>write('/chung-thu/'+id+'/gia-han',{reason},tag),
-  checkRenewal:id=>write('/chung-thu/'+id+'/kiem-tra-gia-han'),
  };
 }

@@ -16,27 +16,40 @@ class ProcessingStageStatusTest {
  @Test void submittedStaysSubmittedWhileRoundStillReceives(){
   assertThat(status(facts("submitted","open",false,null))).isEqualTo("submitted");
  }
- @Test void closingReceptionMovesUnprocessedSubmittedToProcessingV1(){
-  assertThat(status(facts("submitted","closed",false,null))).isEqualTo("processing_v1");
+ @Test void closingReceptionMovesUnprocessedSubmittedToCommonProcessing(){
+  assertThat(status(facts("submitted","closed",false,null))).isEqualTo("processing");
  }
- @Test void existingOnlineProcessingIsExplicitlyV1(){
-  assertThat(status(facts("processing","closed",false,null))).isEqualTo("processing_v1");
+ @Test void existingOnlineProcessingKeepsTheOnlineStageSeparately(){
+  var read=new ApplicationWorkflow(null).fields(facts("processing","closed",false,null));
+  assertThat(read).containsEntry("workflowStatus","processing").containsEntry("currentStage","online");
  }
- @Test void approvedOnlineRemainsV1UntilOnlineSeal(){
-  assertThat(status(facts("approved","closed",false,null))).isEqualTo("approved_v1");
+ @Test void approvedOnlineDoesNotClaimFinalApproval(){
+  assertThat(new ApplicationWorkflow(null).fields(facts("approved","closed",false,null)))
+   .containsEntry("workflowStatus","processing").containsEntry("onlineStatus","approved").containsEntry("hardCopyStatus","not_transferred");
  }
- @Test void sealingOnlineTransfersApprovedFilesToProcessingV2(){
-  assertThat(status(facts("approved","closed",true,null))).isEqualTo("processing_v2");
-  assertThat(status(facts("approved","closed",true,"can_xac_minh"))).isEqualTo("processing_v2");
+ @Test void sealingOnlineChangesTheStageNotTheCommonStatus(){
+  assertThat(new ApplicationWorkflow(null).fields(facts("approved","closed",true,null)))
+   .containsEntry("workflowStatus","processing").containsEntry("currentStage","hard_copy").containsEntry("hardCopyStatus","pending");
+  assertThat(new ApplicationWorkflow(null).fields(facts("approved","closed",true,"can_xac_minh")))
+   .containsEntry("workflowStatus","processing").containsEntry("hardCopyStatus","in_progress");
  }
  @Test void paperVerdictsAndCouncilStillTakePriority(){
-  assertThat(status(facts("approved","closed",true,"dat"))).isEqualTo("approved_v2");
-  assertThat(status(facts("approved","closed",true,"khong_dat"))).isEqualTo("hard_copy_failed");
+  assertThat(new ApplicationWorkflow(null).fields(facts("approved","closed",true,"dat")))
+   .containsEntry("workflowStatus","approved").containsEntry("hardCopyStatus","approved");
+  assertThat(new ApplicationWorkflow(null).fields(facts("approved","closed",true,"khong_dat")))
+   .containsEntry("workflowStatus","rejected").containsEntry("onlineStatus","approved").containsEntry("rejectionStage","hard_copy");
   var closed=facts("approved","closed",true,"dat");closed.put("closedAt","2026-11-25T05:00:00Z");
-  assertThat(status(closed)).isEqualTo("awaiting_council");closed.put("selection","fully_selected");assertThat(status(closed)).isEqualTo("selected");
+  assertThat(new ApplicationWorkflow(null).fields(closed)).containsEntry("workflowStatus","approved").containsEntry("currentStage","council");
+  closed.put("selection","fully_selected");
+  assertThat(new ApplicationWorkflow(null).fields(closed)).containsEntry("workflowStatus","approved").containsEntry("councilResult","selected");
  }
  @Test void closingRoundDoesNotOverwriteSupplementWithdrawalOrRejection(){
-  for(String intake:new String[]{"supplementing","supplement_responded","withdrawn","rejected","reopened"})
+  // Owner25/11: workflowStatus aliases the common status; stage details stay separate.
+  for(String intake:new String[]{"supplementing","withdrawn","rejected"})
    assertThat(status(facts(intake,"closed",false,null))).as(intake).isEqualTo(intake);
+  assertThat(new ApplicationWorkflow(null).fields(facts("supplement_responded","closed",false,null)))
+   .containsEntry("workflowStatus","processing").containsEntry("onlineStatus","supplement_responded");
+  assertThat(new ApplicationWorkflow(null).fields(facts("reopened","closed",false,null)))
+   .containsEntry("workflowStatus","processing").containsEntry("onlineStatus","pending");
  }
 }

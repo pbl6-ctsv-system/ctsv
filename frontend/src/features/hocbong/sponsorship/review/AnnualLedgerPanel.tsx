@@ -1,8 +1,10 @@
+import {HocBongSortHeader} from '../../components/HocBongSortHeader';
+import {orderRows,nextOrder,compareDecimal,type TableOrder} from '../../components/table-order.mjs';
 import {useEffect,useState} from 'react';
 import type {AuthClient} from '../../../../shared/types/api';
 import {studentError} from '../student/student-model.mjs';
 import {ApiError} from '../../../../shared/auth/auth-client.mjs';
-import {Alert} from '../../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from '../../components/HocBongFeedback';
 import {DataTable} from '../../../../shared/ui/kit/DataTable';
 import {HocBongButton as Button} from '../../components/HocBongButton';
 import {getAnnualLedger} from './api';
@@ -13,8 +15,10 @@ const money=(v:string)=>new Intl.NumberFormat('vi-VN').format(BigInt(v))+' VND';
 const date=(v:string)=>new Date(v).toLocaleString('vi-VN');
 
 function LedgerEntries({entries,label}:{entries:LedgerEntry[];label:string}){
+ const [order,setOrder]=useState<TableOrder<'date'|'amount'>>(null);
+ const visible=orderRows(entries,order,(e,key)=>key==='amount'?e.amount:Date.parse(e.recordedAt),compareDecimal);
  if(!entries.length)return <p className={styles.muted}>Chưa có khoản đã ghi sổ phù hợp. Không cộng học bổng đang xét vào tổng này.</p>;
- return <DataTable ariaLabel={label}><thead><tr><th>Học bổng</th><th>Ghi sổ lúc</th><th>Số tiền</th><th>Loại ghi sổ</th></tr></thead><tbody>{entries.map(entry=><tr key={entry.id}>
+ return <DataTable responsiveCards={false} ariaLabel={label}><thead><tr><th>Học bổng</th><HocBongSortHeader label="Ghi sổ lúc" column="date" order={order} onSort={key=>setOrder(old=>nextOrder(old,key))}/><HocBongSortHeader label="Số tiền" column="amount" order={order} onSort={key=>setOrder(old=>nextOrder(old,key))}/><th>Loại ghi sổ</th></tr></thead><tbody>{visible.map(entry=><tr key={entry.id}>
   <td data-label="Học bổng">{entry.title}</td><td data-label="Ghi sổ lúc">{date(entry.recordedAt)}</td><td data-label="Số tiền">{money(entry.amount)}</td>
   <td data-label="Loại ghi sổ">{entry.adjustmentForId?'Điều chỉnh':'Khoản cấp'}{entry.adjustmentReason&&<p className={styles.muted}>{entry.adjustmentReason}</p>}</td>
  </tr>)}</tbody></DataTable>;

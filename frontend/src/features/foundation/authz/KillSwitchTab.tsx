@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
@@ -145,7 +146,7 @@ export function KillSwitchTab({
   const [notice, setNotice] = useState<ReactNode>(null);
 
   const moduleCodes = useMemo(
-    () => extractActiveCatalogModules(permissions),
+    () => extractActiveCatalogModules(permissions.filter((p) => isAdminPermissionVisible(p.permissionCode))),
     [permissions],
   );
 
@@ -158,6 +159,7 @@ export function KillSwitchTab({
       map[code] = { total: 0, off: 0 };
     }
     for (const perm of permissions) {
+      if (!isAdminPermissionVisible(perm.permissionCode)) continue;
       const bucket = map[perm.moduleCode] ?? (map[perm.moduleCode] = { total: 0, off: 0 });
       bucket.total += 1;
       if (!perm.active) {
@@ -168,11 +170,13 @@ export function KillSwitchTab({
   }, [moduleCodes, permissions]);
 
   const totalOffRoles = useMemo(() => roles.filter((r) => !r.active).length, [roles]);
-  const totalOffPerms = useMemo(() => permissions.filter((p) => !p.active).length, [permissions]);
+  const totalOffPerms = useMemo(() => permissions.filter((p) => isAdminPermissionVisible(p.permissionCode) && !p.active).length, [permissions]);
+  const visiblePermissionTotal = permissions.filter((p) => isAdminPermissionVisible(p.permissionCode)).length;
   const normalizedSearch = search.trim().toLocaleLowerCase('vi');
 
   const visiblePermissions = useMemo(() => {
     return permissions.filter((perm) => {
+      if (!isAdminPermissionVisible(perm.permissionCode)) return false;
       if (moduleFilter !== 'ALL' && perm.moduleCode !== moduleFilter) {
         return false;
       }
@@ -303,7 +307,7 @@ export function KillSwitchTab({
         <section className={ksStyles.ksSection} aria-label="Công tắc khẩn cấp danh mục mã quyền">
           <CatalogHeading
             title="Mã quyền theo phân hệ"
-            total={permissions.length}
+            total={visiblePermissionTotal}
             off={totalOffPerms}
             loading={permsLoading}
             error={permsError}
@@ -367,7 +371,7 @@ export function KillSwitchTab({
                   onClick={() => update({ moduleCode: null })}
                 >
                   <span>Tất cả</span>
-                  <span className={ksStyles.ksTabCount}>{permissions.length}</span>
+                  <span className={ksStyles.ksTabCount}>{visiblePermissionTotal}</span>
                 </button>
               </div>
             )}
@@ -377,7 +381,7 @@ export function KillSwitchTab({
               value={moduleFilter}
               onChange={(event) => update({ moduleCode: event.currentTarget.value === 'ALL' ? null : event.currentTarget.value })}
             >
-              <option value="ALL">Tất cả phân hệ ({permissions.length})</option>
+              <option value="ALL">Tất cả phân hệ ({visiblePermissionTotal})</option>
               {moduleCodes.map((code) => (
                 <option key={code} value={code}>
                   {moduleShortLabel(code)} ({moduleStats[code].total}{moduleStats[code].off ? ` · ${moduleStats[code].off} tắt` : ''})

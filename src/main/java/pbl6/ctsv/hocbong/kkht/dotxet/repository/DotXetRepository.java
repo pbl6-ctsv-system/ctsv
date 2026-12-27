@@ -68,6 +68,16 @@ public class DotXetRepository {
             """,DotXet.class).setParameter("id",period).setParameter("code",Long.toString(period)).getResultList();
     }
     public List<DotXet> cacDotHocKy(long period){return em.createQuery("from DotXet where hocKyFoundationId=:period order by number desc,id desc",DotXet.class).setParameter("period",period).getResultList();}
+    /** Creation sequence is the persisted ID; order globally before applying the page window. */
+    public TrangHocKy danhSachHocKy(Long period,int[] page) {
+        String from="from DotXet r where r.hocKyFoundationId is not null"+(period==null?"":" and r.hocKyFoundationId=:period");
+        var count=em.createQuery("select count(r) "+from,Long.class);
+        var query=em.createQuery(from+" order by r.id desc",DotXet.class);
+        if(period!=null){count.setParameter("period",period);query.setParameter("period",period);}
+        var items=query.setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();
+        return new TrangHocKy(items,count.getSingleResult());
+    }
+    public record TrangHocKy(List<DotXet> items,long totalElements){public TrangHocKy{items=List.copyOf(items);}}
     public boolean coDotFoundation(long period){return em.createQuery("select count(r) from DotXet r where r.hocKyFoundationId=:id",Long.class).setParameter("id",period).getSingleResult()>0;}
     public void lockPeriod(long period) {
         em.flush();

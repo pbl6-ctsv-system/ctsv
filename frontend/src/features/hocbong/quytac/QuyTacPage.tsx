@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {FeaturePageProps} from '../../../shared/types/module';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from '../components/HocBongFeedback';
 import {HocBongButton as Button} from '../components/HocBongButton';
 import {listRuleVersions,readRuleView} from '../api/rules';
 import type {RuleVersionPage,RuleView} from '../types/rule';
@@ -62,7 +62,7 @@ export function QuyTacPage({client}:FeaturePageProps){
   value?.lockReason==='HAS_DESCENDANTS'?'Phiên đã có phiên con nên nội dung được giữ nguyên. Bạn có thể tạo thêm phiên kế thừa.':null;
  if(forbidden)return <section className={`${styles.workspace} ${palette.workspace}`}><h1>Quyết định và phiên quy tắc</h1><Alert>Bạn không có quyền quản lý quy tắc Học bổng.</Alert></section>;
  return <section className={`${styles.workspace} ${palette.workspace}`}>
-  <header><h1>Quyết định và phiên quy tắc</h1></header>
+  <header data-hb-page-header><h1>Quyết định và phiên quy tắc</h1></header>
   {notice&&<p role="status" className={styles.notice}>{notice}</p>}
   <div className={styles.layout}>
    <section className={styles.panel} aria-label="Danh sách phiên quy tắc">

@@ -1,3 +1,4 @@
+import {listFilterParams} from './list-filters.mjs';
 import {isReviewDisplay} from './review-label.mjs';
 import type {AuthClient} from '../../../shared/types/api';
 import type {Page} from '../types/grouped-round';
@@ -21,10 +22,10 @@ async function view(r:Response,expected?:string):Promise<ReviewView>{const v=rec
 export async function readReviewContext(client:AuthClient,round:string,run:string,signal?:AbortSignal):Promise<ReviewContext>{const r=await client.request(contextPath(round,run),{headers,signal:requestSignal(signal)}),v=record(await r.json());if(!v||v.roundId!==round||v.runId!==run||!(v.revisionId===null||id(v.revisionId))||!(v.current===null||review(v.current)&&v.current.roundId===round)||!isReviewContextTag(v.workflowEtag)||r.headers.get('ETag')!==v.workflowEtag||typeof v.canSubmit!=='boolean'||!Array.isArray(v.blockingReasons)||!v.blockingReasons.every(r=>typeof r==='string')||v.canSubmit&&(!v.revisionId||v.blockingReasons.length))throw invalid();return v as ReviewContext;}
 export async function listReviews(client:AuthClient,p=0,state='',signal?:AbortSignal):Promise<Page<Review>>{const q=paging(p);if(state){if(!reviewState(state))throw invalid();q.set('state',state);}const r=await client.request(BASE+'/kiem-tra?'+q,{headers,signal:requestSignal(signal)});const v=page<Review>(await r.json(),p,review);if(new Set(v.items.map(v=>v.id)).size!==v.items.length||state&&v.items.some(v=>v.state!==state))throw invalid();return v;}
 export async function readReview(client:AuthClient,key:string,signal?:AbortSignal){return view(await client.request(root(key),{headers,signal:requestSignal(signal)}),key);}
-export async function listLatestReviews(client:AuthClient,p=0,state='',signal?:AbortSignal):Promise<Page<Review>>{
- const q=paging(p);if(state){if(!reviewState(state))throw invalid();q.set('state',state);}
+export async function listLatestReviews(client:AuthClient,p=0,state='',signal?:AbortSignal,academicYear=''):Promise<Page<Review>>{
+ const q=paging(p);listFilterParams({academicYear}).forEach((value,key)=>q.set(key,value));if(state){if(!reviewState(state))throw invalid();q.set('state',state);}
  const r=await client.request(BASE+'/kiem-tra/moi-nhat?'+q,{headers,signal:requestSignal(signal)}),v=page<Review>(await r.json(),p,review);
- if(new Set(v.items.map(v=>v.roundId+':'+v.runId)).size!==v.items.length||state&&v.items.some(v=>v.state!==state))throw invalid();return v;
+ if(new Set(v.items.map(v=>v.roundId+':'+v.runId)).size!==v.items.length||state&&v.items.some(v=>v.state!==state)||academicYear&&v.items.some(v=>v.display?.academicYear!==academicYear))throw invalid();return v;
 }
 export async function readReviewHistory(client:AuthClient,key:string,round:string,run:string,p=0,signal?:AbortSignal):Promise<ReviewHistoryPage>{
  if(!id(round)||!id(run))throw invalid();

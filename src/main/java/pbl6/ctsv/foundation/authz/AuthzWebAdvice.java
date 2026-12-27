@@ -185,6 +185,7 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
 
         private final AuthAccess.Principal principal;
         private final UserIdentity identity;
+        private final String fullName;
         private final List<String> authFunctions;
         private final long initialCatalogVersion;
         private final AtomicLong userAuthzVersion;
@@ -195,8 +196,15 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
                 List<String> authFunctions,
                 long catalogVersion,
                 long userAuthzVersion) {
+            this(principal,identity,authFunctions,catalogVersion,userAuthzVersion,null);
+        }
+
+        public AuthzRequestContext(
+                AuthAccess.Principal principal, UserIdentity identity, List<String> authFunctions,
+                long catalogVersion, long userAuthzVersion, String fullName) {
             this.principal = principal;
             this.identity = identity;
+            this.fullName = fullName;
             this.authFunctions = authFunctions == null ? List.of() : List.copyOf(authFunctions);
             this.initialCatalogVersion = catalogVersion;
             this.userAuthzVersion = new AtomicLong(userAuthzVersion);
@@ -209,6 +217,8 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
         public UserIdentity identity() {
             return identity;
         }
+
+        public String fullName() { return fullName; }
 
         public List<String> authFunctions() {
             return authFunctions;

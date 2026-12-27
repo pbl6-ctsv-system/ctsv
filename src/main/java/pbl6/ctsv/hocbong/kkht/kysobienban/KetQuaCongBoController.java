@@ -16,7 +16,7 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 public class KetQuaCongBoController {
     private final KyDanhSachService service;private final AuthAccess auth;
     public KetQuaCongBoController(KyDanhSachService service,AuthAccess auth){this.service=service;this.auth=auth;}
-    @GetMapping public ResponseEntity<?> list(HttpServletRequest r){return json().body(service.publishedList(caller(r),()->{accept(r);var q=HocBongHttp.getQuery(r,"page","size");return HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));}));}
+    @GetMapping public ResponseEntity<?> list(HttpServletRequest r){return json().body(service.publishedFilteredList(caller(r),()->{accept(r);var q=HocBongHttp.getQuery(r,"page","size","academicYear","q");var page=HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));return new KyDanhSachService.PublishedQuery(page[0],page[1],HocBongHttp.parameter(q,"academicYear"),HocBongHttp.parameter(q,"q"));}));}
     @GetMapping("/{id}") public ResponseEntity<?> read(@PathVariable String id,HttpServletRequest r){return json().body(service.publishedOne(caller(r),()->{accept(r);HocBongHttp.getQuery(r);return HocBongRequestValidator.id("id",id);}));}
     @GetMapping("/{id}/noi-dung") public ResponseEntity<byte[]> pdf(@PathVariable String id,HttpServletRequest r){
         var pdf=service.publishedPdf(caller(r),()->{if(!Collections.list(r.getHeaders("Accept")).equals(List.of("application/pdf")))throw HocBongFailure.invalid("Accept");HocBongHttp.getQuery(r);return HocBongRequestValidator.id("id",id);});

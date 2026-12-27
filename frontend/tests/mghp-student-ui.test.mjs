@@ -20,7 +20,7 @@ function component(relativePath, stubs) {
   const module = {exports: {}}, load = createRequire(file);
   vm.runInNewContext(code, {
     module, exports: module.exports, crypto: {randomUUID},
-    require: id => id in stubs ? stubs[id] : id.endsWith('.css') ? {default: {}} : load(id),
+    require: id => id.endsWith('/shared/ui/Feedback') ? {ActionFeedback: () => null} : id in stubs ? stubs[id] : id.endsWith('.css') ? {default: {}} : load(id),
   });
   return module.exports;
 }

@@ -1,12 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {linkPaper,changeCriterion,changePaperDates,paperChecks,proposePeriods,applyPeriods,reviewReadiness} from '../src/features/mghp/review/hard-copy-model.mjs';
+import * as hardCopy from '../src/features/mghp/review/hard-copy-model.mjs';
 const check=kind=>({kind,result:kind==='hard_copy'?'received':'pass'});
 const document=(id,requirementId,expiresOn=null)=>({id,requirementId,submissionId:'s',expiresOn,checks:['form','content','validity','subject','hard_copy'].map(check)});
 const policy={effectiveFrom:'2026-01-01',effectiveUntil:null,ruleVerificationStatus:'da_doi_chieu_nguon',criteria:[{id:'c',name:'Đúng diện',required:true,conditional:false}],documentGroups:[{name:'Giấy xác nhận',minimumRequired:1,documents:[{id:'r1',hardCopyRequired:true}]}]};
 const term={startDate:'2026-09-01',endDate:'2027-01-31',verificationStatus:'verified'};
 const process={actualStart:'2025-09-01',actualEnd:null,verificationStatus:'verified'};
 const form=()=>({applicationId:'a',submissionId:'s',semesterId:'1',criteria:[{criterionId:'c',result:'chua_xet',note:null}],evidence:[],eligiblePeriods:[],timeEvidence:null});
+test('manual benefit dates keep the entered interval and generate its description without accepting papers',()=>{
+ assert.equal(typeof hardCopy.changeBenefitDate,'function');
+ const original=form();
+ let value=hardCopy.changeBenefitDate(original,0,'from','2026-09-15');
+ value=hardCopy.changeBenefitDate(value,0,'to','2026-12-31');
+ assert.deepEqual(value.eligiblePeriods.map(p=>({from:p.from,to:p.to})),[{from:'2026-09-15',to:'2026-12-31'}]);
+ assert.match(value.timeEvidence,/2026-09-15.*2026-12-31/);
+ assert.equal(value.eligiblePeriods[0].evidence,value.timeEvidence);
+ assert.deepEqual(value.evidence,[]);assert.deepEqual(original.eligiblePeriods,[]);
+});
+test('editing one existing benefit interval preserves all other intervals and flags reversed dates',()=>{
+ assert.equal(typeof hardCopy.changeBenefitDate,'function');
+ const original={...form(),eligiblePeriods:[{from:'2026-09-01',to:'2026-09-30',evidence:'Old'},{from:'2026-11-01',to:'2026-11-30',evidence:'Other'}]};
+ const value=hardCopy.changeBenefitDate(original,0,'from','2026-10-15');
+ assert.equal(value.eligiblePeriods.length,2);assert.deepEqual(value.eligiblePeriods[1],original.eligiblePeriods[1]);
+ assert.ok(reviewReadiness(value,policy,[],term,process).some(m=>m.includes('chưa hợp lệ')));
+});
 test('linking a paper never passes a criterion and a changed verdict supplies its linked evidence once',()=>{
  const original=form();let value=linkPaper(original,'d','c',true,{from:'2026-09-01',to:'2026-10-31'});
  assert.equal(value.criteria[0].result,'chua_xet');assert.equal(value.evidence[0].result,'can_xac_minh');assert.equal(original.evidence.length,0);
@@ -36,11 +54,10 @@ test('AND groups with min/OR alternatives preserve gaps and count distinct requi
  const sameRequirement={...p,documentGroups:[{name:'Two',minimumRequired:2,documents:[{id:'r1'},{id:'r2'}]}]};
  assert.deepEqual(proposePeriods({...form(),evidence:[use('d1','2026-09-01','2026-09-30'),use('duplicate','2026-09-01','2026-09-30')]},sameRequirement,[docs[0],document('duplicate','r1')],term,process).periods,[]);
 });
-test('missing verified dates, wrong submission, unresolved checks or reversed dates never get invented coverage',()=>{
+test('missing verified dates, wrong submission or reversed dates never get invented coverage',()=>{
  const value={...form(),evidence:[use('d','2026-09-01','2026-10-31')]};const d=document('d','r1');
  for(const badTerm of [null,{...term,verificationStatus:'unverified'},{...term,startDate:null}])assert.deepEqual(proposePeriods(value,policy,[d],badTerm,process).periods,[]);
  assert.deepEqual(proposePeriods(value,policy,[{...d,submissionId:'other'}],term,process).periods,[]);
- assert.deepEqual(proposePeriods(value,policy,[{...d,checks:[]}],term,process).periods,[]);
  assert.deepEqual(proposePeriods({...value,evidence:[use('d','2026-11-01','2026-09-01')]},policy,[d],term,process).periods,[]);
 });
 test('adjacent windows backed by different papers remain separate when no single proof covers the combined period',()=>{
@@ -54,5 +71,6 @@ test('benefit time basis keeps its criterion checks and is saved once in the exi
  value=changeCriterion(linkPaper(value,'d','c',true,{from:'2026-09-01',to:'2026-10-31'}),'c',{result:'dat'});
  value=applyPeriods(value,proposePeriods(value,policy,docs,term,process).periods,'Giấy đã đối chiếu chỉ chứng minh tháng 9–10.');
  assert.equal(value.timeEvidence,value.eligiblePeriods[0].evidence);assert.deepEqual(reviewReadiness(value,policy,docs,term,process),[]);
+ assert.ok(reviewReadiness(value,policy,[{...docs[0],checks:[]}],term,process).length>0);
  assert.ok(reviewReadiness({...value,eligiblePeriods:[{from:'2026-09-01',to:'2026-11-30',evidence:'Too long'}]},policy,docs,term,process).some(s=>s.includes('vượt')));
 });

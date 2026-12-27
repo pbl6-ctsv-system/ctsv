@@ -1,7 +1,10 @@
+import {keepRoundWorkspace} from '../round-workspace/model.mjs';
+import {ActionFeedback} from '../../../shared/ui/Feedback';
 import {useMghpCan} from '../api/MghpPermissions';
 import {CouncilOutcomes} from '../continuation/CouncilOutcomes';
 import {normalizeDeferred} from '../continuation/model.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
+import {loadOpenRoundFilter} from '../filters/model.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -42,7 +45,7 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
  const canManage=useMghpCan('mghp.decision.manage');
  const businessActions=decisionActions(version,root?.head.id),actions={...businessActions,meeting:canManage&&businessActions.meeting,confirm:canManage&&businessActions.confirm};
  function url(roundId?:string,versionId?:string,semesterId=semester){
-  window.history.replaceState(null,'',decisionWorkspaceUrl(semesterId,roundId,versionId));
+  window.history.replaceState(window.history.state,'',keepRoundWorkspace(decisionWorkspaceUrl(semesterId,roundId,versionId),window.location.href));
  }
  function fail(e:unknown){
   setError(decisionErrorMessage(e));setSuccess('');
@@ -90,8 +93,10 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
      if((!r.data.hasMore&&terms.length>=r.data.totalElements)||!r.data.items.length)break;
     }
     setSemesters(terms);
-    const params=new URLSearchParams(window.location.search),id=params.get('dot-xet'),vid=params.get('phien-ban');
+    const params=new URLSearchParams(window.location.search),vid=params.get('phien-ban');
+    let id=params.get('dot-xet');
     let term=params.get('hoc-ky')??'';
+    if(!id&&!term&&!vid){const initial=await loadOpenRoundFilter(client,abort.signal);id=initial.roundId;term=initial.semesterId;if(!abort.signal.aborted)setAcademicYear(initial.academicYear);}
     if(id&&/^[1-9]\d*$/.test(id)&&!term)term=(await api.round(id,abort.signal)).data.semesterId;
     if(abort.signal.aborted)return;
     if(term){
@@ -145,7 +150,7 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
    {version&&<p className={styles.muted}>{displayName(round?.name,round?.code)+' / Bản '+version.revision+(root?.head.id!==version.id?' · Bản lịch sử, chỉ đọc':'')}</p>}
   </div>{version&&<Status v={version}/>}</div>
   {error&&<Alert>{error}</Alert>}
-  {success&&<p role="status" className={styles.notice+' '+styles.success}>{success}</p>}
+  {success&&<ActionFeedback>{success}</ActionFeedback>}
   {busy&&<p role="status">Đang đọc và xử lý dữ liệu…</p>}
   {needsRead&&!denied&&<div className={styles.notice+' '+styles.warn}><p>Chưa gửi lại thao tác. Hãy kiểm tra bản hiện hành trước khi tiếp tục.</p><button className={styles.outline} disabled={busy} onClick={()=>void run(readBack)}>Đọc lại để đối chiếu</button></div>}
   {denied?<p className={styles.notice}>Chức năng này cần quyền chuyên viên MGHP hiện hành. Vui lòng đăng nhập lại hoặc liên hệ người quản trị quyền.</p>:<>

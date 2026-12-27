@@ -79,33 +79,8 @@ public class BaoCaoKhoaSigningRepository {
     }
     public Set<String> facultyScopes(pbl6.ctsv.foundation.api.FoundationAccess.Identity actor,long source,String role,String permission) {
         tx();if("shcn_truong_khoa".equals(role))return facultyAccess.reportScopes(actor.userId());
-        return Set.copyOf(jdbc.query("""
-            WITH roots AS (
-                SELECT DISTINCT p.don_vi_id,p.bao_gom_don_vi_con
-                FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-                JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-                JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-                JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-                JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-                JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-                WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NOT NULL
-                  AND r.ma=? COLLATE Latin1_General_100_BIN2
-                  AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
-                  AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-                  AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            ), scope_tree AS (
-                SELECT f.id,f.ma,roots.bao_gom_don_vi_con,
-                    CAST('/'+CONVERT(varchar(20),f.id)+'/' AS varchar(max)) visited
-                FROM roots JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.id=roots.don_vi_id
-                WHERE f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
-                UNION ALL
-                SELECT f.id,f.ma,parent.bao_gom_don_vi_con,
-                    CAST(parent.visited+CONVERT(varchar(20),f.id)+'/' AS varchar(max))
-                FROM scope_tree parent JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.don_vi_cha_id=parent.id
-                WHERE parent.bao_gom_don_vi_con=1 AND f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
-                  AND CHARINDEX('/'+CONVERT(varchar(20),f.id)+'/',parent.visited)=0
-            ) SELECT DISTINCT ma FROM scope_tree OPTION(MAXRECURSION 0)
-            """,(r,n)->r.getString(1),actor.principal().accountId().toString(),actor.userId(),role,permission,source,source));
+        if(!"shcn_thu_ky_khoa".equals(role)||!Set.of("shcn.baoCaoKhoa.read","shcn.baoCaoKhoa.signThuKy").contains(Objects.requireNonNullElse(permission,"")))return Set.of();
+        return facultyAccess.secretaryScopes(actor.userId());
     }
     public List<Long> recipients(long source,String faculty,boolean head,String issuer){
         tx();

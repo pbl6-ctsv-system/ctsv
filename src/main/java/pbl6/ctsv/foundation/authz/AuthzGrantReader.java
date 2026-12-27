@@ -29,7 +29,12 @@ public final class AuthzGrantReader {
             boolean deleted,
             long authzVersion,
             Long studentId,
-            Long staffId) {
+            Long staffId,
+            String fullName) {
+
+        public L1IdentityRecord(long userId,boolean active,boolean deleted,long authzVersion,Long studentId,Long staffId){
+            this(userId,active,deleted,authzVersion,studentId,staffId,null);
+        }
 
         public UserIdentity toUserIdentity() {
             return new UserIdentity(userId, studentId, staffId);
@@ -41,6 +46,7 @@ public final class AuthzGrantReader {
         var rows = jdbc.query(
                 """
                 SELECT u.id,
+                       COALESCE(NULLIF(LTRIM(RTRIM(u.ho_ten)),N''),sv.student_name,cb.staff_name) AS ho_ten,
                        u.dang_hoat_dong,
                        u.thoi_diem_xoa,
                        u.authz_version,
@@ -51,12 +57,14 @@ public final class AuthzGrantReader {
                 FROM dbo.dinh_danh_dang_nhap d
                 JOIN dbo.nguoi_dung u ON u.id = d.nguoi_dung_id
                 OUTER APPLY (
-                    SELECT MIN(s.id) AS student_id, COUNT(*) AS student_count
+                    SELECT MIN(s.id) AS student_id, COUNT(*) AS student_count,
+                           MIN(NULLIF(LTRIM(RTRIM(s.ho_ten)),N'')) AS student_name
                     FROM dbo.sinh_vien s
                     WHERE s.nguoi_dung_id = u.id AND s.thoi_diem_xoa IS NULL
                 ) sv
                 OUTER APPLY (
-                    SELECT MIN(c.id) AS staff_id, COUNT(*) AS staff_count
+                    SELECT MIN(c.id) AS staff_id, COUNT(*) AS staff_count,
+                           MIN(NULLIF(LTRIM(RTRIM(c.ho_ten)),N'')) AS staff_name
                     FROM dbo.can_bo c
                     WHERE c.nguoi_dung_id = u.id
                 ) cb
@@ -80,7 +88,8 @@ public final class AuthzGrantReader {
                             rs.getObject("thoi_diem_xoa") != null,
                             rs.getLong("authz_version"),
                             studentId,
-                            staffId);
+                            staffId,
+                            rs.getString("ho_ten"));
                 },
                 issuer,
                 accountId.toString(),

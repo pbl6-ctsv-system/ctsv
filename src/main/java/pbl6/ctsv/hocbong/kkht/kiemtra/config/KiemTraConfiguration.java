@@ -21,7 +21,7 @@ import pbl6.ctsv.hocbong.tailieu.service.TaiLieuService;
 
 @Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class KiemTraConfiguration {
-    @Bean KiemTraRepository kiemTraRepository(EntityManager em, JdbcTemplate jdbc) { return new KiemTraRepository(em,jdbc); }
+    @Bean KiemTraRepository kiemTraRepository(EntityManager em, JdbcTemplate jdbc,pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters) { return new KiemTraRepository(em,jdbc,semesters); }
     @Bean KiemTraService kiemTraService(KiemTraRepository repo,HoiDongRepository revisions,HoiDongService council,
                                      DotXetRepository rounds,QuyTacApDungAccess rules,NhomCtdtRepository groups,
                                      TaiLieuRepository documents,TaiLieuService documentService,KetQuaHoanTatService proofs,

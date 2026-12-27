@@ -374,6 +374,13 @@ class AuthzBootstrapControllerTest {
                 .andExpect(jsonPath("$.authzAction").value("RELOGIN"));
     }
 
+    @Test void bootstrapPublishesTheVerifiedIdentityFullNameForTheSharedSidebar() throws Exception {
+        var original=entryRef.get();
+        entryRef.set(new LoadedEntry(original.authState(),new L1IdentityRecord(101L,true,false,7L,null,201L,"Họ tên cán bộ")));
+        buildMvc(List.of()).perform(get(AuthzBootstrapController.BOOTSTRAP_PATH).header(HttpHeaders.AUTHORIZATION,"Bearer valid-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.identity.fullName").value("Họ tên cán bộ"));
+    }
+
     private MockMvc buildMvc(List<SubsystemContextualRoleContributor> contributors) {
         var entryFilter = new AuthzEntryFilter(validOnlyAuthAccess(), p -> entryRef.get(), catalogCache, new ObjectMapper());
         return MockMvcBuilders.standaloneSetup(new AuthzBootstrapController(authzService, contributors))

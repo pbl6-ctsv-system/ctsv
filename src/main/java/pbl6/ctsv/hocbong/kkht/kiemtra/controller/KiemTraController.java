@@ -56,9 +56,9 @@ public final class KiemTraController {
     }
     @GetMapping("/kiem-tra/moi-nhat") public ResponseEntity<?> latest(HttpServletRequest r) {
         var value=access.executeReviewRead(HocBongHttp.caller(r,auth),a -> {
-            accept(r);var q=HocBongHttp.getQuery(r,"page","size","state");
+            accept(r);var q=HocBongHttp.getQuery(r,"page","size","state","academicYear");
             return service.danhSachMoiNhat(HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")),
-                    KiemTraValidator.trangThai(HocBongHttp.parameter(q,"state")),a);
+                    KiemTraValidator.trangThai(HocBongHttp.parameter(q,"state")),pbl6.ctsv.hocbong.web.HocBongListFilters.year(HocBongHttp.parameter(q,"academicYear")),a);
         });return response(200).body(value);
     }
     @GetMapping("/kiem-tra/{reviewId}/lich-su") public ResponseEntity<?> history(@PathVariable String reviewId,HttpServletRequest r) {

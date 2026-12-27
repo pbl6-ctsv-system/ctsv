@@ -23,6 +23,7 @@ export function EditorialTabs<T extends string>({
   activeTab,
   onSelect,
   scrollable = false,
+  indicator,
 }: {
   baseId: string;
   ariaLabel: string;
@@ -30,6 +31,7 @@ export function EditorialTabs<T extends string>({
   activeTab: T;
   onSelect: (tabId: T) => void;
   scrollable?: boolean;
+  indicator?: ReactNode;
 }) {
   const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
 
@@ -68,6 +70,7 @@ export function EditorialTabs<T extends string>({
 
   return (
     <div className={`${styles.tabList}${scrollable?` ${styles.tabListScrollable}`:''}`} role="tablist" aria-label={ariaLabel}>
+      {indicator}
       {tabs.map((tab, index) => {
         const isSelected = activeTab === tab.id;
         return (

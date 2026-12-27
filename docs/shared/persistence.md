@@ -196,3 +196,10 @@ TT dùng `van_ban`, `phien_ban_van_ban`, `tep_dinh_kem` và các bảng `yeu_cau
 V139 chỉ ALTER `tr_hb_form_immutable`: cho xóa NHAP, giữ chặn xóa/sửa PHAT_HANH và bảo vệ metadata/parent. Không thêm Entity/bảng/cột/quyền. Service kiểm tham chiếu, CAS, khóa họ và command; xóa row cùng audit `form.delete` trong một transaction. Receipt trong `hb_nhat_ky` giữ snapshot đã lưu, không xóa theo row; replay/lookup vẫn đọc được sau xóa. [Contract](hoc-bong-forms.md).
 
 Upgrade138→139 trên đúng TEST NCTDT07 đã backup/VERIFYONLY, Flyway validate139; rerun4SQL đạt, Hibernate validate và đối chiếu62bảng/history gốc không đổi. V1–138 giữ checksum. FreshV1→139 và HTTP/UAT DEV chưa kiểm; không migrate DEV.
+
+
+## HBTT công bố/ghi sổ chính thức — V140 (T11.15/T11.16)
+
+Không thêm bảng/Entity. `hb_cong_bo` thêm thong_bao_tt_id/phien_tt_id, tên/năm frozen và hash command; kiem_tra_id nullable với XOR nguồn, unique notice/revision TT và filtered unique KKHT. Giữ trigger publication bất biến và exact signed output; TT có guard exact Council/list/minutes/owner. Writer JDBC trong cùng TX JPA/HocBongAccess append CAP vào `hbtt_hoc_bong_da_nhan` với HBTT_MODULE/application ID, audit cùng TX; không ghi Không cấp/Đã rút. Mức tiền theo căn cứ đã chốt, không nhận từ client. Khóa notice chung và MSSV/năm Exclusive phối hợp reader Shared, actor/key dùng namespace signing chung; receipt vẫn replay khi notice ẩn.
+
+V140 rawSHA256 sau TEST: `d6c4dc195b22a580fca573255928076bb8f5c5b88987c157c534a14fbda2a136`. Giữ V1–139. TEST NCTDT07 đã backup/VERIFYONLY, upgrade139→140 và validate/Hibernate,6SQL +1lượt auth-context đạt; fingerprint62bảng/history giữ, fixtures rollback. Fresh1→140 và DEV chưa kiểm/migrate. [Contract/rollout](hoc-bong-sponsored-publication.md).

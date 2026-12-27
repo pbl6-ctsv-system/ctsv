@@ -10,6 +10,7 @@
 :global([data-mghp-management]) .header{align-items:center}
 :global([data-mghp-management]) .toolbar{padding:18px 20px;background:white;border:1px solid var(--color-border);border-radius:9px;align-items:end}
 :global([data-mghp-management]) .toolbar>div{flex:1;min-width:0}
+:global([data-mghp-management]) .toolbar>section{flex:none}
 :global([data-mghp-management]) .card{border-radius:9px;background:white;padding:22px;box-shadow:none;align-content:start}
 :global([data-mghp-management]) .actions{gap:8px;align-items:center}
 :global([data-mghp-management]) .statusFilters{gap:6px}
@@ -38,3 +39,125 @@
 :global([data-mghp-personal]) .details dd{margin-top:6px}
 :global([data-mghp-personal]) .card>p:only-of-type{padding:28px 22px;border:1px dashed var(--ed-border);border-radius:6px;color:var(--ed-text-2);margin:0;line-height:1.8}
 :global([data-mghp-management]) .workspace form.toolbar{display:flex;gap:16px;align-items:end}:global([data-mghp-management]) .workspace form.toolbar>label{display:grid;gap:7px;margin:0;flex:1;min-width:0}:global([data-mghp-management]) .workspace form.toolbar>button{flex:none}
+
+.reviewStatus,
+.reviewControls {
+  display: contents;
+}
+
+:global([data-mghp-management]) .readOnlyWorkspace {
+  gap: 14px;
+  align-content: start;
+}
+
+.readOnlyWorkspace .header h1,
+.readOnlyWorkspace .card h3,
+.readOnlyWorkspace p {
+  margin: 0;
+}
+
+.readOnlyWorkspace .reviewStatus,
+.readOnlyWorkspace .reviewControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.readOnlyWorkspace .reviewStatus > p:first-child {
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.readOnlyWorkspace .reviewStatus > p[role="status"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.readOnlyWorkspace .reviewControls {
+  justify-content: space-between;
+}
+
+.readOnlyWorkspace .reviewControls > p {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.readOnlyWorkspace .card {
+  padding: 16px;
+  gap: 12px;
+}
+
+.readOnlyWorkspace .comparisonDisclosure {
+  padding: 12px 16px;
+}
+
+.readOnlyOverview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 1100px;
+}
+
+.readOnlyWorkspace .studySummary {
+  flex: 0 1 300px;
+  max-width: 360px;
+}
+
+.readOnlyWorkspace .assessmentSummary {
+  flex: 1 1 520px;
+  max-width: 780px;
+}
+
+.readOnlyWorkspace .studySummary h3,
+.readOnlyWorkspace .assessmentSummary h3 {
+  font-size: 15px;
+}
+
+.readOnlyWorkspace .assessmentSummary .details {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.readOnlyWorkspace .assessmentSummary .details > div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+.readOnlyWorkspace .assessmentSummary dd {
+  margin: 0;
+  font-size: 14px;
+}
+
+.readOnlyWorkspace .assessmentSummary details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.readOnlyWorkspace .assessmentSummary details p + p {
+  margin-top: 8px;
+}
+
+.readOnlyWorkspace .resultReason {
+  padding: 8px 10px;
+  background: var(--color-surface-muted);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.readOnlyWorkspace .resultRejected {
+  color: var(--color-danger);
+}
+
+.readOnlyWorkspace .resultApproved {
+  color: var(--color-success);
+}
+
+.readOnlyWorkspace .checklistMeta {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}

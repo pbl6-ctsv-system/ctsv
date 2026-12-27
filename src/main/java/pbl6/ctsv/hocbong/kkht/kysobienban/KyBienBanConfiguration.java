@@ -19,7 +19,7 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 
 @Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class KyBienBanConfiguration {
-    @Bean KyBienBanRepository kyBienBanRepository(EntityManager em,JdbcTemplate jdbc) { return new KyBienBanRepository(em,jdbc); }
+    @Bean KyBienBanRepository kyBienBanRepository(EntityManager em,JdbcTemplate jdbc,pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters) { return new KyBienBanRepository(em,jdbc,KyHoSoPlan.MINUTES,semesters); }
     @Bean KyBienBanOptions kyBienBanOptions(Environment env) { return new KyBienBanOptions(env); }
     @Bean KyBienBanAccess kyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth) { return new KyBienBanAccess(identities,roles,authz,auth); }
     @Bean KyBienBanService kyBienBanService(KyBienBanRepository r,KyBienBanAccess a,KyBienBanOptions o,ObjectProvider<ManagedFiles> f,ObjectProvider<CaDutClient> ca,ObjectMapper json,NhatKyHocBongWriter audit,PlatformTransactionManager manager) {

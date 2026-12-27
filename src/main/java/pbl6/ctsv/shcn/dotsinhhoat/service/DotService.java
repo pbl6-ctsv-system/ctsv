@@ -67,8 +67,8 @@ public final class DotService {
         validate(input);var semester=reference.semester(input.maHocKy());
         if(semester.namHoc()==null||semester.namHoc().isBlank())throw DotFailure.unavailable();
         long assignment=repository.activeAssignment(semester.namHoc());repository.requireNoOpenRound(input.maHocKy());
-        reference.requireAudiences(input.maHocKy(),input.doiTuongApDung());
-        var selected=AudiencePreviewResolver.selected(input,reference.projection(input.maHocKy()));var assignments=coverage(assignment,selected);
+        var snapshot=reference.requireAudiences(input.maHocKy(),input.doiTuongApDung());
+        var selected=AudiencePreviewResolver.selected(input,snapshot);var assignments=coverage(assignment,selected);
         var now=OffsetDateTime.now(clock);var root=repository.create(input,assignment,actor.identity().principal().accountId().toString(),now);
         repository.synchronize(root.getId(),input.doiTuongApDung(),selected,assignments,now);
         var draft=input.mauBienBan()==null?new pbl6.ctsv.shcn.dotsinhhoat.dto.MauDtos.Draft("Biên bản sinh hoạt chủ nhiệm",TemplateDictionary.defaults()):input.mauBienBan();
@@ -84,7 +84,7 @@ public final class DotService {
         var c=new CauHinh(root.getMaHocKy(),patch.tenDot()==null?root.getTenDot():patch.tenDot(),patch.tietUuTienDau()==null?(int)root.getTietUuTienDau():patch.tietUuTienDau(),patch.tietUuTienCuoi()==null?(int)root.getTietUuTienCuoi():patch.tietUuTienCuoi(),patch.doiTuongApDung()==null?repository.audiences(id):patch.doiTuongApDung());
         validate(c);var now=OffsetDateTime.now(clock);
         if(patch.doiTuongApDung()!=null){
-            reference.requireAudiences(c.maHocKy(),c.doiTuongApDung());var selected=AudiencePreviewResolver.selected(c,reference.projection(c.maHocKy()));
+            var snapshot=reference.requireAudiences(c.maHocKy(),c.doiTuongApDung());var selected=AudiencePreviewResolver.selected(c,snapshot);
             var assignments=coverage(root.getMaDanhSachPhanCongTongHop(),selected);
             repository.update(id,input.expectedVersion(),c,now);repository.synchronize(id,c.doiTuongApDung(),selected,assignments,now);
         }else repository.update(id,input.expectedVersion(),c,now);
@@ -96,7 +96,15 @@ public final class DotService {
         repository.requireNotScheduling(id);repository.hardDeleteDraft(id,token);repository.audit(actor.identity().userId(),"SHCN_DOT_DELETE",id);
     }
     private Map<String,PhanCongLop> coverage(long assignment,List<ChonLop> selected){
-        var map=new LinkedHashMap<String,PhanCongLop>();for(var a:repository.assignmentClasses(assignment))if(map.putIfAbsent(a.maLop(),a)!=null)throw DotFailure.unavailable();
+        // The effective faculty sources span the year. Only validate classes
+        // resolved from the selected groups of this round's semester.
+        var inScope=new HashSet<String>();
+        selected.forEach(row->inScope.add(row.maLop()));
+        var map=new LinkedHashMap<String,PhanCongLop>();
+        for(var a:repository.assignmentClasses(assignment)){
+            if(!inScope.contains(a.maLop()))continue;
+            if(map.putIfAbsent(a.maLop(),a)!=null)throw DotFailure.unavailable();
+        }
         var missing=selected.stream().filter(s->{var a=map.get(s.maLop());return a==null||a.maGiaoVien()==null||a.maGiaoVien().isBlank()||s.maKhoa()==null||!s.maKhoa().equals(a.maKhoa());}).map(ChonLop::maLop).toList();
         if(!missing.isEmpty())throw DotFailure.missing(missing);if(selected.isEmpty())throw new DotFailure(409,"SOURCE_MAPPING_INCOMPLETE");return map;
     }

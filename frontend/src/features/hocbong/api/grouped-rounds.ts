@@ -70,12 +70,12 @@ export async function readGroupedRound(client:AuthClient,key:string,signal?:Abor
  if(!id(key))throw invalid();const r=await client.request(ROUNDS+'/'+key,{headers,signal:requestSignal(signal)}),b:unknown=await r.json(),tag=r.headers.get('ETag');
  const round=grouped(b)?b:legacy(b);if(!round||round.id!==key||!etag(tag))throw invalid();return{round,etag:tag};
 }
-export async function listGroupedRounds(client:AuthClient,semesterId:string,options:{page?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
- if(Object.keys(options).some(k=>k!=='page'))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0;
- if(!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=queryPage(p,20);q.set('semesterId',semesterId);
+export async function listGroupedRounds(client:AuthClient,semesterId:string|null,options:{page?:number;size?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
+ if(Object.keys(options).some(k=>!['page','size'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0,s=options.size??20;
+ if(semesterId!==null&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=queryPage(p,s);if(semesterId!==null)q.set('semesterId',semesterId);
  const r=await client.request(ROUNDS+'?'+q,{headers,signal:requestSignal(signal)}),b:unknown=await r.json();
- const summary=(v:unknown):v is Summary=>{const x=record(v);return !!x&&id(x.id)&&x.semesterId===semesterId&&integer(x.number,1,2147483647)&&typeof x.name==='string'&&typeof x.status==='string'&&['GROUPED','LEGACY'].includes(String(x.inputModel));};
- if(!page(b,p,20,summary))throw invalid();return b;
+ const summary=(v:unknown):v is Summary=>{const x=record(v);return !!x&&id(x.id)&&id(x.semesterId)&&(semesterId===null||x.semesterId===semesterId)&&integer(x.number,1,2147483647)&&typeof x.name==='string'&&typeof x.status==='string'&&['GROUPED','LEGACY'].includes(String(x.inputModel));};
+ if(!page(b,p,s,summary))throw invalid();return b;
 }
 function command(c:UpdateCommand):UpdateCommand{
  const r=record(c),s=record(r?.scope);if(!r||!config(r)||!revision(r.catalogRevision)||!s||s.mode!=='groups'||!Array.isArray(s.groups)||s.groups.length<1||s.groups.length>2000)throw new Error('Hãy chọn nhóm và đầy đủ cấu hình trước khi lưu.');

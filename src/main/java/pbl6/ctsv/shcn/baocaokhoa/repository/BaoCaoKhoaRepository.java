@@ -32,61 +32,13 @@ public class BaoCaoKhoaRepository {
         if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Faculty reports require a transaction");
     }
     public Permissions permissions(FoundationAccess.Identity actor) {
-        tx();boolean head=!headScopes(actor).isEmpty();
-        record Grant(String role,String permission,boolean global) {}
-        var grants=jdbc.query("""
-            SELECT r.ma,c.MaChucNang,CASE WHEN p.don_vi_id IS NULL THEN 1 ELSE 0 END global_scope
-            FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-            JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-            JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-            WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN'
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            """,(r,n)->new Grant(r.getString(1),r.getString(2),r.getBoolean(3)),
-            actor.principal().accountId().toString(),actor.userId());
-        boolean read=false,prepare=false;
-        for(var grant:grants) {
-            boolean faculty=!grant.global() && Set.of("shcn_thu_ky_khoa").contains(grant.role());
-            if(READ.equals(grant.permission()) && faculty) read=true;
-            if(PREPARE.equals(grant.permission()) && !grant.global() && "shcn_thu_ky_khoa".equals(grant.role())) prepare=true;
-        }
-        boolean specialist=recommendations.allowed(actor.userId());
-        return new Permissions(read||specialist||head,prepare,specialist);
+        tx();boolean secretary=!facultyAccess.secretaryScopes(actor.userId()).isEmpty();
+        boolean head=!headScopes(actor).isEmpty(),specialist=recommendations.allowed(actor.userId());
+        return new Permissions(secretary||head||specialist,secretary,specialist);
     }
     public Set<String> headScopes(FoundationAccess.Identity actor){return facultyAccess.reportScopes(actor.userId());}
-    /** Binds PREPARE to the secretary's own grant, preventing a union with another role's scope. */
-    public Set<String> secretaryScopes(FoundationAccess.Identity actor,long source) {
-        tx();return Set.copyOf(jdbc.query("""
-            WITH roots AS (
-                SELECT DISTINCT p.don_vi_id,p.bao_gom_don_vi_con
-                FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-                JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-                JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-                JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-                JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-                JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-                WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NOT NULL
-                  AND r.ma=N'shcn_thu_ky_khoa' COLLATE Latin1_General_100_BIN2
-                  AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
-                  AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-                  AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            ), scope_tree AS (
-                SELECT f.id,f.ma,roots.bao_gom_don_vi_con,
-                    CAST('/'+CONVERT(varchar(20),f.id)+'/' AS varchar(max)) visited
-                FROM roots JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.id=roots.don_vi_id
-                WHERE f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
-                UNION ALL
-                SELECT f.id,f.ma,parent.bao_gom_don_vi_con,
-                    CAST(parent.visited+CONVERT(varchar(20),f.id)+'/' AS varchar(max))
-                FROM scope_tree parent JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.don_vi_cha_id=parent.id
-                WHERE parent.bao_gom_don_vi_con=1 AND f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
-                  AND CHARINDEX('/'+CONVERT(varchar(20),f.id)+'/',parent.visited)=0
-            ) SELECT DISTINCT ma FROM scope_tree OPTION(MAXRECURSION 0)
-            """,(r,n)->r.getString(1),actor.principal().accountId().toString(),actor.userId(),PREPARE,source,source));
-    }
+    /** The same duty and canonical permission gate both draft writes and input reads. */
+    public Set<String> secretaryScopes(FoundationAccess.Identity actor,long source){tx();return facultyAccess.secretaryScopes(actor.userId());}
     /** Published report choices only; never exposes class rows or draft report existence. */
     public List<ReportContext> contexts(long source,Set<String> faculties,boolean specialist) {
         tx();if(faculties.isEmpty()&&!specialist)return List.of();

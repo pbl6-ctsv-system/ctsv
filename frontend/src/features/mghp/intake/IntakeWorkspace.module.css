@@ -58,6 +58,7 @@
 .contentBlock{display:grid;gap:16px;padding-block:8px 24px;border-bottom:1px solid var(--color-border);min-width:0}
 .contentBlock h3,.contentBlock p{margin:0}.contentBlock:last-child{border-bottom:0}
 .statusFilters{display:flex;gap:8px;flex-wrap:wrap}.statusFilters button{border-radius:30px;padding:8px 14px;font-size:13px}
+.intakeToolbar{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;min-width:0}.intakeToolbar>div:first-child{flex:1;min-width:0}.intakeToolbar>.actions{flex-shrink:0;align-items:flex-start}.intakeToolbar button{white-space:nowrap}
 .statusFilters button[aria-pressed=true],.paperChoices button[aria-pressed=true]{background:var(--color-primary);color:var(--color-surface)}
 .requestNote{padding:16px 20px;background:var(--color-surface-muted);border-left:3px solid var(--color-primary);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;display:grid;gap:8px}
 .requestNote p{margin:0}
@@ -70,6 +71,15 @@
 @media(max-width:650px){.heading{flex-direction:column}.fields,.details{grid-template-columns:1fr}.panel{padding:16px}.listItem{align-items:flex-start;flex-wrap:wrap}.form fieldset{padding:16px}.formFooter{flex-wrap:wrap;padding:12px}.formFooter>.actions{width:100%;justify-content:flex-end}.tabs button{flex:1}.toolbar{align-items:stretch}.toolbar>*{width:100%}}
 
 .reviewProgress{font-weight:600;color:var(--color-text)}
+.overviewPage{display:grid;gap:22px;min-width:0}
+.overviewPage[hidden]{display:none}
+.overviewFooter{display:flex;justify-content:flex-end;gap:12px;padding-top:14px;border-top:1px solid var(--color-border)}
+:global([data-mghp-management]) .overviewTabs{scroll-margin-top:16px}
+:global([data-mghp-management]) .taskGroup:has(>.overviewTabs){margin-top:0}
+.reviewTable .comparisonDifference>th,.reviewTable .comparisonDifference>td{background:var(--ed-warn-bg);color:var(--ed-warn-text)}
+.reviewTable .comparisonDifference>th{border-inline-start:3px solid var(--ed-warn-dot)}
+.reviewTable .comparisonDifference>td:last-child{font-weight:650}
+.noticeStatus{display:flex;align-items:center;gap:8px}
 .noticeToolbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}.noticeToolbar>span{margin-inline-start:auto;color:var(--color-text-muted);font-size:14px}.noticeFilters{display:flex;padding:4px;gap:4px;background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:10px}.noticeFilters button{border:0;background:transparent}.noticeFilters button[aria-pressed=true]{background:var(--color-primary);color:var(--color-surface)}
 .noticeList{list-style:none;margin:0;padding:0;display:grid;gap:16px}.noticeCard{position:relative;border:1px solid var(--color-border);border-radius:12px;padding:22px 24px;background:var(--color-surface);min-width:0;overflow-wrap:anywhere}.noticeCard[data-unread=true]{border-inline-start:4px solid var(--color-primary);background:var(--color-surface-muted)}.noticeCard h2{font-size:18px;margin:12px 0 8px;line-height:1.45}.noticeTop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.noticeTop time{margin-inline-start:auto;font-size:13px;color:var(--color-text-muted)}.noticeTop>strong{font-size:13px;color:var(--color-warning)}.noticeContent{margin:0;white-space:pre-wrap;line-height:1.7;color:var(--color-text-muted)}.noticeDeadline{padding:10px 12px;border-radius:6px;background:var(--color-secondary-bg);font-size:14px;margin:14px 0 0}.noticeActions{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:18px}.noticeActions button{font-size:13px}.noticeLink{color:var(--color-primary);font-weight:650;text-decoration:none;display:inline-flex;gap:12px;align-items:center;padding:8px 0}.noticeLink:hover{text-decoration:underline}.noticeLink:focus-visible{outline:2px solid var(--color-focus);outline-offset:4px}.noticeEmpty{padding:40px 20px;text-align:center;background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:12px}.noticeEmpty h2{font-size:19px}.noticeEmpty p{color:var(--color-text-muted)}
 @media(max-width:650px){.noticeToolbar{gap:10px}.noticeToolbar>span{margin-inline-start:0}.noticeCard{padding:18px 16px}.noticeTop time{margin-inline-start:0;flex-basis:100%}.noticeActions{align-items:stretch;flex-direction:column}.noticeActions button{align-self:flex-start}.noticeCard h2{font-size:17px}}
@@ -167,3 +177,22 @@
 :global([data-mghp-personal]) .noticeCard[data-unread=true]{background:var(--ed-surface);border-left-width:3px}
 :global([data-mghp-personal]) .noticeCard h2{font-size:17px}
 :global([data-mghp-personal]) .noticeEmpty,:global([data-mghp-personal]) .empty{background:var(--ed-surface);border:1px dashed var(--ed-border);border-radius:8px;padding:40px 24px}
+
+/* Compact student inbox; keep long messages and deadlines fully readable. */
+:global([data-mghp-personal]) .compactInbox{gap:14px}
+:global([data-mghp-personal]) .compactInbox .noticeToolbar{padding:8px 12px;gap:12px}
+:global([data-mghp-personal]) .compactInbox .noticeToolbar button{min-height:34px;padding:6px 11px}
+:global([data-mghp-personal]) .compactInbox .noticeList{gap:8px}
+:global([data-mghp-personal]) .compactInbox .noticeCard{display:grid;grid-template-columns:96px minmax(0,1fr) 125px auto;align-items:center;gap:16px;padding:12px 16px;min-height:78px}
+:global([data-mghp-personal]) .compactInbox .noticeTop{display:contents}
+:global([data-mghp-personal]) .compactInbox .noticeStatus{grid-column:1;grid-row:1;display:grid;justify-items:start;gap:4px;font-size:12px}
+:global([data-mghp-personal]) .compactInbox .noticeTop time{grid-column:3;grid-row:1;margin:0;font-size:12px;white-space:nowrap;text-align:right}
+:global([data-mghp-personal]) .compactInbox .noticeBody{grid-column:2;grid-row:1;min-width:0}
+:global([data-mghp-personal]) .compactInbox .noticeCard h2{font-size:15px;line-height:1.5;margin:0 0 3px}
+:global([data-mghp-personal]) .compactInbox .noticeContent{font-size:13px;line-height:1.5}
+:global([data-mghp-personal]) .compactInbox .noticeDeadline{margin:6px 0 0;padding:5px 8px;font-size:12px}
+:global([data-mghp-personal]) .compactInbox .noticeActions{grid-column:4;grid-row:1;display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin:0}
+:global([data-mghp-personal]) .compactInbox .noticeActions button{min-height:34px;padding:6px 10px;font-size:12px;white-space:nowrap}
+:global([data-mghp-personal]) .compactInbox .noticeLink{padding:0;font-size:12px;line-height:1.5}
+:global([data-mghp-personal]) .compactInbox>[aria-label="Phân trang"]{justify-content:flex-end;padding:8px 12px;border:1px solid var(--ed-border);border-radius:8px;background:var(--ed-surface);font-size:13px}
+:global([data-mghp-personal]) .compactInbox>[aria-label="Phân trang"] button{min-height:34px;padding:6px 10px}

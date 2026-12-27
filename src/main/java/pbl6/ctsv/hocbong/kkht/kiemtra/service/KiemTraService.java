@@ -121,6 +121,10 @@ public final class KiemTraService {
     public Trang danhSachMoiNhat(int[] page,String state,HocBongAccess.Actor actor) {
         reader(actor);return new Trang(repo.danhSachMoiNhat(page,state).stream().map(v -> hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),page[0],page[1],repo.demMoiNhat(state));
     }
+    public Trang danhSachMoiNhat(int[] page,String state,String year,HocBongAccess.Actor actor) {
+        reader(actor);var result=repo.danhSachMoiNhat(page,state,year);
+        return new Trang(result.items().stream().map(v->hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),page[0],page[1],result.totalElements());
+    }
     public LichSu lichSu(long id,int[] page,HocBongAccess.Actor actor) {
         reader(actor);var anchor=repo.doc(id);long round=anchor.getDotXetId(),run=revisions.doc(anchor.getPhienId()).getLanXetId();
         return new LichSu(""+round,""+run,""+repo.moiNhatTrongLanXet(round,run),
@@ -157,7 +161,7 @@ public final class KiemTraService {
         return new Vong(v.getId().toString(),""+v.getDotXetId(),""+run,""+v.getPhienId(),""+v.getTaiLieuId(),""+v.getPhienVanBanId(),v.getTrangThai(),""+v.getNguoiGuiId(),v.getGuiLuc().toInstant().toString(),v.getNguoiKiemTraId()==null?null:v.getNguoiKiemTraId().toString(),v.getKiemTraLuc()==null?null:v.getKiemTraLuc().toInstant().toString(),v.getNoiDungCanSua(),null);
     }
     private Vong hienThi(Vong v,KiemTraRepository.Nhan n) {
-        return new Vong(v.id(),v.roundId(),v.runId(),v.revisionId(),v.documentId(),v.documentVersionId(),v.state(),v.submittedBy(),v.submittedAt(),v.reviewedBy(),v.reviewedAt(),v.reason(),new NhanHoSo(n.tenDot(),n.soDot(),n.soLanXet()));
+        return new Vong(v.id(),v.roundId(),v.runId(),v.revisionId(),v.documentId(),v.documentVersionId(),v.state(),v.submittedBy(),v.submittedAt(),v.reviewedBy(),v.reviewedAt(),v.reason(),new NhanHoSo(n.tenDot(),n.soDot(),n.soLanXet(),n.academicYear()));
     }
     private View view(KiemTraKetQua row) {
         var s=summary(row); var c=council.doc(row.getDotXetId(),Long.parseLong(s.runId()),row.getPhienId()).body();

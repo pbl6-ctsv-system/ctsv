@@ -78,9 +78,9 @@ class PhanCongKhoaControllerTest {
         when(root.getTrangThai()).thenReturn("NHAP");when(root.getPhienBanGhi()).thenReturn(new byte[8]);
         when(repo.timDanhSach(10)).thenReturn(Optional.of(root));when(repo.khoaDanhSach(10)).thenReturn(Optional.of(root));
         when(ref.maLuuDuoc("A")).thenReturn(true);
-        when(ref.tatCaLopHoatDong(any())).thenReturn(List.of(
-            new pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.LopDTO("1","L1","L1","A",null,true,null),
-            new pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.LopDTO("2","L2","L2","A",null,true,null)));
+        when(ref.tatCaLopHoatDong(any(),any())).thenReturn(List.of(
+            new pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.LopDTO("1","L1","L1","A",true,null),
+            new pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.LopDTO("2","L2","L2","A",true,null)));
         mvc.perform(post("/api/shcn/khoa/phan-cong/10/gui-chuyen-vien").header("Authorization","Bearer synthetic").contentType("application/json").content("{\"expectedVersion\":\"AAAAAAAAAAA=\"}"))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SHCN_CHUA_DU_100_PHAN_TRAM_LOP"))
             .andExpect(jsonPath("$.soLopChuaPhanCong").value(2)).andExpect(jsonPath("$.maLopChuaPhanCong[0]").value("L1"))
@@ -92,5 +92,12 @@ class PhanCongKhoaControllerTest {
         mvc.perform(request(org.springframework.http.HttpMethod.valueOf(method),"/api/shcn/khoa/phan-cong/10/"+suffix).header("Authorization","Bearer synthetic"))
             .andExpect(status().isNotFound());
         verifyNoInteractions(ref,repo,audit);
+    }
+    @Test void retiredProgrammeLookupIsAbsentAndProgrammeFilterIsRejected() throws Exception {
+        mvc.perform(get("/api/shcn/khoa/chuong-trinh?maKhoa=A").header("Authorization","Bearer synthetic"))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/shcn/khoa/lop?maKhoa=A&chuongTrinhId=1").header("Authorization","Bearer synthetic"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        verify(ref,never()).lop(any(),any(),any());
     }
 }

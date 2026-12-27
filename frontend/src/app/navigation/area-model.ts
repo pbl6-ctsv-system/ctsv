@@ -62,7 +62,7 @@ export type ResolvedAppRoute =
     }
   | {
       readonly kind: 'platform_admin';
-      readonly page: 'authz' | 'sync' | 'users' | 'signing-support' | 'signing-certificates';
+      readonly page: 'authz' | 'sync' | 'users' | 'signing-support';
       readonly title: string;
       readonly subPath: string;
     }
@@ -272,9 +272,6 @@ function buildAdminGroup(
         groupLabel: 'Nền tảng CTSV',
         description: 'Vận hành đồng bộ dữ liệu nền từ hệ thống Đào tạo',
       });
-    }
-    if(platform.has('ctsv.signing.support')) {
-      for(const [slug,page,label] of [['chung-thu','certificates','Quản lý chứng thư'],['su-co','support','Xử lý sự cố ký số']])items.push({id:'platform-signing-'+page,label,path:'/quan-tri/ky-so/'+slug,href:'/quan-tri/ky-so/'+slug,sectionLabel:'Quản trị hệ thống',groupLabel:'Hỗ trợ ký số',description:label});
     }
   }
   const integrated = snapshot?.platformPermissions.includes('ctsv.users.manage');
@@ -494,9 +491,7 @@ export function resolveAppRoute(
 
   // 3. CTSV Platform admin routes
   if(pathname==='/quan-tri/ky-so'||pathname.startsWith('/quan-tri/ky-so/')){
-    const certificate=pathname==='/quan-tri/ky-so/chung-thu';
-    if(pathname!=='/quan-tri/ky-so'&&pathname!=='/quan-tri/ky-so/su-co'&&!certificate)return {kind:'missing',path:pathname};
-    return snapshot&&snapshot.platformPermissions.includes('ctsv.signing.support')?{kind:'platform_admin',page:certificate?'signing-certificates':'signing-support',title:certificate?'Quản lý chứng thư':'Xử lý sự cố ký số',subPath:''}:{kind:'denied',path:pathname,reason:adminDeniedReason};
+    return {kind:'missing',path:pathname};
   }
   const legacyAccount = pathname === ROLES_PATH
     && legacyAccountId(new URL(rawPath, 'https://ctsv.local').searchParams);

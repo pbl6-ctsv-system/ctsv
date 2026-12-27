@@ -1,8 +1,11 @@
+import {ActionFeedback} from '../../../shared/ui/Feedback';
+import {Alert} from '../../../shared/ui/Alert';
 import {useMghpCan} from '../api/MghpPermissions';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {errorMessage} from '../../../shared/api/error-message';
 import {roundOptionLabel} from '../filters/model.mjs';
+import {rememberedRound,roundSelectionFor} from '../filters/selection.mjs';
 import {backpayApi} from './api.mjs';
 import {backpayErrors,exportLabels,exportSelection,formatMoney,formatRate,periodLabel,reasonLabels,sumSelected} from './model.mjs';
 import {BackpayDialog} from './BackpayDialog';
@@ -22,10 +25,18 @@ export function BackpayWorkspace({client}:{client:AuthClient}){
  const [q,setQ]=useState(where.q),[reload,setReload]=useState(0),[suggestions,setSuggestions]=useState<Page<Suggestion>>(emptyPage),[confirmed,setConfirmed]=useState<Page<Confirmation>>(emptyPage),[history,setHistory]=useState<Page<ExportItem>>(emptyPage);
  const [detail,setDetail]=useState<{data:Detail;tag:string}|null>(null),[selected,setSelected]=useState<string[]>([]),[note,setNote]=useState(''),[exportIds,setExportIds]=useState<Set<string>>(new Set()),[modal,setModal]=useState<'confirm'|'export'|null>(null),[recordView,setRecordView]=useState<Confirmation|null>(null);
  const drafts=useRef(new Map<string,{ids:string[];note:string}>());const pendingExport=useRef<{key:string;operationId:string}|null>(null);const [bootstrapTick,setBootstrapTick]=useState(0);
+ const restoredRound=useRef(false);
  const failed=useCallback((e:unknown)=>{const item=e as {code?:string;status?:number};setError((item.code&&backpayErrors[item.code])||errorMessage(e));if(item.status===403)setAllowed(false);},[]);
  const go=useCallback((changes:Partial<Where>)=>{const next={...where,...changes};const p=new URLSearchParams();if(next.round)p.set('dot-xet',next.round);if(next.student)p.set('sinh-vien',next.student);if(next.tab==='confirmed')p.set('tab','xac-nhan');if(next.scanned)p.set('da-tim','1');if(next.q)p.set('q',next.q);if(next.page)p.set('trang',String(next.page));historyPush(p);setWhere(next);setError('');setNotice('');},[where]);
  useEffect(()=>{const listener=()=>{const r=route();setWhere(r);setQ(r.q);};window.addEventListener('popstate',listener);return()=>window.removeEventListener('popstate',listener);},[]);
  useEffect(()=>{const abort=new AbortController();(async()=>{setLoading(true);const access=await api.access(abort.signal);if(!access.canRead){setAllowed(false);return;}setAllowed(true);const rows=await api.rounds(abort.signal);if(!abort.signal.aborted)setRounds(rows);})().catch(e=>{if(!abort.signal.aborted)failed(e);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[api,failed,bootstrapTick]);
+ useEffect(()=>{
+  if(restoredRound.current||!allowed||!rounds.length)return;
+  restoredRound.current=true;
+  if(new URLSearchParams(location.search).has('dot-xet'))return;
+  const roundId=rememberedRound(client,rounds);
+  if(roundId)go({round:roundId,student:'',tab:'search',scanned:false,q:'',page:0});
+ },[allowed,rounds,client,go]);
  useEffect(()=>{if(!allowed)return;const abort=new AbortController();setError('');setDetail(null);setSuggestions(emptyPage());setConfirmed(emptyPage());setHistory(emptyPage());setExportIds(new Set());setRecordView(null);setModal(null);setLoading(true);(async()=>{
   if(!where.round){setSuggestions(emptyPage());setConfirmed(emptyPage());setHistory(emptyPage());return;}
   if(where.student){const result=await api.detail(where.round,where.student,abort.signal) as {data:Detail;tag:string};if(abort.signal.aborted)return;setDetail(result);const valid=new Set(result.data.terms.filter(t=>t.eligible).map(t=>t.semesterId));const draft=drafts.current.get(where.round+':'+where.student);setSelected((draft?.ids??result.data.selectedSemesterIds).filter(id=>valid.has(id)));setNote(draft?.note??result.data.note??'');}
@@ -44,9 +55,9 @@ export function BackpayWorkspace({client}:{client:AuthClient}){
   <header className={css.heading}><h1>Truy lĩnh học phí</h1></header>
   {allowed===false?<div className={css.card}><h2>Bạn chưa có quyền dùng chức năng này</h2><p>Chức năng dành cho chuyên viên MGHP được cấp quyền.</p></div>:<>
    <nav className={css.tabs} aria-label="Chức năng truy lĩnh"><button disabled={busy} className={where.tab==='search'?css.active:''} onClick={()=>{setQ('');go({tab:'search',student:'',q:'',page:0});}}>Lập truy lĩnh</button><button disabled={busy} className={where.tab==='confirmed'?css.active:''} onClick={()=>{setQ('');go({tab:'confirmed',student:'',q:'',page:0});}}>Đã xác nhận</button></nav>
-   <div className={css.card}><label htmlFor="backpay-round">Đợt xét MGHP đã hoàn tất</label><select id="backpay-round" className={css.sourceSelect} value={where.round} disabled={busy||allowed===null} onChange={e=>{setQ('');setExportIds(new Set());go({round:e.target.value,student:'',tab:'search',scanned:false,q:'',page:0});}}><option value="">Chọn năm học – học kỳ – đợt xét</option>{rounds.map(r=><option value={r.id} key={r.id}>{roundOptionLabel(r)}</option>)}</select></div>
-   {notice&&<div role="status" className={`${css.notice} ${css.success}`}>{notice}</div>}
-   {error&&<div role="alert" className={css.error}><p>{error}</p><button disabled={busy} onClick={readAgain}>Đọc lại dữ liệu</button></div>}
+   <div className={css.card}><label htmlFor="backpay-round">Đợt xét MGHP đã hoàn tất</label><select id="backpay-round" className={css.sourceSelect} value={where.round} disabled={busy||allowed===null} onChange={e=>{roundSelectionFor(client)?.set(e.target.value);setQ('');setExportIds(new Set());go({round:e.target.value,student:'',tab:'search',scanned:false,q:'',page:0});}}><option value="">Chọn năm học – học kỳ – đợt xét</option>{rounds.map(r=><option value={r.id} key={r.id}>{roundOptionLabel(r)}</option>)}</select></div>
+   {notice&&<ActionFeedback>{notice}</ActionFeedback>}
+   {error&&!modal&&<Alert>{error} <button disabled={busy} onClick={readAgain}>Đọc lại dữ liệu</button></Alert>}
    {loading||allowed===null?<p role="status">Đang tải dữ liệu truy lĩnh…</p>:!where.round?<div className={css.empty}><h2>Chọn đợt để bắt đầu</h2><p>Chọn một đợt MGHP đã hoàn tất, rồi nhấn Tìm kiếm truy lĩnh.</p></div>:where.student&&detail?<>
     <button className={css.link} disabled={busy} onClick={()=>go({student:'',tab:'search'})}>← Về danh sách đề xuất</button>
     <div className={`${css.card} ${css.student}`}><div><h2>{detail.data.student.name}</h2><div className={css.metadata}><span><strong>{detail.data.student.code}</strong> · {detail.data.student.className||'Chưa ghi nhận lớp'}</span><span>{policyTags(detail.data.recognizedPolicies)}</span></div></div></div>

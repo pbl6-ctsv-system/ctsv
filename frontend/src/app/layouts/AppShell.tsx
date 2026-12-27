@@ -5,6 +5,7 @@ import controls from '../../shared/ui/Controls.module.css';
 import { isPlainPrimaryClick, type NavGroup } from '../navigation/area-model';
 import { Navbar } from '../navigation/Navbar';
 import styles from './AppShell.module.css';
+import {accountDisplayName} from './account-display-name.mjs';
 
 export interface AppShellProps {
   username: string;
@@ -91,7 +92,7 @@ export function AppShell({
     onNavigate(href);
   }
 
-  const shownName = displayName && displayName.trim() ? displayName : username;
+  const shownName = accountDisplayName(username,displayName,null);
 
   return (
     <div className={styles.shell}>
@@ -194,7 +195,7 @@ export function AppShell({
 
             <div className={styles.accountDock} aria-label="Tài khoản và đăng xuất">
               <div className={styles.accountRow}>
-                <div className={styles.accountIdentity} title={`${shownName} (${username})`}>
+                <div className={styles.accountIdentity} title={shownName}>
                   <Icon name="user-circle" size={16} />
                   <span className={styles.accountName}>{shownName}</span>
                 </div>

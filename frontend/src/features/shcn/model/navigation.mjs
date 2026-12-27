@@ -1,7 +1,7 @@
 /** @typedef {{id:string,label:string,path:string}} NavigationItem */
 const pages=Object.freeze([
- {kind:'classMinutes',codes:['shcn.bienBanLop.read'],item:{id:'shcn-class-minutes',label:'Biên bản cấp lớp',path:'/shcn/bien-ban-lop'}},
- {kind:'facultyReports',codes:['shcn.baoCaoKhoa.read'],item:{id:'shcn-faculty-reports',label:'Báo cáo tổng hợp Khoa',path:'/shcn/bao-cao-khoa'}},
+ {kind:'classMinutes',codes:['shcn.bienBanLop.read','shcn.baoCaoKhoa.manage'],item:{id:'shcn-class-minutes',label:'Biên bản cấp lớp',path:'/shcn/bien-ban-lop'}},
+ {kind:'facultyReports',codes:['shcn.baoCaoKhoa.read','shcn.baoCaoKhoa.manage'],item:{id:'shcn-faculty-reports',label:'Báo cáo tổng hợp Khoa',path:'/shcn/bao-cao-khoa'}},
  {kind:'recommendations',codes:['shcn.kienNghi.read'],item:{id:'shcn-recommendations',label:'Tiếp nhận & Phân loại kiến nghị',path:'/shcn/kien-nghi'}},
  {kind:'rounds',codes:['shcn.dot.read','shcn.dot.prepare'],item:{id:'shcn-rounds',label:'Quản lý đợt SHCN',path:'/shcn/dot-sinh-hoat'}},
  {kind:'faculty',codes:['shcn.phanCongKhoa.read','shcn.phanCongKhoa.prepare','shcn.phanCongKhoa.submit'],item:{id:'shcn-assignments',label:'Phân công GVCN',path:'/shcn/phan-cong-gvcn'}},

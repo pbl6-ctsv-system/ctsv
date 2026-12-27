@@ -1,5 +1,5 @@
 import type {AuthClient} from '../../../shared/types/api';
-import type {Faculty,Program,SchoolClass,Lecturer,Page,VersionPage,Draft,CreateRequest,SaveRequest} from '../types/assignments';
+import type {Faculty,SchoolClass,Lecturer,Page,VersionPage,Draft,CreateRequest,SaveRequest} from '../types/assignments';
 const base='/api/shcn/khoa';
 export function assignmentsApi(client:AuthClient){
  const get=async<T>(path:string,params:Record<string,string|number|undefined>={},signal?:AbortSignal):Promise<T>=>{
@@ -15,8 +15,7 @@ export function assignmentsApi(client:AuthClient){
   years:(signal?:AbortSignal)=>get<{items:string[]}>('/nam-hoc',{},signal),
   versions:(maKhoa:string,namHoc?:string,page=0,phienBan?:number,signal?:AbortSignal)=>get<VersionPage>('/phan-cong',{maKhoa,namHoc,page,phienBan},signal),
   detail:(id:string,signal?:AbortSignal)=>get<Draft>('/phan-cong/'+encodeURIComponent(id),{},signal),
-  programs:(maKhoa:string,q:string,page:number,signal?:AbortSignal)=>get<Page<Program>>('/chuong-trinh',{maKhoa,q,page},signal),
-  classes:(maKhoa:string,q:string,page:number,chuongTrinhId?:string,signal?:AbortSignal,size=25)=>get<Page<SchoolClass>>('/lop',{maKhoa,q,page,chuongTrinhId,size},signal),
+  classes:(maKhoa:string,q:string,page:number,signal?:AbortSignal,size=25,namHoc?:string)=>get<Page<SchoolClass>>('/lop',{maKhoa,namHoc,q,page,size},signal),
   lecturers:(maKhoa:string,q:string,page:number,signal?:AbortSignal)=>get<Page<Lecturer>>('/giang-vien',{maKhoa,q,page},signal),
   remove:async(id:string,expectedVersion:string):Promise<void>=>{await client.request(base+'/phan-cong/'+encodeURIComponent(id),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedVersion})});},
   create:(body:CreateRequest)=>send<Draft>('POST','/phan-cong',body),

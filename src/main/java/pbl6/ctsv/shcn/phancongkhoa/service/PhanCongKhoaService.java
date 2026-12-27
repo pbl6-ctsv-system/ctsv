@@ -48,13 +48,13 @@ public final class PhanCongKhoaService {
         var matches=actor.khoa().stream().filter(k->k.ma().equals(code)&&(write?k.lap():k.doc())).toList();
         if(matches.isEmpty())throw notFound();if(matches.size()!=1)throw unavailable();return matches.getFirst();
     }
-    public Page<ChuongTrinhDTO> chuongTrinh(Actor actor,String code,PageQuery page){return reference.chuongTrinh(khoa(actor,code,false),page);}
-    public Page<LopDTO> lop(Actor actor,String code,Long program,PageQuery page){return reference.lop(khoa(actor,code,false),program,page);}
+    public Page<LopDTO> lop(Actor actor,String code,String year,PageQuery page){return reference.lop(khoa(actor,code,false),year,page);}
     public Page<GiangVienDTO> giangVien(Actor actor,String code,PageQuery page){return reference.giangVien(khoa(actor,code,false),page);}
     public TrangDanhSachDTO danhSach(Actor actor,String code,String year,Integer version,PageQuery page){
-        khoa(actor,code,false);var rows=repository.trangDanhSach(code,year,version,page.offset(),page.size());
+        var faculty=khoa(actor,code,false);var rows=repository.trangDanhSach(code,year,version,page.offset(),page.size());
         var counts=repository.demCacPhanCong(rows.items().stream().map(DanhSachPhanCongKhoa::getId).toList());
-        return new TrangDanhSachDTO(rows.items().stream().map(r->tomTat(r,counts.getOrDefault(r.getId(),0))).toList(),page.page(),page.size(),rows.total(),repository.phienBanLonNhat(code,year),repository.coBanNhap(code,year));
+        return new TrangDanhSachDTO(rows.items().stream().map(r->tomTat(r,counts.getOrDefault(r.getId(),0))).toList(),page.page(),page.size(),rows.total(),repository.phienBanLonNhat(code,year),repository.coBanNhap(code,year),
+                year==null?null:reference.tatCaLopHoatDong(faculty,year).size());
     }
     public DanhSachDTO tao(Actor actor,TaoNhap input){
         var faculty=khoa(actor,input.maKhoa(),true);
@@ -67,7 +67,8 @@ public final class PhanCongKhoaService {
             var old=repository.nguonKeThua(input.maDanhSachTruoc()).orElseThrow(PhanCongKhoaFailure::notFound);
             khoa(actor,old.getMaKhoa(),false);
             if(!old.getMaKhoa().equals(input.maKhoa())||!Set.of("DA_GUI_CHUYEN_VIEN","DA_THAY_THE").contains(old.getTrangThai()))throw conflict("SHCN_NGUON_KE_THUA_KHONG_HOP_LE");
-            inherited=repository.cacPhanCong(old.getId());
+            var allowed=activeCodes(reference.tatCaLopHoatDong(faculty,input.namHoc()));
+            inherited=repository.cacPhanCong(old.getId()).stream().filter(r->allowed.contains(r.getMaLop())).toList();
             if(inherited.size()>2000)throw conflict("SHCN_CAN_REVIEW_GIOI_HAN");
         }
         var now=OffsetDateTime.now(clock);
@@ -75,13 +76,19 @@ public final class PhanCongKhoaService {
         long id=row.getId();if(!inherited.isEmpty())repository.saoChepCacDong(id,inherited,now);
         audit.ghi(actor.userId(),"SHCN_KHOA_CREATE_DRAFT",id,input.lyDoDieuChinh());return chiTiet(actor,id);
     }
+    private static Set<String> activeCodes(List<LopDTO> classes){
+        return classes.stream().filter(LopDTO::coTheChon).map(LopDTO::maLop).collect(java.util.stream.Collectors.toSet());
+    }
     public DanhSachDTO chiTiet(Actor actor,long id){
         var root=locked(actor,id,false);var faculty=khoa(actor,root.getMaKhoa(),false);var rows=repository.cacPhanCong(id);
+        boolean draft="NHAP".equals(root.getTrangThai());
+        List<LopDTO> active=draft?reference.tatCaLopHoatDong(faculty,root.getNamHoc()):List.of();
+        var allowed=activeCodes(active);
         var classes=reference.lopTheoMa(faculty,rows.stream().map(PhanCongGvcnKhoa::getMaLop).toList());
         var teachers=reference.giangVienTheoMa(faculty,rows.stream().map(PhanCongGvcnKhoa::getMaGiaoVien).toList());
-        var lines=rows.stream().map(r->new DongPhanCongDTO(r.getId().toString(),r.getMaLop(),r.getMaGiaoVien(),r.getGhiChu(),classes.get(r.getMaLop()),teachers.get(r.getMaGiaoVien()))).toList();
+        var lines=rows.stream().map(r->new DongPhanCongDTO(r.getId().toString(),r.getMaLop(),r.getMaGiaoVien(),r.getGhiChu(),draft&&!allowed.contains(r.getMaLop())?null:classes.get(r.getMaLop()),teachers.get(r.getMaGiaoVien()))).toList();
         var assigned=new HashSet<>(rows.stream().map(PhanCongGvcnKhoa::getMaLop).toList());
-        var unassigned=reference.tatCaLopHoatDong(faculty).stream().filter(lop->!assigned.contains(lop.maLop())).toList();
+        var unassigned=active.stream().filter(lop->!assigned.contains(lop.maLop())).toList();
         return new DanhSachDTO(root.getId().toString(),root.getMaKhoa(),root.getNamHoc(),root.getPhienBan(),root.getTrangThai(),
             instant(root.getHieuLucTu()),instant(root.getHieuLucDen()),rows.size(),instant(root.getNgayTao()),instant(root.getNgayCapNhat()),
             root.getMaDanhSachTruoc()==null?null:root.getMaDanhSachTruoc().toString(),root.getMaNguoiLap(),root.getLyDoDieuChinh(),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),lines,unassigned,instant(root.getNgayGuiChuyenVien()));
@@ -92,6 +99,8 @@ public final class PhanCongKhoaService {
         if(!"NHAP".equals(old.getTrangThai()))throw conflict("SHCN_KHONG_CON_LA_NHAP");
         if(!faculty.dangHoatDong()||!reference.maLuuDuoc(faculty.ma()))throw conflict("SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
         if(reference.trungMaLopTheoCollation(input.cacPhanCong().stream().map(PhanCongKhoaRepository.DongNhap::maLop).toList()))throw invalid("cacPhanCong");
+        var allowed=activeCodes(reference.tatCaLopHoatDong(faculty,old.getNamHoc()));
+        if(input.cacPhanCong().stream().anyMatch(r->!allowed.contains(r.maLop())))throw conflict("SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
         var classes=reference.lopTheoMa(faculty,input.cacPhanCong().stream().map(PhanCongKhoaRepository.DongNhap::maLop).toList());
         var teachers=reference.giangVienTheoMa(faculty,input.cacPhanCong().stream().map(PhanCongKhoaRepository.DongNhap::maGiaoVien).toList());
         for(var row:input.cacPhanCong()){
@@ -119,7 +128,7 @@ public final class PhanCongKhoaService {
         if(!"NHAP".equals(root.getTrangThai()))throw conflict("SHCN_KHONG_CON_LA_NHAP");
         var faculty=scope.getFirst();
         if(!faculty.dangHoatDong()||!reference.maLuuDuoc(faculty.ma()))throw conflict("SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
-        var active=reference.tatCaLopHoatDong(faculty);
+        var active=reference.tatCaLopHoatDong(faculty,root.getNamHoc());
         if(active.isEmpty())throw conflict("SHCN_DANH_SACH_LOP_KHOA_TRONG");
         if(active.stream().anyMatch(lop->!lop.coTheChon()))throw conflict("SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
         var rows=repository.cacPhanCong(id);

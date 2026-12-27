@@ -68,6 +68,25 @@ class BienBanSigningServiceTest {
     void teacher(String code){var who=new FoundationAccess.Identity(41,null,f.principal);when(f.access.identify(f.principal,true)).thenReturn(who);when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(READ,SECOND,"shcn.lichHop.readOwn"),Set.of(),false,false));when(f.roles.resolveStaffIdentity(41)).thenReturn(Optional.of(new StaffIdentity(6,41,code,"Thầy "+code,"teacher@example.test")));when(f.roles.resolveCurrentActiveHomeroomClasses(code)).thenReturn(Set.of("L1"));}
     void waiting(){preview();service.sign(f.principal,90,1,()->sign(60));ReflectionTestUtils.setField(root,"trangThai","CHO_GVCN_KY");request.set(new RequestRow(30,20,1,"TEST",UUID.randomUUID(),category,"prepared",null));var s=steps.get(1);steps.put(1,new StepRow(40,1,31L,UUID.randomUUID(),s.name(),s.email(),UUID.randomUUID(),"65",new CaPdfPreflight.Box(1,60,60,180,70),"completed"));when(repo.output(30,1)).thenReturn(Optional.of(81L));teacher("A");}
     void failure(String code,org.assertj.core.api.ThrowableAssert.ThrowingCallable call){assertThatThrownBy(call).isInstanceOfSatisfying(BienBanLopFailure.class,e->assertThat(e.code()).isEqualTo(code));}
+    @Test void previewDoesNotReenterIndependentAuthWhilePdfWritesArePending(){
+        when(f.access.identify(f.principal,true)).thenAnswer(call->{
+            if(doc.get()!=null)throw new IllegalStateException("Independent Auth called while local PDF writes are pending");
+            return f.student;
+        });
+        var result=preview();
+        assertThat(result.tepGoc().id()).isEqualTo("80");
+        verify(f.access,times(2)).identify(f.principal,true);
+    }
+    @Test void signDoesNotReenterIndependentAuthWhileRequestWritesArePending(){
+        preview();clearInvocations(f.access);
+        when(f.access.identify(f.principal,true)).thenAnswer(call->{
+            if(request.get()!=null)throw new IllegalStateException("Independent Auth called while signing writes are pending");
+            return f.student;
+        });
+        var result=service.sign(f.principal,90,1,()->sign(60));
+        assertThat(result.trangThaiKy()).isEqualTo("queued");
+        verify(f.access,times(2)).identify(f.principal,true);
+    }
     @Test void previewBindsPdfHashAndDataHashAfterOutsideRendering(){var d=preview();assertThat(d.tepGoc().id()).isEqualTo("80");assertThat(d.sha256TapDuLieu()).matches("[0-9a-f]{64}");assertThat(d.choPhepKyLopTruong()).isTrue();assertThat(d.trangThai()).isEqualTo("DANG_SOAN");assertThat(dispatched).isEmpty();verify(repo).preview(eq(90L),any(),eq(31L),eq(80L),any(),any());}
     @Test void BCK4_pureHeadCannotReadClassSigningDossier(){
         when(f.access.identify(f.principal,true)).thenReturn(f.staff);when(f.participants.permissions(f.staff)).thenReturn(new Grants(Set.of(),Set.of(),false,false));

@@ -1,7 +1,8 @@
 import {roundError} from './round.mjs';
 export function canPublishRound(round,canPublish){return canPublish===true&&round?.trangThai==='DA_DUYET_KY';}
+export function hasBlockingRecipientIssues(check){return (check?.lopLoi??[]).some(row=>row.thieuTaiKhoanGvcn||row.trungLopTruong);}
 export function publishError(error){
- const messages={SHCN_THIEU_TAI_KHOAN_PHAT_HANH:'Có lớp thiếu tài khoản GVCN, Lớp trưởng hoặc có nhiều Lớp trưởng. Kiểm tra danh sách bên dưới.',SHCN_DOT_DA_PHAT_HANH:'Đợt đã được phát hành. Đọc lại kết quả để đối chiếu.',SHCN_CHUA_DU_LICH_HOP:'Cần xếp đủ lịch hợp lệ cho tất cả lớp.',SHCN_CHUA_CO_MAU_BIEN_BAN:'Mẫu biên bản chưa hợp lệ.',SHCN_THONG_BAO_CHUA_DUYET_KY:'Thông báo chưa hoàn tất duyệt và ký số.',STATE_CONFLICT:'Trạng thái đợt đã thay đổi. Kiểm tra lại trước khi phát hành.'};
+ const messages={SHCN_PHAM_VI_LOP_DA_THAY_DOI:'Danh sách lớp đã ký khác danh sách đủ điều kiện của học kỳ. Giữ nguyên đợt đã ký và lập đợt mới với các nhóm lớp hiện tại.',SHCN_THIEU_TAI_KHOAN_PHAT_HANH:'Có lớp thiếu tài khoản GVCN hoặc có nhiều Lớp trưởng. Kiểm tra danh sách bên dưới.',SHCN_DOT_DA_PHAT_HANH:'Đợt đã được phát hành. Đọc lại kết quả để đối chiếu.',SHCN_CHUA_DU_LICH_HOP:'Cần xếp đủ lịch hợp lệ cho tất cả lớp.',SHCN_CHUA_CO_MAU_BIEN_BAN:'Mẫu biên bản chưa hợp lệ.',SHCN_THONG_BAO_CHUA_DUYET_KY:'Thông báo chưa hoàn tất duyệt và ký số.',STATE_CONFLICT:'Trạng thái đợt đã thay đổi. Kiểm tra lại trước khi phát hành.'};
  if(!error?.status&&!error?.code)return 'Kết nối bị gián đoạn. Hãy kiểm tra lại kết quả trước khi tiếp tục.';
  return messages[error?.code]??roundError(error);
 }
@@ -23,7 +24,7 @@ export function createPublishSession({api,dotId,onChange,onPublished}){
   finally{update({reading:false});}
  }
  async function publish(){
-  if(disposed||state.busy||state.reading||state.blocked||state.published||!canPublishRound(state.check,true)||state.check?.duocPhatHanh!==true||state.check.lopLoi.length)return false;
+  if(disposed||state.busy||state.reading||state.blocked||state.published||!canPublishRound(state.check,true)||state.check?.duocPhatHanh!==true||hasBlockingRecipientIssues(state.check))return false;
   const version=state.check.version;update({busy:true,error:'',blocked:true});
   try{await api.publish(dotId,version);if(disposed)return false;update({published:true});await finish();return true;}
   catch(error){

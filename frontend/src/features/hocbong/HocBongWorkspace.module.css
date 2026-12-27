@@ -1,5 +1,5 @@
 /* Approved DUT tokens (shared/styles/tokens.css), scoped to HB to override the legacy ancestor palette. */
-.workspace,.viewport{--hb-workspace-background:#f7fafd;--hb-success-text:#2f6b4f;--hb-success-bg:#e8f2ec;--hb-warning-bg:#fff3d9;--hb-table-heading-bg:#eaf2fa;--color-primary:#075794;--color-text:#243746;--color-text-muted:#5f7283;--color-surface-muted:#f3f7fc;--color-border:#d7e3ee;--color-control-border:#7a8fa3;--color-secondary-bg:#eaf2fa;--color-secondary-text:#245d87;color:var(--color-text);min-width:0}
+.workspace,.viewport{--hb-workspace-background:#f7fafd;--hb-success-text:#2f6b4f;--hb-success-bg:#e8f2ec;--hb-warning-bg:#fff3d9;--hb-table-heading-bg:var(--color-primary);--hb-table-heading-text:#fff;--hb-table-heading-divider:rgb(255 255 255 / .28);--color-primary:#075794;--color-text:#243746;--color-text-muted:#5f7283;--color-surface-muted:#f3f7fc;--color-border:#d7e3ee;--color-control-border:#7a8fa3;--color-secondary-bg:#eaf2fa;--color-secondary-text:#245d87;color:var(--color-text);min-width:0}
 
 /* Expand only the active HB workspace; other modules retain their shell width. */
 :global(#ctsv-main):has(.workspace){max-width:none}
@@ -15,7 +15,7 @@
 /* Match Admin's sizing tokens, scoped to HB content (including native dialogs).
    Keep the existing palette, table scrolling and workflow-specific states. */
 .viewport{font-family:var(--ed-font-sans);font-size:var(--ed-text-base);line-height:1.5;background:var(--hb-workspace-background)}
-.canvas{--space-6:var(--ed-sp-4)}
+.canvas{--space-6:24px;--hb-motion-feedback:120ms;--hb-motion-transition:180ms;--hb-motion-overlay:160ms;--hb-ease:cubic-bezier(.16,1,.3,1);--hb-ease-selection:cubic-bezier(.4,0,.2,1)}
 .viewport .canvas h1{font-size:var(--ed-text-xl);line-height:1.25}
 .viewport .canvas h2{font-size:18px;line-height:1.4}
 .viewport .canvas h3{font-size:var(--ed-text-md);line-height:1.4}
@@ -31,13 +31,17 @@
 .workspace input[data-hb-file-input]:not(:disabled):hover::file-selector-button,.viewport input[data-hb-file-input]:not(:disabled):hover::file-selector-button{background-color:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface));border-color:var(--color-primary)}
 .workspace input[data-hb-file-input]:disabled,.viewport input[data-hb-file-input]:disabled{cursor:not-allowed}
 .workspace input[data-hb-file-input]:disabled::file-selector-button,.viewport input[data-hb-file-input]:disabled::file-selector-button{opacity:.55;cursor:not-allowed}
-.viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){min-height:var(--ed-ctrl-h);height:var(--ed-ctrl-h);padding:0 var(--hb-button-inline-padding,14px);font-size:var(--ed-text-compact);line-height:1;white-space:normal}
+.viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){box-sizing:border-box;min-height:var(--ed-ctrl-h,36px);height:auto;padding:8px var(--hb-button-inline-padding,14px);font-size:13px;line-height:1.4;white-space:normal}
 .viewport .canvas table{font-size:var(--ed-text-table);line-height:1.5;background:var(--color-surface)}
 .viewport .canvas table th{font-size:var(--ed-text-xs);padding:11px 12px}
 .viewport .canvas table td{font-size:var(--ed-text-table);padding:12px}
-.viewport .canvas table thead th{background:var(--hb-table-heading-bg);color:var(--color-text);font-weight:600;border-bottom:1px solid var(--color-control-border)}
+.workspace table thead th,.viewport .canvas table thead th{background:var(--hb-table-heading-bg);color:var(--hb-table-heading-text);font-weight:600;border-bottom:1px solid var(--color-control-border)}
 .viewport .canvas [data-hb-filter-panel]{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px 16px;min-width:0;padding:16px;border:1px solid var(--color-border);border-radius:var(--radius-group);background:var(--color-surface)}
 .viewport .canvas [data-hb-filter-panel]>label{min-width:0}
+.viewport .canvas :is([data-hb-filter-panel],[data-hb-filter-toolbar]){gap:12px 16px;padding:16px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-surface-muted)}
+.viewport .canvas :is([data-hb-filter-panel],[data-hb-filter-toolbar]) label{font-weight:600;font-size:13px;color:var(--color-text-muted)}
+.viewport .canvas :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(input,select,textarea){font-weight:400;color:var(--color-text);background:var(--color-surface)}
+.viewport .canvas [data-hb-collection]>:is([data-hb-filter-panel],[data-hb-filter-toolbar]){border:0;border-radius:10px 10px 0 0;border-bottom:1px solid var(--color-border)}
 .viewport .canvas form[data-hb-filter-panel]{display:grid}
 .viewport .canvas [data-hb-action-group]{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0}
 .viewport .canvas [data-hb-action-group=next]{justify-content:flex-end;border-top:1px solid var(--color-border);padding-top:16px;margin-top:4px}
@@ -64,15 +68,32 @@
 .viewport .canvas [data-hb-sticky=id]{left:0;min-width:108px}
 .viewport .canvas [data-hb-sticky=name]{left:var(--hb-student-id-width,108px);min-width:160px}
 .viewport .canvas [data-hb-sticky=actions]{right:0}
-.viewport .canvas thead [data-hb-sticky]{z-index:3;background:var(--hb-table-heading-bg);color:var(--color-text)}
+.viewport .canvas thead [data-hb-sticky]{z-index:3;background:var(--hb-table-heading-bg);color:var(--hb-table-heading-text)}
 }
 .viewport .canvas [aria-invalid=true]{border-color:var(--color-danger)}
+.viewport .canvas h1,.viewport .canvas h2,.viewport .canvas h3{overflow-wrap:anywhere;text-wrap:balance}
+.viewport .canvas :is(input,textarea){caret-color:var(--color-primary)}
+.viewport .canvas ::selection{background:#cfe2f4;color:#243746}
+.viewport .canvas :is(table,dl,[data-hb-money-input]){font-variant-numeric:tabular-nums}
+.viewport .canvas [data-hb-numeric]{text-align:right;white-space:nowrap}
+.viewport .canvas [data-hb-table-region]{max-width:100%;min-width:0;overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--color-border);border-radius:var(--radius-group)}
+.viewport .canvas [data-hb-table-region]:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
+.viewport .canvas [data-hb-page-header]{padding-bottom:20px;border-bottom:1px solid var(--color-border)}
+.viewport .canvas [data-hb-page-header] h1{font-size:28px;line-height:1.3;letter-spacing:-.015em;margin:0}
+.viewport .canvas [data-hb-page-header] p{max-width:85ch;font-size:14px;line-height:1.6;margin:8px 0 0;color:var(--color-text-muted)}
+.viewport .canvas table :is(th,td){border-inline:0}
+.viewport .canvas :where(table tbody tr):hover{background:var(--color-surface-muted)}
+.viewport .canvas :is(dialog[open]){--ed-text-1:var(--color-text);--ed-text-2:var(--color-text-muted);--ed-surface:var(--color-surface);--ed-border:var(--color-border);--ed-border-strong:var(--color-control-border);--ed-ease:var(--hb-ease)}
+@media(prefers-reduced-motion:no-preference){.viewport .canvas :is(button,a,input,select,textarea){transition:background-color var(--hb-motion-feedback) ease,border-color var(--hb-motion-feedback) ease,color var(--hb-motion-feedback) ease}}
+@media(prefers-reduced-motion:no-preference){.viewport .canvas [data-hb-button]{transition:background-color var(--hb-motion-feedback) ease,border-color var(--hb-motion-feedback) ease,color var(--hb-motion-feedback) ease,scale var(--hb-motion-feedback) var(--hb-ease)}}
+@media(prefers-reduced-motion:reduce){.viewport .canvas *,.viewport .canvas *::before,.viewport .canvas *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 @media(max-width:900px){:global([data-content-skin=editorial]) .canvas{padding:var(--ed-sp-5) var(--ed-sp-4) var(--ed-sp-7)}}
 @media(max-width:640px),(pointer:coarse){
  .viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:var(--ed-text-md);min-height:44px}
  .viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select){height:44px}
  .viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){height:auto;min-height:44px;padding:10px 14px}
  .viewport .canvas [data-hb-filter-panel]{padding:12px;gap:12px}
+ .viewport .canvas [data-hb-filter-toolbar]{padding:12px;gap:12px}
  .viewport .canvas [data-hb-filter-panel]>label{flex:1 1 100%;max-width:none}
  .viewport .canvas [data-hb-action-group=next]{justify-content:flex-start}
  .viewport .canvas [data-hb-check-target]{min-width:44px;min-height:44px}
@@ -81,3 +102,27 @@
  .workspace input[data-hb-file-input]::file-selector-button,.viewport input[data-hb-file-input]::file-selector-button{min-height:44px;padding-block:10px}
 }
 @media(forced-colors:active){.viewport .canvas [data-hb-tone]{border:1px solid CanvasText}.viewport .canvas [aria-pressed=true]{outline:2px solid Highlight;outline-offset:2px}}
+
+.viewport .canvas [data-hb-page-header]{padding-block:4px 24px;border-bottom:0}.viewport .canvas [data-hb-page-header] p{max-width:78ch}.viewport .canvas [data-hb-collection-controls]{border:0;border-radius:0;background:var(--color-surface-muted);padding:20px;border-bottom:1px solid var(--color-border)}
+@media(max-width:640px){.viewport .canvas [data-hb-page-header] h1{font-size:24px}.viewport .canvas [data-hb-collection-controls]{padding:16px}}
+
+.workspace table thead th+th,.viewport .canvas table thead th+th{border-inline-start:1px solid var(--hb-table-heading-divider)}
+
+.workspace table tbody tr>:is(th,td)+:is(th,td),.viewport .canvas table tbody tr>:is(th,td)+:is(th,td){border-inline-start:1px solid var(--color-border)}
+
+@media(max-width:640px){.viewport .canvas table tbody tr>td[data-label]+td[data-label]{border-inline-start:0}}
+
+/* Sponsored pages: one deliberate gap after the heading, without accumulated header padding. */
+.viewport .canvas [data-hbtt-page]{align-content:start;row-gap:20px}
+.viewport .canvas [data-hbtt-page]>[data-hb-page-header]{padding-block:0;margin-block:0}
+.viewport .canvas [data-hbtt-page]>[data-hb-page-header]>div:first-child{row-gap:6px}
+.viewport .canvas [data-hbtt-page]>[data-hb-page-header] p{margin-block:0}
+@media(max-width:640px){.viewport .canvas [data-hbtt-page]{row-gap:16px}}
+
+/* A single control height across scholarship filter rows, including picker triggers. */
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]){--ed-ctrl-h:44px;--hb-filter-control-height:44px;align-items:end}
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,button[aria-haspopup]){box-sizing:border-box;height:var(--hb-filter-control-height);min-height:var(--hb-filter-control-height)}
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(button[data-hb-button],a[data-hb-button]){box-sizing:border-box;min-height:var(--hb-filter-control-height);padding-block:0}
+
+/* Shared search affordance within Học bổng; integrated search boxes retain their SVG/clear button. */
+.workspace input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]),.viewport .canvas input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]){border-radius:22px;padding-left:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f7283' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center;background-size:17px 17px}

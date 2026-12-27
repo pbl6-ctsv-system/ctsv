@@ -7,6 +7,30 @@ function load(relative){const filename=path.resolve(feature,relative);if(cache.h
 const base={id:'7',version:'AAAAAAAAAAE=',maHocKy:'2610',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',tenDot:'Sinh hoạt đầu kỳ',trangThai:'NHAP',maDanhSachPhanCongTongHop:'4',phienBanPhanCongApDung:2,tietUuTienDau:11,tietUuTienCuoi:12,doiTuongApDung:[{loaiDoiTuong:'LOP',maDoiTuong:'L1',hinhThuc:'ONLINE',tuNgay:'2026-12-10',denNgay:'2026-12-12'}],tuNgayTongQuan:'2026-12-10',denNgayTongQuan:'2026-12-12',tongSoLop:1,soLopDaXepLich:0,soLopLoiXepLich:0,trangThaiXepLichTongHop:'CHUA_XEP_LICH',ngayCapNhat:'2026-12-09T00:00:00Z'};
 const render=(initial,canPrepare,extra={})=>renderToStaticMarkup(React.createElement(load('components/RoundEditor.tsx').RoundEditor,{api:{},initial,canPrepare,back(){},saved(){},blocked(){},deleted(){},...extra}));
 
+test('saved audience shows one delayed group without exposing receiver codes or inventing a common mode',()=>{
+ const first=base.doiTuongApDung[0];
+ const second={...first,maDoiTuong:'REN_2',hinhThuc:'OFFLINE'};
+ const html=render({...base,tongSoLop:2,doiTuongApDung:[first,second]},true);
+ assert.equal((html.match(/Trễ tiến độ/g)??[]).length,1);
+ assert.doesNotMatch(html,/REN_2|Lớp trễ tiến độ · L1/);
+ assert.match(html,/Nhiều hình thức/);
+});
+test('one checkbox expands only the receivers of this semester, keeps cohorts and removes the complete group',()=>{
+ const {setDelayedGroup,sharedConfig,audienceSummary}=load('model/round-audience.ts');
+ const config={tuNgay:'2026-12-01',denNgay:'2026-12-07',hinhThuc:'ONLINE'};
+ const cohort={loaiDoiTuong:'KHOA_HOC',maDoiTuong:'K1',...config};
+ const receivers=[{ma:'R1'},{ma:'R2'}];
+ const rows=setDelayedGroup([cohort],receivers,config);
+ assert.deepEqual(rows,[cohort,...receivers.map(({ma})=>({loaiDoiTuong:'LOP',maDoiTuong:ma,...config}))]);
+ assert.deepEqual(audienceSummary(rows,null,8).map(g=>g.count),[6,2]);
+ assert.deepEqual(setDelayedGroup(rows,receivers,null),[cohort]);
+ assert.deepEqual(setDelayedGroup(rows,[],config),[cohort]);
+ assert.deepEqual(setDelayedGroup(rows,[{ma:'NEW'}],config).map(g=>g.maDoiTuong),['K1','NEW']);
+ rows[1].hinhThuc='OFFLINE';
+ assert.deepEqual(sharedConfig(rows.slice(1)),{...config,hinhThuc:''});
+ assert.equal(rows[2].hinhThuc,'ONLINE');
+});
+
 test('PPUI-FE01 approver sees notice without configuration, template or audience',()=>{
  const {doiTuongApDung,...summary}=base;
  const html=render({...summary,trangThai:'CHO_PHO_PHONG_DUYET_KY',tacVu:{xemLich:true,xepLich:false,thongBao:true}},false,{client:{},scheduleApi:{}});

@@ -12,7 +12,9 @@ public final class ReviewDtos {
  public record View(String applicationId,String etag,int submissionNumber,String stage,Precheck precheck,List<Appointment> appointments,List<Candidate> candidates,boolean candidateCurrent,Capabilities capabilities,boolean duplicateCheckAvailable){}
  public record StudentAppointment(String id,int submissionNumber,String scheduledAt,String location,boolean completed){}
  public record StudentView(String applicationId,int submissionNumber,String stage,List<StudentAppointment> appointments){}
- public record ManagedItem(ApplicationDtos.Item application,ApplicationDtos.Profile profile,Progress review){}
+ public record ManagedItem(ApplicationDtos.Item application,ApplicationDtos.Profile profile,Progress review,pbl6.ctsv.hocbong.sponsorship.application.ApplicationContextDtos.Academic academic){}
+ public record NoticeCounts(String noticeId,java.util.Map<String,Long> stageCounts){}
+ public record Overview(String noticeId,String academicYear,java.util.Map<String,Long> stageCounts,List<NoticeCounts> scholarships){}
  public record Page(List<ManagedItem> items,int page,int size,long totalElements,java.util.Map<String,Long> stageCounts){}
  public record Receipt(String operation,String targetId,View view){}
  public record Written(View view,boolean replayed){}

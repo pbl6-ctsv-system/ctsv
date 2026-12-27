@@ -84,6 +84,17 @@ public final class BienBanSigningService {
         data.set("students",json.valueToTree(sv));data.set("teachers",json.valueToTree(gv));
         return new Frame(id,b.getPhienBanGhi(),b.getTrangThai(),c,a,spec,dataHash(data,json),repo.latestDocument(id).orElse(null));
     }
+    /**
+     * The caller already authorized and locked this frame in its current transaction.
+     * Auth uses REQUIRES_NEW. Reload only SHCN state after writing so that its
+     * independent transaction does not wait on locks held by this transaction.
+     */
+    private Frame reloadSaved(Frame frame) {
+        var saved=minutes.find(frame.context().lichHopId(),true);
+        if(saved==null||saved.getId()!=frame.id())throw new BienBanLopFailure(404,"NOT_FOUND");
+        return new Frame(frame.id(),saved.getPhienBanGhi(),saved.getTrangThai(),frame.context(),frame.actor(),
+            frame.spec(),frame.hash(),repo.latestDocument(frame.id()).orElse(null));
+    }
     public static String dataHash(JsonNode value,ObjectMapper json){try{return CaPdfPreflight.sha256(json.writeValueAsBytes(canonical(value)));}catch(java.io.IOException e){throw BienBanLopFailure.unavailable();}}
     private static JsonNode canonical(JsonNode n){
         if(n.isObject()){var out=JsonNodeFactory.instance.objectNode();var keys=new TreeSet<String>();n.fieldNames().forEachRemaining(keys::add);for(String k:keys)out.set(k,canonical(n.get(k)));return out;}
@@ -97,7 +108,7 @@ public final class BienBanSigningService {
         if(!stored.ready()||!Objects.equals(stored.owner(),before.actor().userId())||!CaPdfPreflight.sha256(bytes).equals(stored.sha256()))throw conflict("FILE_NOT_READY");
         var result=tx.execute(s->{var fresh=load(p,id,before.version(),1,true);drafting(fresh);if(!fresh.hash().equals(before.hash()))throw conflict("VERSION_CONFLICT");
             repo.preview(id,fresh.version(),fresh.actor().userId(),stored.id(),fresh.hash(),fresh.spec().template().cauHinhHanhChinh().tieuDe());
-            repo.audit(fresh.actor().userId(),"XEM_TRUOC_PDF_BIEN_BAN",id);return compose(load(p,id,null,1,false));});
+            repo.audit(fresh.actor().userId(),"XEM_TRUOC_PDF_BIEN_BAN",id);return compose(reloadSaved(fresh));});
         return hydrate(result);
     }
     public HoSoKy get(AuthAccess.Principal p,long id,Runnable validation){var result=tx.execute(s->{validation.run();return compose(load(p,id,null,0,false));});return hydrate(result);}
@@ -119,7 +130,7 @@ public final class BienBanSigningService {
             if(order==2){if(repo.output(q.id(),1).orElseThrow()!=before.file())throw conflict("VERSION_CONFLICT");if(BienBanSigningPdf.overlap(repo.step(q.id(),1).box(),box))throw new BienBanLopFailure(400,"CA_GEOMETRY_OVERLAP");}
             repo.enqueue(id,f.version(),q,step,f.actor().userId(),f.actor().mssv(),plan,box,p,source.id(),source.sha256());
             repo.audit(f.actor().userId(),order==1?"LOP_TRUONG_XAC_NHAN_KY_BIEN_BAN":"GVCN_XAC_NHAN_KY_BIEN_BAN",id);
-            return Map.entry(compose(load(p,id,null,order,false)),q.id());
+            return Map.entry(compose(reloadSaved(f)),q.id());
         });
         start(accepted.getValue());return hydrate(accepted.getKey());
     }
@@ -134,7 +145,7 @@ public final class BienBanSigningService {
         var accepted=tx.execute(s->{var f=load(p,id,input.get().version(),-1,false);if(f.doc()==null)throw conflict("RECONCILIATION_UNAVAILABLE");var q=repo.requestByVersion(f.doc().id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));
             var work=repo.latestWork(q.id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));var step=repo.steps(q.id()).stream().filter(b->b.id()==work.stepId()).findFirst().orElseThrow(()->conflict("SIGNING_NOT_READY"));
             access.require(f.actor(),step.order());if(!Objects.equals(step.userId(),f.actor().userId()))throw new BienBanLopFailure(403,"FORBIDDEN");
-            repo.resume(id,f.version(),work);repo.audit(f.actor().userId(),"DOI_SOAT_KY_BIEN_BAN",id);return Map.entry(compose(load(p,id,null,-1,false)),q.id());});
+            repo.resume(id,f.version(),work);repo.audit(f.actor().userId(),"DOI_SOAT_KY_BIEN_BAN",id);return Map.entry(compose(reloadSaved(f)),q.id());});
         start(accepted.getValue());return hydrate(accepted.getKey());
     }
     private void start(long request){try{dispatch.accept(request);}catch(RejectedExecutionException e){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Class signing request {} remains durably queued",request);}}

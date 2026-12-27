@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible, toggleVisibleTemplateCodes } from './permissionVisibility.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { getRoleTemplate } from './authzAdminApi';
@@ -283,6 +284,7 @@ export function useTemplateMatrix(
           continue;
         }
         for (const perm of snap.permissions) {
+          if (!isAdminPermissionVisible(perm.permissionCode)) continue;
           const existing = seen.get(perm.permissionCode);
           if (!existing) {
             seen.set(perm.permissionCode, {
@@ -421,7 +423,7 @@ export function useTemplateMatrix(
       const key = matrixPairKey(roleCode, moduleCode);
       const snap = pairs[key];
       const target = snap?.permissions.find((p) => p.permissionCode === permissionCode);
-      if (!snap || !target || target.locked) {
+      if (!snap || !target || target.locked || !isAdminPermissionVisible(permissionCode)) {
         return;
       }
       const allowedSet = allowedByPair[key] ?? new Set<string>();
@@ -444,14 +446,11 @@ export function useTemplateMatrix(
         return;
       }
       const allowedSet = allowedByPair[key] ?? new Set<string>();
-      const editable = snap.permissions.filter((p) => !p.locked);
+      const editable = snap.permissions.filter((p) => !p.locked && isAdminPermissionVisible(p.permissionCode));
       if (editable.length === 0) {
         return;
       }
-      const allEditableEnabled = editable.every((p) => allowedSet.has(p.permissionCode));
-      const next = allEditableEnabled
-        ? snap.permissions.filter((p) => p.locked).map((p) => p.permissionCode)
-        : snap.permissions.map((p) => p.permissionCode);
+      const next = toggleVisibleTemplateCodes(snap.permissions, allowedSet);
       updateDraft(roleCode, moduleCode, next);
     },
     [editingRoles, pairs, allowedByPair, updateDraft],

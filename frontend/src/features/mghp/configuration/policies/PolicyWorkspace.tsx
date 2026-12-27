@@ -1,3 +1,4 @@
+import {ActionFeedback} from '../../../../shared/ui/Feedback';
 import {useMghpCan} from '../../api/MghpPermissions';
 import {useEffect,useRef,useState} from 'react';
 import {Icon} from '../../../../shared/ui/Icon';
@@ -50,7 +51,7 @@ export function PolicyWorkspace({client}:{client:AuthClient}){
  async function saveVersion(content:Item){if(!root)return;try{const path=record?versionPath(root.data.id,record.data.version):BASE+'/'+root.data.id+'/phien-ban';await command(path,record?'PUT':'POST',record?.tag??root.tag,content);await Promise.all([catalog(),detail(root.data.id,++generation.current)]);setSuccess('Đã lưu trực tiếp nội dung phiên bản.');}catch(e){throw new Error(failure(e));}}
  const filtered=(items??[]).filter(p=>(p.code+' '+p.name).toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi'))&&(status==='all'||p.active===(status==='active')));
  return <section className={styles.workspace} aria-busy={loading}>
-  {error&&<Alert>{error}</Alert>}{success&&<p className={styles.success} role="status">{success}</p>}{loading&&<p role="status">Đang tải chính sách…</p>}
+  {error&&<Alert>{error}</Alert>}{success&&<ActionFeedback>{success}</ActionFeedback>}{loading&&<p role="status">Đang tải chính sách…</p>}
   {!items&&!loading&&<><h1>Chính sách MGHP</h1><button onClick={()=>void run(()=>catalog())}>Thử lại</button></>}
   {items&&!root&&<>
    <header className={styles.title}><div><h1>Chính sách MGHP</h1><p className={styles.muted}>{items.length} chính sách</p></div><button className={styles.primary} disabled={loading||!canManage} onClick={()=>setDialog({mode:'create',value:{data:{},tag:''},kind:'root'})}><Icon name="plus" size={16}/>Thêm chính sách</button></header>

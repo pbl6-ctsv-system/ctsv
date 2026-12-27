@@ -5,3 +5,4 @@
 .pagination button:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 .pagination .pages button.edge{background:transparent;border:0;box-shadow:none;padding-inline:6px}
 .pagination .pages button.edge:not(:disabled):hover{background:transparent;text-decoration:underline}
+@media(max-width:640px),(pointer:coarse){.pages button{min-width:44px;min-height:44px}}

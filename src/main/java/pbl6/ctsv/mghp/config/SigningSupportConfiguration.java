@@ -6,8 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import pbl6.ctsv.mghp.service.signing.SigningCertificateMonitor;
-import pbl6.ctsv.mghp.service.signing.SigningCertificateService;
 import pbl6.ctsv.mghp.service.signing.SigningResultSpool;
 import pbl6.ctsv.mghp.service.signing.SigningSupportJournal;
 import pbl6.ctsv.mghp.service.signing.SigningSupportMaintenance;
@@ -21,13 +19,6 @@ public class SigningSupportConfiguration {
             matchIfMissing = true)
     public SigningSupportMaintenance signingSupportMaintenance(SigningSupportJournal journal) {
         return new SigningSupportMaintenance(journal);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = "ctsv.mghp.signing.support.monitor.enabled", havingValue = "true",
-            matchIfMissing = true)
-    public SigningCertificateMonitor signingCertificateMonitor(SigningCertificateService certificates) {
-        return new SigningCertificateMonitor(certificates);
     }
 
     @Bean

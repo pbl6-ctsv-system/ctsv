@@ -22,6 +22,7 @@ export function FacultyAssignmentsPage({client}:FeaturePageProps){
  const[id,setId]=useState(()=>new URLSearchParams(location.search).get('danhSachId')),[detail,setDetail]=useState<Draft|null>(null),[detailRevision,setDetailRevision]=useState(0);
  const[removeTarget,setRemoveTarget]=useState<Draft|null>(null),[deleting,setDeleting]=useState(false),[deleteUnknown,setDeleteUnknown]=useState(false),[deleteError,setDeleteError]=useState('');
  const [inheritSource,setInheritSource]=useState<Draft|null>(null),[canInheritDetail,setCanInheritDetail]=useState(false);
+ const detailSeed=useRef<{value:Draft;revision:number}|null>(null);
  const selected=faculties?.find(k=>k.maKhoa===faculty);const locationRef=useRef(location.href);
  useEffect(()=>{
   let abort=new AbortController();
@@ -35,7 +36,10 @@ export function FacultyAssignmentsPage({client}:FeaturePageProps){
  },[api,scopeRevision]);
  useEffect(()=>{const pop=()=>{if(!window.dispatchEvent(new Event('shcn-leave',{cancelable:true}))){history.pushState(null,'',locationRef.current);return;}locationRef.current=location.href;setId(new URLSearchParams(location.search).get('danhSachId'));setError('');};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[]);
  useEffect(()=>{
-  if(!id){setDetail(null);return;}const abort=new AbortController();setBusy(true);setError('');setDetail(null);
+  if(!id){setDetail(null);return;}
+  const seed=detailSeed.current;
+  if(seed?.value.id===id&&seed.revision===detailRevision){detailSeed.current=null;setDetail(seed.value);setFaculty(seed.value.maKhoa);setYear(seed.value.namHoc);setBusy(false);return;}
+  const abort=new AbortController();setBusy(true);setError('');setDetail(null);
   api.detail(id,abort.signal).then(d=>{if(!abort.signal.aborted){setDetail(d);setFaculty(d.maKhoa);setYear(d.namHoc);}}).catch(e=>{if(!abort.signal.aborted)setError(assignmentError(e));}).finally(()=>{if(!abort.signal.aborted)setBusy(false);});return()=>abort.abort();
  },[api,id,detailRevision]);
  useEffect(()=>{
@@ -51,7 +55,7 @@ export function FacultyAssignmentsPage({client}:FeaturePageProps){
   const abort=new AbortController();api.versions(detail.maKhoa,detail.namHoc,0,undefined,abort.signal).then(result=>{if(!abort.signal.aborted)setCanInheritDetail(!result.coBanNhap);}).catch(()=>{});
   return()=>abort.abort();
  },[api,detail,selected?.duocLapNhap]);
- function navigate(value:Draft|null){const url=new URL(location.href);if(value)url.searchParams.set('danhSachId',value.id);else url.searchParams.delete('danhSachId');history.pushState(null,'',url);locationRef.current=url.href;setId(value?.id??null);setDetail(value);setCreate(false);setError('');setRevision(v=>v+1);}
+ function navigate(value:Draft|null){detailSeed.current=value?{value,revision:detailRevision}:null;const url=new URL(location.href);if(value)url.searchParams.set('danhSachId',value.id);else url.searchParams.delete('danhSachId');history.pushState(null,'',url);locationRef.current=url.href;setId(value?.id??null);setDetail(value);setCreate(false);setError('');setRevision(v=>v+1);}
  async function open(row:Summary){setBusy(true);setError('');try{navigate(await api.detail(row.id));}catch(e){setError(assignmentError(e));}finally{setBusy(false);}}
  async function askDelete(row:Summary){setBusy(true);setError('');setDeleteError('');setDeleteUnknown(false);try{const latest=await api.detail(row.id);if(latest.trangThai!=='NHAP')throw new Error('Danh sách không còn là bản nháp. Hãy tải lại danh sách.');setRemoveTarget(latest);}catch(e){setError(assignmentError(e));}finally{setBusy(false);}}
  async function remove(){if(!removeTarget||!selected?.duocLapNhap)return;setDeleting(true);setDeleteError('');try{await api.remove(removeTarget.id,removeTarget.version);setRemoveTarget(null);setData(null);setNotice('Đã xóa vĩnh viễn bản nháp và các dòng phân công.');setPage(0);setRevision(v=>v+1);}catch(e){const failure=e as {status?:number};setDeleteError(assignmentError(e));if(!failure.status||failure.status>=500||[403,404,409].includes(failure.status))setDeleteUnknown(true);}finally{setDeleting(false);}}
@@ -74,7 +78,7 @@ export function FacultyAssignmentsPage({client}:FeaturePageProps){
     {data.items.length?<Table caption="Danh sách phiên bản phân công" rows={data.items} rowKey={r=>r.id} columns={[
      {key:'version',label:'Phiên bản',numeric:true,render:r=>`Phiên bản ${r.phienBan}`},{key:'year',label:'Năm học',render:r=>r.namHoc},
      {key:'status',label:'Trạng thái',render:r=><Badge tone={statusTones[r.trangThai] as Tone}>{statusLabels[r.trangThai]}</Badge>},
-     {key:'progress',label:'Tiến độ phân công',numeric:true,render:r=>`${r.soLop} / ${selected?.soLopHoatDong??'—'} lớp`},
+     {key:'progress',label:'Tiến độ phân công',numeric:true,render:r=>r.trangThai==='NHAP'?`${r.soLop} / ${data?.soLopHoatDong??'—'} lớp`:`${r.soLop} lớp`},
      {key:'sent',label:'Thời điểm gửi CTSV',render:r=>r.ngayGuiChuyenVien?formatTime(r.ngayGuiChuyenVien):r.trangThai==='NHAP'?'Chưa gửi':'—'},{key:'updated',label:'Cập nhật',render:r=>formatTime(r.ngayCapNhat)},
      {key:'actions',label:'Thao tác',render:r=><div className={styles.rowActions}><Button size="sm" disabled={deleting} onClick={()=>void open(r)}>{listActionLabel(r,selected)}</Button>{r.trangThai==='NHAP'&&selected?.duocLapNhap&&<Button size="sm" variant="danger" icon="trash-2" disabled={deleting} onClick={()=>void askDelete(r)}>Xóa nháp</Button>}</div>},
     ]}/>:<StateView state="empty" title="Chưa có phiên bản khớp bộ lọc" detail="Bạn có thể đổi bộ lọc hoặc tạo bản nháp khi năm học chưa có nháp."/>}

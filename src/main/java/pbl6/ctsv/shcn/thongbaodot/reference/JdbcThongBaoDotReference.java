@@ -11,10 +11,13 @@ public final class JdbcThongBaoDotReference implements ThongBaoDotReferencePort 
  private final JdbcTemplate jdbc;private final String sourceCode;
  public JdbcThongBaoDotReference(JdbcTemplate jdbc,String sourceCode){this.jdbc=jdbc;this.sourceCode=sourceCode;}
  private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN reference requires transaction");}
- @Override public Schedule schedule(long dot){
+ @Override public long sourceId(){
   tx();if(sourceCode==null||sourceCode.isBlank())throw new ThongBaoDotFailure(503,"DEPENDENCY_UNAVAILABLE");
   var sources=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);
-  if(sources.size()!=1)throw new ThongBaoDotFailure(503,"DEPENDENCY_UNAVAILABLE");long src=sources.getFirst();
+  if(sources.size()!=1)throw new ThongBaoDotFailure(503,"DEPENDENCY_UNAVAILABLE");return sources.getFirst();
+ }
+ @Override public Schedule schedule(long dot){
+  long src=sourceId();
   var roots=jdbc.query("""
    SELECT d.ten_dot,d.ma_hoc_ky,k.ten,k.nam_hoc_nguon,d.tiet_uu_tien_dau,d.tiet_uu_tien_cuoi
    FROM shcn.shcn_dot_sinh_hoat d WITH(HOLDLOCK)

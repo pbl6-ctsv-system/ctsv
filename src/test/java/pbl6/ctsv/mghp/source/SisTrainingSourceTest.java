@@ -62,19 +62,55 @@ class SisTrainingSourceTest {
         assertThat(window.to()).isEqualTo(LocalDate.parse("2026-12-31"));
     }
 
-    @Test void resolutionNeedsReasonAndCannotWidenTheSemester() {
+    @Test void twoConfirmedStudyDatesNeedNoFreeTextAndCannotWidenTheSemester() {
         var snapshot = mapper.snapshot(facts("Công nghệ thông tin", OffsetDateTime.parse("2026-12-22T10:00:00Z")));
-        var missingReason = new TrainingSourceResolution(null, null, LocalDate.parse("2026-08-10"),
-                LocalDate.parse("2026-12-31"), " ", null);
-        assertThatThrownBy(() -> TrainingFactsValidator.window(snapshot, missingReason,
-                LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31")))
-                .isInstanceOf(IntakeProblem.class);
+        for (String reason : java.util.Arrays.asList(null, "", " ")) {
+            var withoutReason = new TrainingSourceResolution(null, null, LocalDate.parse("2026-08-10"),
+                    LocalDate.parse("2026-12-31"), reason, null);
+            var confirmed = TrainingFactsValidator.window(snapshot, withoutReason,
+                    LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31"));
+            assertThat(confirmed.from()).isEqualTo(LocalDate.parse("2026-08-10"));
+            assertThat(confirmed.to()).isEqualTo(LocalDate.parse("2026-12-31"));
+        }
         var resolution = new TrainingSourceResolution(null, null, LocalDate.parse("2026-01-01"),
                 LocalDate.parse("2027-12-31"), "Căn cứ ghi nhận quá trình học", null);
         var window = TrainingFactsValidator.window(snapshot, resolution,
                 LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31"));
         assertThat(window.from()).isEqualTo(LocalDate.parse("2026-08-10"));
         assertThat(window.to()).isEqualTo(LocalDate.parse("2026-12-31"));
+    }
+
+    @Test void explicitStudyWindowDoesNotRequireAnExtraAdmissionDateOverride() {
+        var base = facts("Công nghệ thông tin", OffsetDateTime.parse("2026-12-22T10:00:00Z"));
+        for (String admission : java.util.Arrays.asList(null, "2026-11-01")) {
+            var changed = new TrainingFacts(base.studentId(), base.studentCode(), base.sourceId(), base.sourceEpoch(),
+                    base.sourceRecordId(), base.recordHash(), base.observedAt(), base.semesterId(), base.program(),
+                    base.cohort(), base.trainingClass(), base.classProgramId(), base.studyStatus(), base.statusSemesterId(),
+                    admission, base.startSemesterId(), base.endSemesterId(), base.academicFacts());
+            var resolution = new TrainingSourceResolution(null, null, LocalDate.parse("2026-09-01"),
+                    LocalDate.parse("2026-12-31"), null, null);
+            var window = TrainingFactsValidator.window(mapper.snapshot(changed), resolution,
+                    LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31"));
+            assertThat(window.from()).isEqualTo(LocalDate.parse("2026-09-01"));
+            assertThat(changed.admissionDate()).isEqualTo(admission);
+        }
+    }
+
+    @Test void legacyExplicitBoundsRemainEffectiveAndInvalidStudyDatesStillFail() {
+        var snapshot = mapper.snapshot(facts("Công nghệ thông tin", OffsetDateTime.parse("2026-12-22T10:00:00Z")));
+        var legacy = new TrainingSourceResolution(LocalDate.parse("2026-10-01"), LocalDate.parse("2026-11-30"),
+                LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31"), "Căn cứ cũ", null);
+        var window = TrainingFactsValidator.window(snapshot, legacy,
+                LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31"));
+        assertThat(window.from()).isEqualTo(legacy.studyStartedOn());
+        assertThat(window.to()).isEqualTo(legacy.studyEndedOn());
+        for (var invalid : List.of(
+                new TrainingSourceResolution(null, null, LocalDate.parse("2026-12-01"), null, null, null),
+                new TrainingSourceResolution(null, null, LocalDate.parse("2026-12-01"), LocalDate.parse("2026-09-01"), null, null))) {
+            assertThatThrownBy(() -> TrainingFactsValidator.window(snapshot, invalid,
+                    LocalDate.parse("2026-08-10"), LocalDate.parse("2026-12-31")))
+                .isInstanceOf(IntakeProblem.class);
+        }
     }
 
     @Test void sisEvaluationStillHonorsPolicyVerificationAndEffectiveDates() {

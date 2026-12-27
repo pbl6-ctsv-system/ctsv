@@ -1,3 +1,4 @@
+import { isAdminPermissionVisible } from './permissionVisibility.mjs';
 import { Fragment } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import { Icon } from '../../../shared/ui/Icon';
@@ -148,8 +149,9 @@ export function MatrixTable({
                 if (!snap) {
                   continue;
                 }
-                totalCeiling += snap.permissions.length;
-                totalEnabled += allowedByPair[matrixPairKey(role.roleCode, mod)]?.size ?? 0;
+                const visible = snap.permissions.filter((p) => isAdminPermissionVisible(p.permissionCode));
+                totalCeiling += visible.length;
+                totalEnabled += visible.filter((p) => allowedByPair[matrixPairKey(role.roleCode, mod)]?.has(p.permissionCode)).length;
               }
               const roleDirty = dirtyByRole[role.roleCode];
               const isEditing = Boolean(editingRoles[role.roleCode]);
@@ -307,7 +309,8 @@ export function MatrixTable({
                       );
                     }
 
-                    if (snap.permissions.length === 0) {
+                    const visible = snap.permissions.filter((p) => isAdminPermissionVisible(p.permissionCode));
+                    if (visible.length === 0) {
                       return (
                         <td key={role.roleCode} className={cellClass}>
                           <span className={matrixStyles.matrixNa}>—</span>
@@ -315,10 +318,10 @@ export function MatrixTable({
                       );
                     }
 
-                    const enabled = allowedByPair[key]?.size ?? 0;
-                    const total = snap.permissions.length;
+                    const enabled = visible.filter((p) => allowedByPair[key]?.has(p.permissionCode)).length;
+                    const total = visible.length;
                     const isDirty = dirtyPairMap.has(key);
-                    const editableCount = snap.permissions.filter((p) => !p.locked).length;
+                    const editableCount = visible.filter((p) => !p.locked).length;
                     const toneClass =
                       enabled === total
                         ? matrixStyles.matrixRatioFull

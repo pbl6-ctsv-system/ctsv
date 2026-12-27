@@ -42,6 +42,16 @@ class BaoCaoKhoaSnapshotTest {
         assertThat(result.path("danhSachLop").get(1).path("ghiChu").asText()).isEqualTo("Trực tuyến / Ms Teams");
     }
 
+    @Test void internalFixtureLabelsAreNotExposedAsSummaryContractFields()throws Exception {
+        var stored=snapshot.build("1","",List.of(row(1,"ONLINE",40,40,0))).put("fixture","DEV").put("synthetic",true).put("signing","SIMULATED_NO_CA");
+        var original=stored.deepCopy();
+        var context=new pbl6.ctsv.shcn.baocaokhoa.dto.BaoCaoKhoaDtos.Context(7,"DA_PHAT_HANH","DEV","2520","HK2","2025-2026","118","Faculty",1);
+        var result=BaoCaoKhoaSnapshot.resolved(stored,context);
+        new BaoCaoKhoaContractTest().validate("Summary",result);
+        assertThat(stored).isEqualTo(original);
+        assertThat(stored.path("fixture").asText()).isEqualTo("DEV");
+    }
+
     @Test void BCK01_SNAPSHOT_02_zeroStudentsHasDefinedRate() {
         assertThat(snapshot.build("1","",List.of(row(1,"ONLINE",0,0,0)))
             .path("tyLeThamDu").asText()).isEqualTo("0.00");

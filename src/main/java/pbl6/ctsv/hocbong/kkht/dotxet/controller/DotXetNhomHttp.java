@@ -34,7 +34,7 @@ public final class DotXetNhomHttp {
     public ResponseEntity<?> list(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
             contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");
-            return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
+            return service.danhSach(id(q,"semesterId"),HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
         });return response(HttpStatus.OK,request).body(value);
     }
     public ResponseEntity<?> detail(String id,HttpServletRequest request) {

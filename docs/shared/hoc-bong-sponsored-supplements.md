@@ -1,3 +1,5 @@
+[Bổ sung đối chiếu điểm, điều kiện và xem PDF](hoc-bong-sponsored-application-context.md) — API đọc; không đổi bản nộp bất biến.
+
 # HB Tài trợ — bổ sung hồ sơ (supplements-1)
 
 T11.7/T11.8. Dùng Auth/Foundation/Shared hiện có; không thay nghiệp vụ xét hoặc thông báo chung.

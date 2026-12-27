@@ -22,7 +22,7 @@ class DotAudiencePreviewHttpTest {
     final List<DoiTuong> groups=List.of(new DoiTuong("KHOA_HOC","K2024","OFFLINE",LocalDate.of(2026,12,1),LocalDate.of(2026,12,7)));
     @BeforeEach void setup(){
         f.setup();when(auth.verifyAccessToken("fixture")).thenReturn(f.principal);
-        var m=new SemesterAudienceResolver.Member(1,"SV-VD","Synthetic",10,"L10","Class 10",1L,"K2024","2024","THUONG","0","0","0");
+        var m=new SemesterAudienceResolver.Member(1,"SV-VD","Synthetic",10,"L10","Class 10",1L,"K2024","2024","THUONG");
         var projection=SemesterAudienceResolver.resolve(List.of(m),List.of());
         DotReference reference=mock(DotReference.class,inv->switch(inv.getMethod().getName()){
             case "projection"->projection;default->RETURNS_DEFAULTS.answer(inv);

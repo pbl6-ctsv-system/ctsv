@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {HocBongButton as Button} from './HocBongButton';
 import {createRound,lookupCreation,readRoundContext} from '../api/rounds';
 import type {CreateRoundCommand,RoundView,SourceSemester,ScopeSelection,ScopeCatalogSnapshot,ConfigurationSelection} from '../types/round';
@@ -76,7 +76,7 @@ export function CreateRoundForm({client,initialSource:source,memory,onCancel,onC
   <dl className={styles.readOnly}><div><dt>Học kỳ xét</dt><dd>{source.academicYear} · Học kỳ {source.semesterOrder}</dd></div></dl>
   <form aria-label="Tạo đợt xét KKHT" className={styles.form} onSubmit={submit}>
    <ScopePicker client={client} sourceId={source.sourceSemesterId} value={selection} onChange={value=>{memory.selection=value;setSelection(value);}} onCatalog={data=>{setCatalog(data);if(data)setStale(false);}} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
-   <RuleConfiguration client={client} value={configuration} onChange={value=>{memory.configuration=value;setConfiguration(value);}} onRule={setRule} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
+   <RuleConfiguration autoDefaults client={client} value={configuration} onChange={value=>{memory.configuration=value;setConfiguration(value);}} onRule={setRule} onForbidden={onForbidden} disabled={busy||phase!=='editing'}/>
    {error&&<Alert>{error}</Alert>}
    {phase==='unknown'&&<div className={styles.recovery}>
     <Button disabled={busy} onClick={()=>void checkSaved()}>Kiểm tra kết quả tạo đợt</Button>

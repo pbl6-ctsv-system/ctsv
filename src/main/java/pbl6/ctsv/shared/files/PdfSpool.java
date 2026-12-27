@@ -12,7 +12,7 @@ final class PdfSpool {
     // TEP02 still supports existing authenticated documents accepted under the earlier upload cap.
     static final int DOWNLOAD_LIMIT = 20_000_000;
     static final int OVERHEAD = 65_536;
-    private final Semaphore slots = new Semaphore(4);
+    private final Semaphore slots = new Semaphore(10);
 
     Lease open() throws IOException {
         if (!slots.tryAcquire()) throw FileProblem.unavailable();

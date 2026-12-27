@@ -59,9 +59,14 @@ public final class LichHopService {
     private PeriodSlot priority(DotSinhHoat root){var p=new PeriodSlot(root.getTietUuTienDau(),root.getTietUuTienCuoi());if(!settings.isWithinSession(p)||p.lastPeriod()>14)throw invalid("tietUuTienCuoi");return p;}
     public AcceptedRun start(Actor actor,long roundId,Start command){return begin(actor,roundId,"XEP_LAI_TOAN_BO".equals(command.mode())?r->true:r->"CHUA_XEP_LICH".equals(r.state()),null,null,false);}
     public AcceptedRun retry(Actor actor,long roundId,Retry command){return begin(actor,roundId,r->Set.of("CHUA_XEP_LICH","LOI_XEP_LICH").contains(r.state()),command.from(),command.until(),true);}
+    private long currentSource(long roundId){
+        long source=reference.sourceId();
+        if(dots.audienceChanged(roundId,source))throw new LichHopFailure(409,"SHCN_PHAM_VI_LOP_DA_THAY_DOI");
+        return source;
+    }
     private AcceptedRun begin(Actor actor,long roundId,Predicate<Row> selector,LocalDate from,LocalDate until,boolean retry){
         repo.globalLock(settings.getLockTimeoutMs());var root=dots.find(roundId,true);writable(root);priority(root);
-        var selected=repo.rows(roundId,reference.sourceId()).stream().filter(selector).toList();
+        var selected=repo.rows(roundId,currentSource(roundId)).stream().filter(selector).toList();
         if(selected.isEmpty())throw new LichHopFailure(409,"SHCN_KHONG_CO_LOP_LOI");
         for(var row:selected){if(from!=null&&from.isAfter(row.from()))throw invalid("tuNgayNoiRong");if(until!=null&&until.isBefore(row.until()))throw invalid("denNgayNoiRong");}
         var first=selected.stream().map(r->from==null?r.from():from).min(Comparator.naturalOrder()).orElseThrow();
@@ -101,7 +106,7 @@ public final class LichHopService {
     }
     public MeetingDTO manual(Actor actor,long roundId,long meetingId,Manual command){
         repo.globalLock(settings.getLockTimeoutMs());var root=dots.find(roundId,true);writable(root);
-        long source=reference.sourceId();var row=repo.row(roundId,meetingId,source);
+        long source=currentSource(roundId);var row=repo.row(roundId,meetingId,source);
         if(!Arrays.equals(row.version(),command.expectedVersion()))throw new LichHopFailure(409,"VERSION_CONFLICT");
         if("OFFLINE".equals(row.mode())&&command.room()==null||"ONLINE".equals(row.mode())&&command.room()!=null)throw invalid("maPhong");
         var periods=new PeriodSlot(command.first(),command.last());checkDate(command.date(),periods);
@@ -126,7 +131,7 @@ public final class LichHopService {
             permissions.requireSchedule(actor.userId());
             repo.globalLock(settings.getLockTimeoutMs());var root=dots.find(job.roundId(),true);
             if(!editable(root))throw new LichHopFailure(409,"STATE_CONFLICT");var priority=priority(root);
-            var all=repo.rows(job.roundId(),reference.sourceId());var selected=all.stream().filter(r->"DANG_XEP_LICH".equals(r.state())&&job.request().equals(r.request())).toList();
+            var all=repo.rows(job.roundId(),currentSource(job.roundId()));var selected=all.stream().filter(r->"DANG_XEP_LICH".equals(r.state())&&job.request().equals(r.request())).toList();
             if(selected.isEmpty())return;
             var candidates=selected.stream().map(r->r.candidate(job.from(),job.until())).toList();
             var from=candidates.stream().map(LichHopSchedulerEngine.Meeting::from).min(Comparator.naturalOrder()).orElseThrow();

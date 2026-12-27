@@ -4,7 +4,7 @@ import {useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import type {GroupedRound} from '../types/grouped-round';
 import {HocBongButton as Button} from './HocBongButton';
-import {Alert} from '../../../shared/ui/Alert';
+import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {activeRun} from '../api/runs';
 import type {useRunController} from '../hooks/useRunController';
 import {HocBongDialog} from './HocBongDialog';
@@ -19,7 +19,7 @@ export function RunAssessment({client,round,onForbidden,controller:c,inputBusy=f
  const [showHistory,setShowHistory]=useState(false),r=c.run;
  const canReplay=useHocBongAction(c.context,'run.replay','hocbong.kkht.round.manage');
  const canStart=useHocBongAction(c.context,'run.start','hocbong.kkht.round.manage');
- return <section className={styles.assessment} aria-labelledby="run-assessment-title"><header className={styles.pageHeader}><h3 id="run-assessment-title">Chạy xét và lịch sử</h3>
+ return <section className={styles.assessment} aria-labelledby="run-assessment-title"><header className={styles.pageHeader} data-hb-page-header><h3 id="run-assessment-title">Chạy xét và lịch sử</h3>
   <div className={styles.toolbar}>
    <Button icon="reload" variant="secondary" aria-label="Tải lại trạng thái xét" disabled={c.busy||c.loading} onClick={c.reload}>Tải lại</Button>
    <Button variant="secondary" className={styles.historyAction} aria-label="Xem lịch sử các lần xét" onClick={()=>{c.reload();setShowHistory(true);}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8M3 3v5h5M12 7v5l3 2"/></svg><span>Lịch sử lần xét</span></Button>
@@ -30,7 +30,7 @@ export function RunAssessment({client,round,onForbidden,controller:c,inputBusy=f
   {c.loading&&<p role="status">Đang tải trạng thái và lịch sử xét…</p>}
   {c.context&&!c.context.canStart&&<ul className={styles.reasons}>{c.context.blockingReasons.map(s=><li key={s}>{reason(s)}</li>)}</ul>}
   {!c.loading&&!c.busy&&!c.error&&!inputBusy&&!c.selected&&!c.intent&&canStart&&c.context?.canStart&&!c.context.latestRunId&&!c.context.activeRunId&&<div className={styles.emptyState} role="status"><p>Chạy xét học bổng để xem kết quả</p></div>}
-  {canStart&&c.confirm&&c.context?.canStart&&!c.intent&&<HocBongDialog size="compact" title="Xác nhận chạy xét học bổng" error={c.error} busy={c.busy} onClose={()=>c.setConfirm(false)} footer={<><Button icon="back" variant="secondary" disabled={c.busy} onClick={()=>c.setConfirm(false)}>Quay lại đối chiếu</Button><Button icon="run" disabled={c.busy||inputBusy} onClick={()=>{if(!inputBusy)c.start();}}>Xác nhận chạy xét</Button></>}><p data-hb-modal-summary>{semesterLabel(round.semester)} · {round.name} · {round.scope.groups.length} nhóm. Kiểm tra phạm vi, quy tắc và quỹ trước khi chạy xét.</p><p>Kết quả chạy xét cần được Hội đồng xem xét trước khi cấp học bổng.</p></HocBongDialog>}
+  {canStart&&c.confirm&&c.context?.canStart&&!c.intent&&<HocBongDialog size="compact" title="Xác nhận chạy xét học bổng" error={c.error} busy={c.busy} onClose={()=>c.setConfirm(false)} footer={<><Button icon="back" variant="secondary" disabled={c.busy} onClick={()=>c.setConfirm(false)}>Quay lại đối chiếu</Button><Button icon="run" busy={c.busy} disabled={c.busy||inputBusy} onClick={()=>{if(!inputBusy)c.start();}}>Xác nhận chạy xét</Button></>}><p data-hb-modal-summary>{semesterLabel(round.semester)} · {round.name} · {round.scope.groups.length} nhóm. Kiểm tra phạm vi, quy tắc và quỹ trước khi chạy xét.</p><p>Kết quả chạy xét cần được Hội đồng xem xét trước khi cấp học bổng.</p></HocBongDialog>}
   {c.intent&&<section className={styles.confirm} aria-label="Phục hồi yêu cầu chạy"><h4>{c.busy?'Đang gửi hoặc kiểm tra yêu cầu…':'Cần kiểm tra yêu cầu đã gửi'}</h4><p>Kiểm tra kết quả yêu cầu trước khi gửi lại.</p><div className={styles.toolbar}><Button disabled={c.busy} onClick={()=>void c.recover()}>Kiểm tra yêu cầu đã gửi</Button>{canReplay&&c.retryAllowed&&<Button icon="send" variant="secondary" disabled={c.busy} onClick={()=>void c.replay()}>Gửi lại đúng yêu cầu này</Button>}</div></section>}
   {c.selected&&<section className={styles.current} aria-label="Trạng thái lần xét">
    <div className={styles.runPanel}>

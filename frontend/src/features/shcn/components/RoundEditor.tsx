@@ -9,6 +9,7 @@ import type {Round,RoundInput,RoundResult,Semester,RoundPage,RoundGroups} from '
 import {roundEditorInput,audienceDateRange,semesterLabel,roundWritable,roundStates,roundTone,roundDate,validateRound,sameRound,roundError} from '../model/round.mjs';
 import {AsyncChoice} from './AsyncChoice';
 import {RoundAudiences} from './RoundAudiences';
+import {audienceSummary} from '../model/round-audience';
 import {isRoundCreationBlocked,unavailableRoundSemester} from '../model/round-list.mjs';
 import {MinutesTemplatePanel} from './MinutesTemplatePanel';
 
@@ -94,7 +95,13 @@ export function RoundEditor({api,scheduleApi,client,initial,canPrepare,back,save
  </form>:base&&canPrepare?<>
   <Card className={styles.roundCard} title="Cấu hình & Đối tượng" action={writable?<Button icon="pencil" onClick={()=>setEditing(true)}>Sửa thông tin</Button>:undefined}>
    <dl className={styles.pinned}><div><dt>Tiết ưu tiên</dt><dd>{base.tietUuTienDau} – {base.tietUuTienCuoi}</dd></div><div><dt>Lớp đã đồng bộ</dt><dd>{base.tongSoLop} lớp</dd></div><div><dt>{canPrepare?'Tiến độ xếp lịch':'Trạng thái lịch'}</dt><dd>{base.soLopDaXepLich}/{base.tongSoLop} lớp{canPrepare?' · '+base.soLopLoiXepLich+' lỗi':' đã xếp lịch'}</dd></div></dl>
-   <Table caption="Đối tượng áp dụng" rowKey={g=>g.loaiDoiTuong+':'+g.maDoiTuong} rows={base.doiTuongApDung??[]} columns={[{key:'group',label:'Đối tượng',render:g=>{const item=g.loaiDoiTuong==='KHOA_HOC'?groupSummary?.khoaHoc.find(k=>k.ma===g.maDoiTuong):groupSummary?.lopTreTienDo.find(k=>k.ma===g.maDoiTuong);return item?.ten??(g.loaiDoiTuong==='KHOA_HOC'?'Khóa ':'Lớp trễ tiến độ · ')+g.maDoiTuong;}},{key:'count',label:'Số lớp',numeric:true,render:g=>base.doiTuongApDung?.length===1?base.tongSoLop:g.loaiDoiTuong==='LOP'?1:'—'},{key:'from',label:'Từ ngày',render:g=>roundDate(g.tuNgay)},{key:'until',label:'Đến ngày',render:g=>roundDate(g.denNgay)},{key:'mode',label:'Hình thức',render:g=>g.hinhThuc==='ONLINE'?'Trực tuyến / Ms Teams':'Trực tiếp (Offline)'}]}/>
+   <Table caption="Đối tượng áp dụng" rowKey={g=>g.key} rows={audienceSummary(base.doiTuongApDung??[],groupSummary,base.tongSoLop)} columns={[
+    {key:'group',label:'Đối tượng',render:g=>g.name},
+    {key:'count',label:'Số lớp',numeric:true,render:g=>g.count??'—'},
+    {key:'from',label:'Từ ngày',render:g=>g.config.tuNgay?roundDate(g.config.tuNgay):'Nhiều ngày'},
+    {key:'until',label:'Đến ngày',render:g=>g.config.denNgay?roundDate(g.config.denNgay):'Nhiều ngày'},
+    {key:'mode',label:'Hình thức',render:g=>g.config.hinhThuc==='ONLINE'?'Trực tuyến / Ms Teams':g.config.hinhThuc==='OFFLINE'?'Trực tiếp (Offline)':'Nhiều hình thức'}
+   ]}/>
   </Card>
  </>:null;
  return <div className={'shcn-dut page-stack '+styles.roundPage}><header className={styles.roundHeader}>

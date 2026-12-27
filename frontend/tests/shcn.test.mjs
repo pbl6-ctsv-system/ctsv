@@ -42,9 +42,9 @@ test('missing classes use the complete server snapshot rather than a displayed p
  const full={...draft,lopChuaPhanCong:[cls('003')]};const result=submitReadiness(full,full,{...faculty,soLopHoatDong:3},false);
  assert.equal(result.requiredCount,3);assert.equal(result.missingCount,1);assert.deepEqual(result.missingCodes,['003']);
 });
-test('a refreshed faculty count blocks sending an outdated detail snapshot',()=>{
+test('annual draft scope ignores the faculty-wide count from other years',()=>{
  const result=submitReadiness(draft,draft,{...faculty,soLopHoatDong:3},false);
- assert.equal(result.ready,false);assert.equal(result.requiredCount,3);assert.equal(result.missingCount,1);
+ assert.equal(result.ready,true);assert.equal(result.requiredCount,2);assert.equal(result.missingCount,0);
 });
 test('menu and direct route both require verified faculty scope',()=>{
  const deny={student:false,mghpSpecialist:false,ctsvRoleAdmin:false};assert.equal(resolveRoute('/shcn/phan-cong-gvcn',[{code:'shcn.phanCongKhoa.prepare',active:true}],deny).kind,'denied');

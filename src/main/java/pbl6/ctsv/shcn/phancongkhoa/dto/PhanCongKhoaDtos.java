@@ -9,7 +9,7 @@ public final class PhanCongKhoaDtos {
     }
     public record NamHocDTO(List<String> items) { public NamHocDTO { items=List.copyOf(items); } }
     public record TrangDanhSachDTO(List<DanhSachTomTatDTO> items,int page,int size,long totalElements,
-                                  int phienBanLonNhat,boolean coBanNhap) {
+                                  int phienBanLonNhat,boolean coBanNhap,Integer soLopHoatDong) {
         public TrangDanhSachDTO { items=List.copyOf(items); }
     }
     public record KhoaDTO(String id,String maKhoa,String tenKhoa,boolean duocDoc,boolean duocLapNhap,
@@ -20,8 +20,7 @@ public final class PhanCongKhoaDtos {
         }
     }
     public record PhamViDTO(List<KhoaDTO> khoa) { public PhamViDTO { khoa=List.copyOf(khoa); } }
-    public record ChuongTrinhDTO(String id,String ma,String ten,String tenNganhMoi) {}
-    public record LopDTO(String id,String maLop,String tenLop,String maKhoa,ChuongTrinhDTO chuongTrinh,
+    public record LopDTO(String id,String maLop,String tenLop,String maKhoa,
                          boolean coTheChon,String lyDoKhongTheChon) {}
     public record GiangVienDTO(String idCanBo,String maGiaoVien,String hoTen,String maKhoaCongTac,
                               boolean coTheChon,String lyDoKhongTheChon) {}

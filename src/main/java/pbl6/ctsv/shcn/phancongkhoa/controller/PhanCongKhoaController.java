@@ -41,11 +41,8 @@ public class PhanCongKhoaController {
     @GetMapping("/pham-vi") public ResponseEntity<?> phamVi(HttpServletRequest r){
         var p=principal(r);return response(service.thucHien(p,false,a->{requests.query(r);return service.phamVi(a);}),200,null);
     }
-    @GetMapping("/chuong-trinh") public ResponseEntity<?> chuongTrinh(HttpServletRequest r){
-        var p=principal(r);return response(service.thucHien(p,false,a->{requests.query(r,"maKhoa","q","page","size");return service.chuongTrinh(a,khoa(r),page(r));}),200,null);
-    }
     @GetMapping("/lop") public ResponseEntity<?> lop(HttpServletRequest r){
-        var p=principal(r);return response(service.thucHien(p,false,a->{requests.query(r,"maKhoa","chuongTrinhId","q","page","size");Long program=r.getParameter("chuongTrinhId")==null?null:id(r.getParameter("chuongTrinhId"),"chuongTrinhId");return service.lop(a,khoa(r),program,page(r));}),200,null);
+        var p=principal(r);return response(service.thucHien(p,false,a->{requests.query(r,"maKhoa","namHoc","q","page","size");return service.lop(a,khoa(r),r.getParameter("namHoc")==null?null:requiredYear(r.getParameter("namHoc")),page(r));}),200,null);
     }
     @GetMapping("/giang-vien") public ResponseEntity<?> giangVien(HttpServletRequest r){
         var p=principal(r);return response(service.thucHien(p,false,a->{requests.query(r,"maKhoa","q","page","size");return service.giangVien(a,khoa(r),page(r));}),200,null);

@@ -16,16 +16,23 @@ import static pbl6.ctsv.hocbong.sponsorship.application.SupplementDtos.*;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN;
 
 public class SupplementService {
+    private final SponsoredAcademicReader academicReader;
     private final SupplementRepository repo;private final ApplicationRepository applications;private final ApplicationService views;
     private final ObjectMapper json;private final ThongBaoTaiTroAccess notices;private final BieuMauAccess forms;private final TepHocBongAccess files;
     private final StudentClassSource profiles;private final FoundationAuthzPort authz;private final FoundationRoleAccess roles;private final NhatKyHocBongWriter audit;private final Clock clock;
-    public SupplementService(SupplementRepository repo,ApplicationRepository applications,ApplicationService views,ObjectMapper json,ThongBaoTaiTroAccess notices,BieuMauAccess forms,TepHocBongAccess files,StudentClassSource profiles,FoundationAuthzPort authz,FoundationRoleAccess roles,NhatKyHocBongWriter audit,Clock clock){this.repo=repo;this.applications=applications;this.views=views;this.json=json;this.notices=notices;this.forms=forms;this.files=files;this.profiles=profiles;this.authz=authz;this.roles=roles;this.audit=audit;this.clock=clock;}
+    public SupplementService(SupplementRepository repo,ApplicationRepository applications,ApplicationService views,ObjectMapper json,ThongBaoTaiTroAccess notices,BieuMauAccess forms,TepHocBongAccess files,StudentClassSource profiles,FoundationAuthzPort authz,FoundationRoleAccess roles,NhatKyHocBongWriter audit,Clock clock,SponsoredAcademicReader academicReader){this.academicReader=academicReader;this.repo=repo;this.applications=applications;this.views=views;this.json=json;this.notices=notices;this.forms=forms;this.files=files;this.profiles=profiles;this.authz=authz;this.roles=roles;this.audit=audit;this.clock=clock;}
     public void require(Actor actor,boolean management,boolean write){
         if(management){var d=authz.checkManagement(actor.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,MANAGE);if(!d.allowed())throw HocBongFailure.authorization(d);}
         else views.require(actor,write);
     }
     private SponsoredApplication root(long id,Actor actor,boolean management,boolean lock){return management?repo.root(id,lock):applications.own(id,actor.studentId(),lock);}
     public Workspace get(long id,Actor actor,boolean management){require(actor,management,false);return workspace(root(id,actor,management,false),actor,management);}
+    public ApplicationContextDtos.Context context(long id,Actor actor,boolean management){
+        require(actor,management,false);var application=root(id,actor,management,false);
+        var academic=academicReader.read(List.of(application)).get(Long.toString(id));
+        var notice=notices.noiDungHoSo(application.getNoticeId());
+        return new ApplicationContextDtos.Context(Long.toString(id),academic,new ApplicationContextDtos.Notice(notice.content(),notice.conditions()));
+    }
     public ThongBaoTaiTroAccess.DanhMucHoSo scholarships(int page,int size,Actor actor){require(actor,true,false);return notices.danhMucHoSo(page,size,actor);}
     public Page list(String q,int page,int size,Actor actor){return list(q,null,page,size,actor);}
     public Page list(String q,Long noticeId,int page,int size,Actor actor){

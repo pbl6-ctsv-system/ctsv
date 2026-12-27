@@ -478,6 +478,37 @@
             "schema": {
               "const": "application/vnd.ctsv.hocbong.sponsored-minutes-signing-1+json"
             }
+          },
+          {
+            "name": "academicYear",
+            "in": "query",
+            "required": false,
+            "description": "Hai năm liên tiếp yyyy-yyyy, năm đầu >=0001; bỏ tham số để xem mọi năm. Lọc trước phân trang và đếm tổng.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{4}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Trạng thái suy ra từ yêu cầu/bước ký hiện hành trong đúng phạm vi được phép xem.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unprepared",
+                "waiting",
+                "queued",
+                "upload_intent",
+                "uploaded",
+                "sign_intent",
+                "receipt",
+                "unknown",
+                "completed",
+                "stopped"
+              ]
+            }
           }
         ],
         "responses": {
@@ -1233,6 +1264,37 @@
             "required": true,
             "schema": {
               "const": "application/vnd.ctsv.hocbong.sponsored-awards-signing-1+json"
+            }
+          },
+          {
+            "name": "academicYear",
+            "in": "query",
+            "required": false,
+            "description": "Hai năm liên tiếp yyyy-yyyy, năm đầu >=0001; bỏ tham số để xem mọi năm. Lọc trước phân trang và đếm tổng.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{4}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Trạng thái suy ra từ yêu cầu/bước ký hiện hành trong đúng phạm vi được phép xem.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unprepared",
+                "waiting",
+                "queued",
+                "upload_intent",
+                "uploaded",
+                "sign_intent",
+                "receipt",
+                "unknown",
+                "completed",
+                "stopped"
+              ]
             }
           }
         ],

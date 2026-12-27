@@ -47,9 +47,10 @@ public final class DotXetNhomService {
             row.getCreatedBy().toString(),row.getPhienQuyTacId().toString(),row.getApplyGraduationEligibility(),row.getProgramTypeFilter(),row.getInputRevision(),scope.doc(row.getPhamViHienTaiId()));
         return new View(body,tag(id,version,body));
     }
-    public Page danhSach(long period,int[] page) {
-        hocKy.doc(period);var rows=repo.cacDotHocKy(period).stream().sorted(Comparator.comparing(DotXet::getNumber).thenComparing(DotXet::getId)).toList();int first=Math.min(rows.size(),page[0]*page[1]);
-        return new Page(rows.subList(first,Math.min(rows.size(),first+page[1])).stream().map(r->new TomTat(""+r.getId(),""+period,r.getNumber(),r.getName(),r.getStatus(),"GROUPED")).toList(),page[0],page[1],rows.size());
+    public Page danhSach(Long period,int[] page) {
+        if(period!=null)hocKy.doc(period);
+        var rows=repo.danhSachHocKy(period,page);
+        return new Page(rows.items().stream().map(r->new TomTat(""+r.getId(),""+r.getHocKyFoundationId(),r.getNumber(),r.getName(),r.getStatus(),"GROUPED")).toList(),page[0],page[1],rows.totalElements());
     }
 
     public Created tao(Tao command,UUID request,HocBongAccess.Actor actor) {

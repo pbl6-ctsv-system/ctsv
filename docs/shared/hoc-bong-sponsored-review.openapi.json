@@ -80,6 +80,32 @@
                 "DA_RUT"
               ]
             }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "average",
+                "conduct"
+              ]
+            },
+            "description": "Must accompany sortDirection. Entire filtered set is sorted before pagination; omitted keeps ID descending."
+          },
+          {
+            "name": "sortDirection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "NULL scores last in either direction; reference/application ID descending breaks ties."
           }
         ],
         "responses": {
@@ -1659,6 +1685,19 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "entryType",
+            "in": "query",
+            "required": false,
+            "description": "grant=Khoản cấp; adjustment=Điều chỉnh (có ban_ghi_dieu_chinh_cho_id). Bỏ tham số để xem cả hai.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "grant",
+                "adjustment"
+              ]
+            }
           }
         ],
         "responses": {
@@ -2280,12 +2319,16 @@
           },
           "review": {
             "$ref": "#/components/schemas/Progress"
+          },
+          "academic": {
+            "$ref": "#/components/schemas/Academic"
           }
         },
         "required": [
           "application",
           "profile",
-          "review"
+          "review",
+          "academic"
         ]
       },
       "Page": {
@@ -2905,6 +2948,73 @@
           },
           "asOf": {
             "$ref": "#/components/schemas/Time"
+          }
+        }
+      },
+      "Academic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "referenceDate",
+          "semesterId",
+          "semesterName",
+          "academicYear",
+          "average",
+          "conduct",
+          "status"
+        ],
+        "properties": {
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "semesterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "semesterName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "academicYear": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "average": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,10})?$",
+            "description": "Current synchronized diem_tb_hoc_tap_he_10 for the semester containing the initial submission date; valid range 0..10."
+          },
+          "conduct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+(?:\\.[0-9]{1,10})?$",
+            "description": "Current synchronized diem_ren_luyen_nguon, valid range 0..100."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "SEMESTER_UNAVAILABLE",
+              "SEMESTER_AMBIGUOUS",
+              "ACADEMIC_UNAVAILABLE",
+              "ACADEMIC_AMBIGUOUS",
+              "SCORES_INCOMPLETE"
+            ]
           }
         }
       }

@@ -1,2 +1,4 @@
-.underline{position:absolute;left:0;top:0;z-index:1;background:var(--color-primary);border-radius:3px 3px 0 0;pointer-events:none;visibility:hidden;transition:transform .18s cubic-bezier(.2,.8,.2,1),width .18s cubic-bezier(.2,.8,.2,1)}
+.metric,.underline{position:absolute;left:0;top:0;width:100px;box-sizing:border-box;padding:0;margin:0;border:0;pointer-events:none;visibility:hidden}
+.metric{height:10px}
+.underline{z-index:1;background:var(--color-primary);border-radius:0;transform-origin:left center;transition:transform var(--hb-motion-transition,180ms) var(--hb-ease-selection,cubic-bezier(.4,0,.2,1))}
 @media(prefers-reduced-motion:reduce){.underline{transition:none}}
