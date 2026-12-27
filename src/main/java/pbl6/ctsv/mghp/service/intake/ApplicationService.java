@@ -49,7 +49,7 @@ import static pbl6.ctsv.mghp.HandlerException.IntakeProblem.invalid;
 import static pbl6.ctsv.mghp.mapper.intake.IntakeMapping.*;
 import static pbl6.ctsv.mghp.validator.intake.IntakeRules.*;
 
-@Service
+@Service("mghpApplicationService")
 @ConditionalOnProperty(name = "ctsv.mghp.applications.enabled", havingValue = "true")
 public class ApplicationService {
 

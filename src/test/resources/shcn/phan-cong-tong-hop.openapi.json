@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN consolidated faculty assignments — CV-01, PP-01 and BGH-01",
-    "version": "1.2.1",
-    "description": "Implementation contract derived from the task specification. Draft CRUD, school-wide coverage, two-phase PDF submission, deputy review and atomic BGH request preparation. CV-01 and PP-01 do not dispatch CA operations. BGH-01 adds durable CA DUT signing, receipt recovery and atomic same-year activation. Unknown/repeated query parameters and unknown request fields are rejected; offset <=100000. Document type: phan_cong_gvcn_tong_hop. No shared CA/files changes or dbo DDL."
+    "version": "1.2.2",
+    "description": "Implementation contract derived from the task specification. Draft CRUD, school-wide coverage, two-phase PDF submission, deputy review and atomic BGH request preparation. CV-01 and PP-01 do not dispatch CA operations. BGH-01 adds durable CA DUT signing, receipt recovery and atomic same-year activation. Unknown/repeated query parameters and unknown request fields are rejected; offset <=100000. Document type: phan_cong_gvcn_tong_hop. No shared CA/files changes or dbo DDL. Owner 2026-12-25: all detail, coverage, class paging, PDF and submit checks use the selected semester source class scope, or the source academic-year union when maHocKy is null. Source rows with no GVCN remain required; no current-catalog fallback."
   },
   "x-api-catalog": [
     {
@@ -22,12 +22,12 @@
     {
       "Domain": "SHCN",
       "Function": "tinhHinhKhoa",
-      "Description": "tinhHinhKhoa Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "Description": "Coverage and missing classes are calculated for maHocKy when supplied, otherwise the selected academic year. Empty source scope is not ready. A semester outside namHoc is rejected. Scope is independent of completed SHCN assignments.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/tinh-hinh-khoa",
       "Method": "GET",
       "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
-      "RequestParam": "namHoc",
+      "RequestParam": "namHoc, maHocKy (optional)",
       "RequestBody": null,
       "Response": "TinhHinhKhoaDTO",
       "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
@@ -366,6 +366,17 @@
               "minLength": 1,
               "maxLength": 20
             }
+          },
+          {
+            "name": "maHocKy",
+            "in": "query",
+            "required": false,
+            "description": "Selected semester within namHoc. Scope is the distinct classes with source advisor-assignment rows in this semester, including rows without GVCN. If omitted, use the union of source classes in the selected academic year; never the entire current class catalog.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
           }
         ],
         "responses": {
@@ -478,7 +489,7 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "description": "Coverage and missing classes are calculated for maHocKy when supplied, otherwise the selected academic year. Empty source scope is not ready. A semester outside namHoc is rejected. Scope is independent of completed SHCN assignments.",
         "x-authz-permission-any-of": [
           "shcn.phanCongTongHop.manage",
           "shcn.phanCongTongHop.confirm",

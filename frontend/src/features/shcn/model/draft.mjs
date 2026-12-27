@@ -32,7 +32,7 @@ export function activeClassSnapshot(base){
 export function submitReadiness(draft,base,faculty,dirty){
  const active=activeClassSnapshot(base);const known=new Set(active.map(c=>c.maLop));
  const selected=new Set(draft.cacPhanCong.map(r=>r.maLop));
- const requiredCount=Math.max(active.length,faculty?.soLopHoatDong??0);
+ const requiredCount=active.length;
  const missingCodes=[...known].filter(code=>!selected.has(code));
  const assignedCount=draft.cacPhanCong.filter(r=>known.has(r.maLop)&&r.lopHienTai?.coTheChon&&r.giangVienHienTai?.coTheChon).length;
  const hasInvalidReference=draft.cacPhanCong.some(r=>!known.has(r.maLop)||!r.lopHienTai?.coTheChon||!r.giangVienHienTai?.coTheChon);
@@ -40,7 +40,7 @@ export function submitReadiness(draft,base,faculty,dirty){
  if(draft.trangThai!=='NHAP')blockingReason='Danh sách đã khóa, chỉ có thể xem hoặc kế thừa sang bản nháp mới.';
  else if(!faculty?.duocGuiChuyenVien)blockingReason='Tài khoản chưa được cấp quyền gửi chuyên viên tại Khoa này.';
  else if(dirty)blockingReason='Có thay đổi chưa lưu. Hãy bấm "Lưu nháp" trước khi chốt gửi.';
- else if(requiredCount===0)blockingReason='Khoa chưa có lớp đang hoạt động để chốt gửi.';
+ else if(requiredCount===0)blockingReason='Chưa có lớp có sinh viên đủ điều kiện SHCN trong năm học này.';
  else if(hasInvalidReference||selected.size!==draft.cacPhanCong.length)blockingReason='Còn lớp hoặc giảng viên không hợp lệ. Hãy kiểm tra và lưu lại.';
  else if(missingCodes.length||assignedCount!==requiredCount)blockingReason=`Đã phân công ${assignedCount} / ${requiredCount} lớp — cần bổ sung các lớp còn thiếu.`;
  return {ready:!blockingReason,assignedCount,requiredCount,missingCount:Math.max(missingCodes.length,requiredCount-assignedCount),missingCodes,hasInvalidReference,blockingReason};

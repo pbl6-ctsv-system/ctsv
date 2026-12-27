@@ -26,7 +26,9 @@ public final class BaoCaoKhoaSnapshot {
     }
     /** Read/render fallback for old snapshots; the stored source and any signed PDF stay immutable. */
     public static ObjectNode resolved(ObjectNode summary,Context context) {
-        return summary.deepCopy().put("lanSinhHoat",meetingNumber(summary.path("lanSinhHoat").asText(""),context.lanSinhHoatMacDinh()));
+        return summary.deepCopy().retain("lanSinhHoat","canCuThongBao","tongSoLop","soLopOffline","soLopOnline",
+            "tongSoSv","tongSoSvCoMat","tongSoSvVangMat","tyLeThamDu","danhSachLop")
+            .put("lanSinhHoat",meetingNumber(summary.path("lanSinhHoat").asText(""),context.lanSinhHoatMacDinh()));
     }
 
     public ObjectNode build(String lanSinhHoat, String canCuThongBao, List<Source> rows) {

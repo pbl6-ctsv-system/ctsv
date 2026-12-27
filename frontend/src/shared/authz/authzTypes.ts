@@ -11,6 +11,7 @@ export interface AuthzIdentity {
   userId: string;
   studentId: string | null;
   staffId: string | null;
+  fullName?: string | null;
 }
 
 export interface RoleAccessEntry {

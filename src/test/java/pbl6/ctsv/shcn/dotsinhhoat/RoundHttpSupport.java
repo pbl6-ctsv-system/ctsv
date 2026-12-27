@@ -56,9 +56,9 @@ abstract class RoundHttpSupport {
         client=HttpClient.newBuilder().sslContext(KEYS.tls).connectTimeout(Duration.ofSeconds(10)).build();
         if(SEEDED.compareAndSet(false,true)){
             provider=id("INSERT dbo.he_thong_ngoai(ma,ten,loai_he_thong,dang_hoat_dong) VALUES(?,N'Synthetic SHCN source',N'SIS',1)",SOURCE);
-            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa A',N'khoa',1,?)",A,provider);
-            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa B',N'khoa',1,?)",B,provider);
-            jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'Lớp thường',?,?,1),(?,N'Lớp bổ sung',?,?,1)",L1,facultyA,provider,L2,facultyB,provider);
+            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id,ma_bo_phan_nguon) VALUES(?,N'Khoa A',N'khoa',1,?,N'199')",A,provider);
+            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id,ma_bo_phan_nguon) VALUES(?,N'Khoa B',N'khoa',1,?,N'199')",B,provider);
+            jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon,hinh_thuc_dao_tao_nguon,lop_ghep_nguon) VALUES(?,N'Lớp thường',?,?,1,N'HT1',N'0'),(?,N'Lớp bổ sung',?,?,1,N'HT1',N'1')",L1,facultyA,provider,L2,facultyB,provider);
             long teacher=id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id) VALUES(?,N'Giảng viên thử nghiệm',?)",GV,provider);
             for(long unit:List.of(facultyA,facultyB))jdbc.update("INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(?,?,N'SYNTH_ACTIVE','2020-01-01',?)",teacher,unit,provider);
             cv=actor("shcn_chuyen_vien",null,"SHCN",List.of("read","prepare","submit"));pp=actor("shcn_pho_phong",null,"SHCN",List.of("read","confirm"));bgh=actor("shcn_pho_hieu_truong",null,"SHCN",List.of("read","sign"));
@@ -117,6 +117,8 @@ abstract class RoundHttpSupport {
         String semester=year();long ky=jdbc.queryForObject("SELECT id FROM dbo.hoc_ky WHERE he_thong_nguon_id=? AND ma=?",Long.class,provider,semester);
         long cls=jdbc.queryForObject("SELECT id FROM dbo.lop_sinh_hoat WHERE he_thong_nguon_id=? AND ma=?",Long.class,provider,L2);
         long student=id("INSERT dbo.sinh_vien(mssv,ho_ten,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'Synthetic delayed student',?,1)","S"+UUID.randomUUID(),provider);
+        jdbc.update("UPDATE dbo.sinh_vien SET lop_hien_tai_id=(SELECT id FROM dbo.lop_sinh_hoat WHERE he_thong_nguon_id=? AND ma=?) WHERE id=?",provider,L1,student);
+        jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(he_thong_nguon_id,sinh_vien_id,hoc_ky_id,hp_dang_ky,dang_hien_dien_nguon) VALUES(?,?,?,2,1)",provider,student,ky);
         jdbc.update("INSERT dbo.phan_lop_ren_luyen(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,lop_ren_luyen_id,dang_hien_dien_nguon) VALUES(?,?,?,?,?,1)",provider,UUID.randomUUID().toString(),ky,student,cls);
         long faculty=facultyDraft(B,semester,L2);sendFaculty(faculty);
         long assignment=id("INSERT shcn.shcn_danh_sach_phan_cong_tong_hop(nam_hoc,phien_ban,trang_thai,ma_nguoi_tong_hop,ngay_tao,ngay_cap_nhat) VALUES(?,1,'NHAP',?,SYSUTCDATETIME(),SYSUTCDATETIME())",semester,cv.account().toString());

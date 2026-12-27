@@ -16,7 +16,13 @@ class LichHopHttpIT extends LichHopHttpSupport {
     @BeforeAll void rooms(){for(String building:List.of("F","H"))jdbc.update("INSERT dbo.phong_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_phong_nguon,ma_giang_duong_nguon,dang_hien_dien_nguon) VALUES(?,?,?,?,1)",provider,UUID.randomUUID().toString(),building+RUN,building);}
     JsonNode prepared(String day,String mode)throws Exception{
         var f=roundFixture(true);var audience=(ObjectNode)f.input().path("doiTuongApDung").get(0);audience.put("tuNgay",day).put("denNgay",day).put("hinhThuc",mode);
-        jdbc.update("INSERT shcn.shcn_lop_hoc_phan(ma_lop_hoc_phan,ma_hoc_ky,ma_giao_vien,ngay_cap_nhat) VALUES(?,?,?,SYSUTCDATETIME())","C"+UUID.randomUUID(),f.semester(),GV);
+        assertThat(jdbc.update("""
+            INSERT dbo.lop_hoc_phan(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_lop_hoc_phan,
+                                    hoc_ky_id,can_bo_id,ngay_cap_nhat_nguon,dang_hien_dien_nguon)
+            SELECT h.he_thong_nguon_id,?,?,h.id,c.id,SYSUTCDATETIME(),1
+            FROM dbo.hoc_ky h JOIN dbo.can_bo c ON c.he_thong_nguon_id=h.he_thong_nguon_id
+            WHERE h.he_thong_nguon_id=? AND h.ma=? AND c.ma_cb=?
+            """, UUID.randomUUID().toString(), "COURSE-"+f.semester(), provider, f.semester(), GV)).isOne();
         return createRound(f);
     }
     JsonNode listing(JsonNode root)throws Exception{return ok(callPath("GET",roundPath(root)+"/lich-hop",cv,null),200);}
@@ -44,7 +50,7 @@ class LichHopHttpIT extends LichHopHttpSupport {
         error(callPath("POST",roundPath(root)+"/xep-lich/chay-lai-loi",cv,json.createObjectNode()),409,"SHCN_KHONG_CO_LOP_LOI");
         var version=done.path("version").asText();assertThat(listing(root).path("items").get(0).path("version").asText()).isEqualTo(version);
         jdbc.update("UPDATE shcn.shcn_lich_hop_lop SET trang_thai_xep_lich='LOI_XEP_LICH',ngay_hop=NULL,tiet_dau=NULL,tiet_cuoi=NULL,loi_xep_lich=N'Synthetic retry error' WHERE id=?",done.path("id").asLong());
-        String usage=UUID.randomUUID().toString();String course=jdbc.queryForObject("SELECT ma_lop_hoc_phan FROM shcn.shcn_lop_hoc_phan WHERE ma_hoc_ky=?",String.class,root.path("maHocKy").asText());
+        String usage=UUID.randomUUID().toString();String course="COURSE-"+root.path("maHocKy").asText();
         jdbc.update("INSERT dbo.lich_su_dung_phong(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon,ma_lop_hoc_phan_nguon,ngay_su_dung_nguon,tiet_dau_nguon,tiet_cuoi_nguon) VALUES(?,?,1,?,'2026-12-16',1,14)",provider,usage,course);
         ok(callPath("POST",roundPath(root)+"/xep-lich/chay-lai-loi",cv,json.createObjectNode().put("denNgayNoiRong","2026-12-17")),202);
         var retried=completed(root).path("items").get(0);assertThat(retried.path("ngayHop").asText()).isEqualTo("2026-12-17");assertThat(retried.path("ngoaiKhungNgayDoiTuong").asBoolean()).isTrue();

@@ -26,7 +26,8 @@ import static org.mockito.Mockito.*;
 class BaoCaoKhoaRepositoryTest {
     final EntityManager em=mock(EntityManager.class);final JdbcTemplate jdbc=mock(JdbcTemplate.class);
     final ShcnRecommendationAccess recommendations=mock(ShcnRecommendationAccess.class);
-    final ObjectMapper json=new ObjectMapper();final BaoCaoKhoaRepository repo=new BaoCaoKhoaRepository(em,jdbc,json,mock(BienBanLopRepository.class),recommendations,mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class));
+    final pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess faculty=mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class);
+    final ObjectMapper json=new ObjectMapper();final BaoCaoKhoaRepository repo=new BaoCaoKhoaRepository(em,jdbc,json,mock(BienBanLopRepository.class),recommendations,faculty);
     final OffsetDateTime now=OffsetDateTime.parse("2026-12-15T00:00:00Z");
     @BeforeEach void begin(){TransactionSynchronizationManager.setActualTransactionActive(true);}
     @AfterEach void end(){TransactionSynchronizationManager.clear();}
@@ -37,21 +38,19 @@ class BaoCaoKhoaRepositoryTest {
         assertThat(repo.permissions(actor)).isEqualTo(new Permissions(true,false,true));
     }
 
-    @ParameterizedTest @CsvSource({
-        "shcn_thu_ky_khoa,shcn.baoCaoKhoa.prepare,false,false,true,false",
-        "shcn_truong_khoa,shcn.baoCaoKhoa.prepare,false,false,false,false",
-        "shcn_thu_ky_khoa,shcn.baoCaoKhoa.prepare,true,false,false,false",
-        "shcn_thu_ky_khoa,shcn.baoCaoKhoa.read,false,true,false,false",
-        "shcn_truong_khoa,shcn.baoCaoKhoa.read,false,false,false,false",
-        "shcn_truong_khoa,shcn.baoCaoKhoa.read,true,false,false,false",
-        "shcn_chuyen_vien,shcn.baoCaoKhoa.read,true,false,false,false",
-        "shcn_chuyen_vien,shcn.baoCaoKhoa.prepare,true,false,false,false",
-        "AUTH_ADMIN,shcn.baoCaoKhoa.read,true,false,false,false"})
-    void BCK01_REPO_01_roleCapabilityAndScopeAllMatter(String role,String capability,boolean global,boolean read,boolean prepare,boolean specialist) throws Exception {
-        var rs=mock(ResultSet.class);when(rs.getString(1)).thenReturn(role);when(rs.getString(2)).thenReturn(capability);when(rs.getBoolean(3)).thenReturn(global);
-        when(jdbc.query(anyString(),org.mockito.ArgumentMatchers.<RowMapper<Object>>any(),any(Object[].class))).thenAnswer(i->{RowMapper<?> mapper=i.getArgument(1);return List.of(mapper.mapRow(rs,0));});
+    @ParameterizedTest @CsvSource({"false,false,false","true,false,false","false,true,false","false,false,true","true,true,false","true,false,true","false,true,true","true,true,true"})
+    void SK05_canonicalDutyAndRightsDetermineReadAndPreparation(boolean secretary,boolean head,boolean specialist) {
+        when(faculty.secretaryScopes(31)).thenReturn(secretary?Set.of("CNTT"):Set.of());
+        when(faculty.reportScopes(31)).thenReturn(head?Set.of("CNTT"):Set.of());
+        when(recommendations.allowed(31)).thenReturn(specialist);
         var actor=new FoundationAccess.Identity(31,null,new AuthAccess.Principal("ctsv",UUID.randomUUID(),1));
-        assertThat(repo.permissions(actor)).isEqualTo(new Permissions(read,prepare,specialist));
+        assertThat(repo.permissions(actor)).isEqualTo(new Permissions(secretary||head||specialist,secretary,specialist));
+        verifyNoInteractions(jdbc);
+    }
+    @Test void SK02_legacyIamRoleCannotSupplySecretaryScope(){
+        var actor=new FoundationAccess.Identity(31,null,new AuthAccess.Principal("ctsv",UUID.randomUUID(),1));
+        assertThat(repo.permissions(actor)).isEqualTo(new Permissions(false,false,false));
+        assertThat(repo.secretaryScopes(actor,5)).isEmpty();verifyNoInteractions(jdbc);
     }
     @Test void BCK01_REPO_02_tickWritesOnlyFlagAndAuditMetadataWithSourceScope() {
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);

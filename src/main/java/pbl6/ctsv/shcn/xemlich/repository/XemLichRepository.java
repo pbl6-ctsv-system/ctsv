@@ -16,59 +16,9 @@ public class XemLichRepository {
  public XemLichRepository(JdbcTemplate jdbc,ObjectMapper json,String sourceCode,pbl6.ctsv.shcn.shared.access.ShcnParticipantAuthorization authority){this.authority=authority;this.jdbc=jdbc;this.json=json;this.sourceCode=sourceCode;}
  private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN schedules require a transaction");}
  public long source(){tx();if(sourceCode==null||sourceCode.isBlank())throw XemLichFailure.unavailable();var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND loai_he_thong=N'SIS' AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);if(ids.size()!=1)throw XemLichFailure.unavailable();return ids.getFirst();}
- public Grants permissions(FoundationAccess.Identity identity){
-  tx();var canonical=authority.resolve(identity,Set.of());record Grant(String code,String role,boolean global){}
-  var rows=jdbc.query("""
-   SELECT c.MaChucNang,r.ma,CASE WHEN p.don_vi_id IS NULL THEN 1 ELSE 0 END global_scope
-   FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-   JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-   JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-   JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-   LEFT JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-   LEFT JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-   WHERE r.ma=N'shcn_thu_ky_khoa' AND p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN'
-    AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-    AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-    AND (p.don_vi_id IS NULL OR EXISTS(SELECT 1 FROM dbo.don_vi u WITH(HOLDLOCK)
-      JOIN dbo.he_thong_ngoai h WITH(HOLDLOCK) ON h.id=u.he_thong_nguon_id AND h.ma=? AND h.loai_he_thong=N'SIS' AND h.dang_hoat_dong=1
-      WHERE u.id=p.don_vi_id AND u.dang_hien_dien_nguon=1))
-   """,(r,n)->new Grant(r.getString(1),r.getString(2),r.getBoolean(3)),identity.principal().accountId().toString(),identity.userId(),sourceCode);
-  var global=new HashSet<String>();var faculty=new HashSet<String>();boolean president=false;
-  // Owner 16/12: specialist/head grants never contribute class-minutes read, even with legacy IAM catalog entries.
-  for(var row:rows)if(!row.global()&&"shcn_thu_ky_khoa".equals(row.role())&&row.code()!=null)faculty.add(row.code());
-  return new Grants(canonical.global(),Set.copyOf(faculty),canonical.president(),canonical.managerMinutes(),canonical.lecturerRead(),canonical.lecturerSign(),canonical.presidentManage(),canonical.studentRead());
- }
- /** Faculty-wide minutes are secretary work; a lecturer/head grant cannot supply this scope. */
- public Set<String> secretaryMinutesScopes(FoundationAccess.Identity identity){
-  tx();long src=source();return Set.copyOf(jdbc.query("""
-   WITH roots AS (
-    SELECT DISTINCT p.don_vi_id,p.bao_gom_don_vi_con
-    FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-    JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=p.nguoi_dung_id AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
-    JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-    JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-    JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-    JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-    JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1 AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
-    WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NOT NULL
-      AND r.ma=N'shcn_thu_ky_khoa' COLLATE Latin1_General_100_BIN2
-      AND EXISTS(SELECT 1 FROM dbo.VaiTro_ChucNang pc WITH(HOLDLOCK)
-        JOIN dbo.ChucNang prep WITH(HOLDLOCK) ON prep.ID=pc.ChucNangID AND prep.TrangThai=1
-        WHERE pc.VaiTroID=ar.ID AND prep.MaChucNang=N'shcn.baoCaoKhoa.prepare' COLLATE Latin1_General_100_BIN2)
-      AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-      AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-   ), scope_tree AS (
-    SELECT dv.id,dv.ma,roots.bao_gom_don_vi_con,CAST('/'+CONVERT(varchar(20),dv.id)+'/' AS varchar(max)) visited
-    FROM roots JOIN dbo.don_vi dv WITH(HOLDLOCK) ON dv.id=roots.don_vi_id
-    WHERE dv.he_thong_nguon_id=? AND dv.dang_hien_dien_nguon=1
-    UNION ALL
-    SELECT dv.id,dv.ma,s.bao_gom_don_vi_con,CAST(s.visited+CONVERT(varchar(20),dv.id)+'/' AS varchar(max))
-    FROM scope_tree s JOIN dbo.don_vi dv WITH(HOLDLOCK) ON dv.don_vi_cha_id=s.id
-    WHERE s.bao_gom_don_vi_con=1 AND dv.he_thong_nguon_id=? AND dv.dang_hien_dien_nguon=1
-      AND CHARINDEX('/'+CONVERT(varchar(20),dv.id)+'/',s.visited)=0
-   ) SELECT DISTINCT ma FROM scope_tree OPTION(MAXRECURSION 0)
-   """,(r,n)->r.getString(1),identity.principal().accountId().toString(),MINUTES,identity.userId(),src,src));
- }
+ public Grants permissions(FoundationAccess.Identity identity){tx();return authority.resolve(identity,Set.of());}
+ /** Canonical manage permission and verified secretary duty must agree on the exact faculty. */
+ public Set<String> secretaryMinutesScopes(FoundationAccess.Identity identity){tx();return authority.secretaryScopes(identity);}
  /** Lecturer signing scope is distinct from secretary/head faculty-wide read scope. */
  public boolean teacherCanSignInFaculty(FoundationAccess.Identity identity,String faculty){
   tx();if(faculty==null||faculty.isBlank())return false;long src=source();

@@ -68,6 +68,28 @@ class LichHopAdaptersIT {
         assertThat(teachers.loadHolidayDates(day, day)).containsExactly(day);
     }
 
+    @Test void anotherSemesterAndRemovedOrUnmappedRecordsCannotMakeTeachersLookFree() {
+        String code = course(teacher);
+        usage(source, code, "F101", 1, 2, 0, 0, 0, 0, true);
+        assertThat(teachers.loadBusySlots(semester, Set.of(teacher), day, day)).hasSize(1);
+        assertMissingSemester(semester + "X");
+        jdbc.update("UPDATE dbo.hoc_ky SET dang_hien_dien_nguon=0 WHERE he_thong_nguon_id=?", source);
+        assertMissingSemester(semester);
+        jdbc.update("UPDATE dbo.hoc_ky SET dang_hien_dien_nguon=1 WHERE he_thong_nguon_id=?", source);
+        jdbc.update("UPDATE dbo.can_bo SET dang_hien_dien_nguon=0 WHERE he_thong_nguon_id=?", source);
+        assertMissingSemester(semester);
+        jdbc.update("UPDATE dbo.can_bo SET dang_hien_dien_nguon=1 WHERE he_thong_nguon_id=?", source);
+        jdbc.update("UPDATE dbo.lop_hoc_phan SET dang_hien_dien_nguon=0 WHERE he_thong_nguon_id=?", source);
+        assertMissingSemester(semester);
+        jdbc.update("UPDATE dbo.lop_hoc_phan SET dang_hien_dien_nguon=1,can_bo_id=NULL WHERE he_thong_nguon_id=?", source);
+        assertMissingSemester(semester);
+    }
+
+    private void assertMissingSemester(String code) {
+        assertThatThrownBy(() -> teachers.loadBusySlots(code, Set.of(teacher), day, day))
+            .isInstanceOf(SchedulingDataFailure.class).extracting("code").isEqualTo("SHCN_THIEU_DU_LIEU_LOP_HOC_PHAN");
+    }
+
     @Test void r8PhysicalRoomOccupancyIgnoresHiddenOnlineAndHolidayButIncludesExam() {
         usage(source, null, "F101", 1, 2, 0, 0, 0, 0, true);
         usage(source, null, "F101", 3, 4, 0, 0, 0, 1, true);
@@ -144,7 +166,13 @@ class LichHopAdaptersIT {
     private long id(String sql, Object... args) { return Objects.requireNonNull(jdbc.queryForObject(sql + ";SELECT CAST(SCOPE_IDENTITY() AS bigint)", Long.class, args)); }
     private String course(String staff) {
         String code = "COURSE-" + UUID.randomUUID();
-        jdbc.update("INSERT shcn.shcn_lop_hoc_phan(ma_lop_hoc_phan,ma_hoc_ky,ma_giao_vien,ngay_cap_nhat) VALUES(?,?,?,SYSUTCDATETIME())", code, semester, staff);
+        long term = id("INSERT dbo.hoc_ky(ma,ten,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'CV05 semester',?,1)", semester, source);
+        long lecturer = id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'CV05 teacher',?,1)", staff, source);
+        jdbc.update("""
+            INSERT dbo.lop_hoc_phan(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_lop_hoc_phan,
+                                    hoc_ky_id,can_bo_id,ngay_cap_nhat_nguon,dang_hien_dien_nguon)
+            VALUES(?,?,?,?,?,SYSUTCDATETIME(),1)
+            """, source, UUID.randomUUID().toString(), code, term, lecturer);
         return code;
     }
     private void usage(long src, String course, String room, Integer first, Integer last, int hidden, int online, int holiday, int exam, boolean present) {
@@ -197,8 +225,8 @@ class LichHopAdaptersIT {
             }
         }
         Flyway.configure().dataSource(ds).cleanDisabled(true).baselineOnMigrate(false).load().validate();
-        if (!Integer.valueOf(1).equals(new JdbcTemplate(ds).queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='78' AND success=1", Integer.class))) {
-            throw new IllegalStateException("Owner must apply V78 on authorized CV-05 DB before running SQL IT");
+        if (!Integer.valueOf(2).equals(new JdbcTemplate(ds).queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version IN ('78','107') AND success=1", Integer.class))) {
+            throw new IllegalStateException("Authorized CV-05 DB must include V78 and V107 before running SQL IT");
         }
         return ds;
     }

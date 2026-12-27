@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import type {Audience,RoundGroups} from '../types/rounds';
 import type {RoundsApi} from '../api/rounds';
 import {audienceConfigurationReady,copyAudienceConfiguration,roundError} from '../model/round.mjs';
+import {setDelayedGroup,sharedConfig,type MeetingConfig} from '../model/round-audience';
 import {Button,Banner,CheckboxRow,Input,Select} from '../ui';
 const Alert=({children}:{children:React.ReactNode})=><Banner title="Chưa thể hoàn tất" tone="danger">{children}</Banner>;
 import styles from '../pages/Rounds.module.css';
@@ -15,26 +16,33 @@ export function RoundAudiences({api,semester,value,disabled,onChange,onReady,onC
  useEffect(()=>{
   const abort=new AbortController();setCatalog(null);setError('');onReady(false);setCopySource('');setCopyTargets([]);setCopyNotice('');
   if(!semester){setBusy(false);return ()=>abort.abort();}
-  setBusy(true);void api.groups(semester,abort.signal).then(data=>{if(!abort.signal.aborted){setCatalog(data);onReady(true);}}).catch(e=>{if(!abort.signal.aborted)setError(roundError(e));}).finally(()=>{if(!abort.signal.aborted)setBusy(false);});
+  setBusy(true);void api.groups(semester,abort.signal).then(data=>{if(!abort.signal.aborted)setCatalog(data);}).catch(e=>{if(!abort.signal.aborted)setError(roundError(e));}).finally(()=>{if(!abort.signal.aborted)setBusy(false);});
   return ()=>abort.abort();
  },[api,semester,retry,onReady]);
- useEffect(()=>{if(!catalog){onCount?.(null);return;}let count=0;for(const g of value){if(g.loaiDoiTuong==='LOP'){if(!catalog.lopTreTienDo.some(l=>l.ma===g.maDoiTuong)){onCount?.(null);return;}count++;}else{const k=catalog.khoaHoc.find(k=>k.ma===g.maDoiTuong);if(!k){onCount?.(null);return;}count+=k.soLop;}}onCount?.(count);},[catalog,value,onCount]);
- const ren=value.filter(v=>v.loaiDoiTuong==='LOP');
+ const receivers=catalog?.lopTreTienDo??[];
+ const counts=new Map<string,number>();
+ catalog?.khoaHoc.forEach(k=>counts.set('KHOA_HOC:'+k.ma,k.soLop));
+ receivers.forEach(l=>counts.set('LOP:'+l.ma,1));
+ const unknown=catalog?value.filter(v=>!counts.has(keyOf(v))):[];
+ const count=catalog&&!unknown.length?value.reduce((sum,g)=>sum+(counts.get(keyOf(g))??0),0):null;
+ useEffect(()=>{onCount?.(count);onReady(count!==null&&!busy&&!error);},[count,busy,error,onCount,onReady]);
+ const ren=value.filter(v=>v.loaiDoiTuong==='LOP'&&counts.has(keyOf(v)));
+ const delayedConfig=ren.length?sharedConfig(ren):undefined;
+ const partial=ren.length>0&&ren.length!==receivers.length;
+ const mixed=!!delayedConfig&&ren.some(g=>g.tuNgay!==delayedConfig.tuNgay||g.denNgay!==delayedConfig.denNgay||g.hinhThuc!==delayedConfig.hinhThuc);
  const locked=disabled||busy||!!error;
  function changed(next:Audience[]){setCopyNotice('');onChange(next);}
  function fresh(type:Audience['loaiDoiTuong'],code:string):Audience{return {loaiDoiTuong:type,maDoiTuong:code,hinhThuc:'',tuNgay:'',denNgay:''};}
  function replace(type:Audience['loaiDoiTuong'],code:string,next:Audience|null){changed([...value.filter(v=>!(v.loaiDoiTuong===type&&v.maDoiTuong===code)),...(next?[next]:[])]);}
- function row(name:string,current:Audience|undefined,toggle:(yes:boolean)=>void,update:(change:Partial<Audience>)=>void,key:string,unavailable=false){
-  return <tr key={key} data-selected={!!current}><td><CheckboxRow label={'Chọn '+name} checked={!!current} disabled={locked||unavailable} onChange={toggle}/></td>
-   <td><Input label="Từ ngày" required={!!current} aria-label={'Từ ngày – '+name} type="date" max="9999-12-31" disabled={locked||!current} value={current?.tuNgay??''} onChange={e=>update({tuNgay:e.target.value})}/></td>
-   <td><Input label="Đến ngày" required={!!current} aria-label={'Đến ngày – '+name} type="date" max="9999-12-31" disabled={locked||!current} value={current?.denNgay??''} onChange={e=>update({denNgay:e.target.value})}/></td>
-   <td><Select label="Hình thức" aria-label={'Hình thức – '+name} disabled={locked||!current} required={!!current} value={current?.hinhThuc??''} onChange={e=>update({hinhThuc:e.target.value as Audience['hinhThuc']})}><option value="">Chọn…</option><option value="OFFLINE">Trực tiếp (Offline)</option><option value="ONLINE">Trực tuyến (Online)</option></Select></td></tr>;
+ function row(name:string,current:MeetingConfig|undefined,toggle:(yes:boolean)=>void,update:(change:Partial<MeetingConfig>)=>void,key:string,legacy=false){
+  return <tr key={key} data-selected={!!current}><td><CheckboxRow label={'Chọn '+name} checked={!!current} disabled={locked} onChange={toggle}/></td>
+   <td><Input label="Từ ngày" required={!!current&&!legacy} aria-label={'Từ ngày – '+name} type="date" max="9999-12-31" disabled={locked||!current} value={current?.tuNgay??''} onChange={e=>update({tuNgay:e.target.value})}/></td>
+   <td><Input label="Đến ngày" required={!!current&&!legacy} aria-label={'Đến ngày – '+name} type="date" max="9999-12-31" disabled={locked||!current} value={current?.denNgay??''} onChange={e=>update({denNgay:e.target.value})}/></td>
+   <td><Select label="Hình thức" aria-label={'Hình thức – '+name} disabled={locked||!current} required={!!current&&!legacy} value={current?.hinhThuc??''} onChange={e=>update({hinhThuc:e.target.value as Audience['hinhThuc']})}><option value="">Chọn…</option><option value="OFFLINE">Trực tiếp (Offline)</option><option value="ONLINE">Trực tuyến (Online)</option></Select></td></tr>;
 
  }
- const known=new Set([...(catalog?.khoaHoc??[]).map(k=>'KHOA_HOC:'+k.ma),...(catalog?.lopTreTienDo??[]).map(l=>'LOP:'+l.ma)]);
- const unknown=catalog?value.filter(v=>!known.has(keyOf(v))):[];
  const choices:CopyChoice[]=(catalog?.khoaHoc??[]).flatMap(k=>{const g=value.find(v=>v.loaiDoiTuong==='KHOA_HOC'&&v.maDoiTuong===k.ma);return g?[{key:keyOf(g),name:k.ten,members:[g]}]:[];});
- if(ren.length&&ren.every(v=>known.has(keyOf(v))))choices.push({key:'REN',name:'Lớp trễ tiến độ',members:ren});
+ if(ren.length)choices.push({key:'REN',name:'Trễ tiến độ',members:ren});
  const sources=choices.filter(c=>c.members.every(audienceConfigurationReady)&&c.members.every(g=>g.tuNgay===c.members[0].tuNgay&&g.denNgay===c.members[0].denNgay&&g.hinhThuc===c.members[0].hinhThuc));
  const source=sources.find(c=>c.key===copySource);
  const targets=choices.filter(c=>c.key!==copySource&&copyTargets.includes(c.key));
@@ -55,12 +63,23 @@ export function RoundAudiences({api,semester,value,disabled,onChange,onReady,onC
    {copyNotice&&<p role="status">{copyNotice}</p>}
    <div className={styles.table}><table className={"ds-table "+styles.audienceTable}><thead><tr><th scope="col">Đối tượng</th><th scope="col">Từ ngày</th><th scope="col">Đến ngày</th><th scope="col">Hình thức</th></tr></thead><tbody>
     {catalog.khoaHoc.map(k=>{const current=value.find(v=>v.loaiDoiTuong==='KHOA_HOC'&&v.maDoiTuong===k.ma);return row(k.ten,current,yes=>replace('KHOA_HOC',k.ma,yes?fresh('KHOA_HOC',k.ma):null),patch=>current&&replace('KHOA_HOC',k.ma,{...current,...patch}),k.ma);})}
-    {catalog.lopTreTienDo.map(l=>{const current=value.find(v=>v.loaiDoiTuong==='LOP'&&v.maDoiTuong===l.ma);return row(l.ten||l.ma,current,yes=>replace('LOP',l.ma,yes?fresh('LOP',l.ma):null),patch=>current&&replace('LOP',l.ma,{...current,...patch}),'LOP:'+l.ma);})}
+    {receivers.length>0&&row(
+     'Trễ tiến độ ('+(partial?ren.length+'/':'')+receivers.length+' lớp)',delayedConfig,
+     yes=>changed(setDelayedGroup(value,receivers,yes?sharedConfig([]):null)),
+     patch=>changed(value.map(g=>g.loaiDoiTuong==='LOP'&&counts.has(keyOf(g))?{...g,...patch}:g)),
+     'REN',mixed
+    )}
    </tbody></table></div>
    {!catalog.khoaHoc.length&&<p>Chưa có dữ liệu khóa trong học kỳ này.</p>}
    {!catalog.lopTreTienDo.length&&<p className={styles.lookupHint}>Chưa có lớp trễ tiến độ trong học kỳ này.</p>}
+   {partial&&<p className={styles.lookupHint}>Đợt cũ chỉ chọn {ren.length}/{receivers.length} lớp trễ tiến độ. Bỏ chọn rồi chọn lại để áp dụng cho toàn bộ nhóm.</p>}
+   {mixed&&<p className={styles.lookupHint}>Các lớp trễ tiến độ có cấu hình khác nhau. Ô trống giữ giá trị từng lớp cho tới khi bạn nhập giá trị chung.</p>}
    {catalog.soLopChuaCoKhoa>0&&<p className={styles.lookupHint}>{catalog.soLopChuaCoKhoa} lớp chưa xác định được khóa.</p>}
-   {unknown.length>0&&<section className={styles.warning}><h3>Đối tượng không còn trong học kỳ này</h3>{unknown.map(v=><p key={keyOf(v)}>{v.loaiDoiTuong==='LOP'?'Lớp':'Khóa'} {v.maDoiTuong} <Button variant="secondary" disabled={disabled} onClick={()=>replace(v.loaiDoiTuong,v.maDoiTuong,null)}>Bỏ {v.maDoiTuong}</Button></p>)}</section>}
+   {unknown.length>0&&<section className={styles.warning}>
+    <h3>Đối tượng không còn trong học kỳ này</h3>
+    <p>Có {unknown.length} đối tượng cũ ngoài phạm vi. Bỏ các đối tượng này trước khi lưu.</p>
+    <Button variant="secondary" disabled={locked} onClick={()=>changed(value.filter(v=>counts.has(keyOf(v))))}>Bỏ đối tượng ngoài kỳ</Button>
+   </section>}
   </>}
  </section>;
 }

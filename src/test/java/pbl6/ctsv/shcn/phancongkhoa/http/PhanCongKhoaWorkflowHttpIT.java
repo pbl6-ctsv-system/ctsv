@@ -146,13 +146,13 @@ class PhanCongKhoaWorkflowHttpIT {
             error(call("PUT","/phan-cong/"+id,f.a,saveBody(root)),404,"NOT_FOUND");
         }
     }
-    @Test void programmesDeduplicateExistingClassLinksAndClassFilterCounts()throws Exception{
-        var p=call("GET",at("chuong-trinh",f.khoaA),f.a,null);assertThat(p.status()).isEqualTo(200);schema("PageChuongTrinhDTO",p.body());
-        assertThat(p.body().path("totalElements").asLong()).isEqualTo(2);
-        assertThat(p.body().path("items").findValuesAsText("id")).containsExactly(Long.toString(f.programX),Long.toString(f.programY));
-        var c=call("GET",at("lop",f.khoaA)+"&chuongTrinhId="+f.programX,f.a,null);schema("PageLopDTO",c.body());
-        assertThat(c.body().path("totalElements").asLong()).isEqualTo(2);
-        assertThat(c.body().path("items").findValuesAsText("maLop")).containsExactly(f.lopA1,f.lopA2);
+    @Test void classesBelongToTheFacultyWithoutProgrammeFiltering()throws Exception{
+        assertThat(call("GET",at("chuong-trinh",f.khoaA),f.a,null).status()).isEqualTo(404);
+        error(call("GET",at("lop",f.khoaA)+"&chuongTrinhId="+f.programX,f.a,null),400,"VALIDATION_ERROR");
+        var c=call("GET",at("lop",f.khoaA),f.a,null);schema("PageLopDTO",c.body());
+        assertThat(c.body().path("totalElements").asLong()).isGreaterThanOrEqualTo(3);
+        assertThat(c.body().path("items").findValuesAsText("maLop")).contains(f.lopA1,f.lopA2);
+        c.body().path("items").forEach(row->assertThat(row.has("chuongTrinh")).isFalse());
         var last=call("GET",at("lop",f.khoaA)+"&page=100&size=25",f.a,null);assertThat(last.body().path("items").size()).isZero();assertThat(last.body().path("totalElements").asLong()).isGreaterThanOrEqualTo(3);
     }
     @Test void lecturerScopeAndMappingAreExplicitAndUnknownFacultyFieldRejected()throws Exception{

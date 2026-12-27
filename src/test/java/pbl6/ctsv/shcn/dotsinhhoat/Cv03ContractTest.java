@@ -26,7 +26,7 @@ class Cv03ContractTest {
         assertThat(TemplateDictionary.CATALOG.nguonHeThong()).noneMatch(s->s.ma().equals("LINK_HOP"));
     }
     @Test void delayedRosterNeedsNeitherAcademicEvidenceNorSpecialClassName() {
-        var member=new SemesterAudienceResolver.Member(1,"SV1","Sinh viên",10,"L1","Lớp bổ sung",null,null,null,"TRE_TIEN_DO",null,null,null);
+        var member=new SemesterAudienceResolver.Member(1,"SV1","Sinh viên",10,"L1","Lớp bổ sung",null,null,null,"TRE_TIEN_DO");
         var projection=SemesterAudienceResolver.resolve(List.of(),List.of(member));
         assertThat(projection.members()).singleElement().extracting(SemesterAudienceResolver.Resolved::verification).isEqualTo("DU_CAN_CU_NGUON");
         assertThat(projection.groups().khoaHoc()).isEmpty();

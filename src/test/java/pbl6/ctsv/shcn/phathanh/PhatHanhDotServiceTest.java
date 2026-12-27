@@ -47,10 +47,45 @@ class PhatHanhDotServiceTest {
   when(roles.findActiveClassPresidentsByClasses(eq("2610"),any())).thenReturn(Map.of("L1",List.of(president(60))));
   when(writer.write(anyLong(),anyLong(),any(),any(),anyString(),anyString(),anyString(),anyString(),any())).thenReturn(80L);
  }
+ @Test void changedSemesterScopeBlocksBeforeResolvingOrNotifyingRecipients(){
+  when(dots.audienceChanged(eq(7L),anyLong())).thenReturn(true);
+  var check=service.check(principal,()->7);
+  assertThat(check.duocPhatHanh()).isFalse();
+  assertThat(check.lyDo()).containsExactly("SHCN_PHAM_VI_LOP_DA_THAY_DOI");
+  assertThat(check.lopLoi()).isEmpty();
+  fails("SHCN_PHAM_VI_LOP_DA_THAY_DOI",()->service.publish(principal,()->7,()->version));
+  verifyNoInteractions(roles,audience);verify(repo,never()).lockTemplate(anyLong(),any());
+ }
  void fails(String code,org.assertj.core.api.ThrowableAssert.ThrowingCallable call){assertThatThrownBy(call).isInstanceOfSatisfying(PhatHanhFailure.class,e->assertThat(e.code()).isEqualTo(code));verifyNoInteractions(writer);}
  @Test void CV10_UNIT_01_readyIsReadOnly(){var r=service.check(principal,()->7);assertThat(r.duocPhatHanh()).isTrue();assertThat(r.lopLoi()).isEmpty();verifyNoInteractions(writer);}
  @Test void CV10_UNIT_02_teacherAccountMissingBlocksAllWrites(){when(repo.classes(7)).thenReturn(List.of(row("L1",null)));fails("SHCN_THIEU_TAI_KHOAN_PHAT_HANH",()->service.publish(principal,()->7,()->version));var r=service.check(principal,()->7);assertThat(r.lopLoi().getFirst().thieuTaiKhoanGvcn()).isTrue();verify(repo,never()).lockTemplate(anyLong(),any());}
- @Test void CV10_UNIT_03_missingPresidentBlocks(){when(roles.findActiveClassPresidentsByClasses(anyString(),any())).thenReturn(Map.of());fails("SHCN_THIEU_TAI_KHOAN_PHAT_HANH",()->service.publish(principal,()->7,()->version));}
+ @Test void CV10_UNIT_03_missingPresidentWarnsButPublishesToExistingRecipients(){
+  when(roles.findActiveClassPresidentsByClasses(anyString(),any())).thenReturn(Map.of());
+  var student=new SemesterAudienceResolver.Member(170,"SV70","Sinh viên",40,"L1","Lớp 1",1L,"K26","2026","THUONG");
+  when(audience.projection("2610")).thenReturn(SemesterAudienceResolver.resolve(List.of(student),List.of()));
+  when(repo.studentAccounts(any())).thenReturn(Map.of(170L,70L));
+  var check=service.check(principal,()->7);
+  assertThat(check.duocPhatHanh()).isTrue();assertThat(check.lyDo()).isEmpty();
+  assertThat(check.lopLoi()).singleElement().satisfies(issue->{
+   assertThat(issue.thieuTaiKhoanLopTruong()).isTrue();
+   assertThat(issue.thieuTaiKhoanGvcn()).isFalse();
+  });
+  var result=service.publish(principal,()->7,()->version);
+  assertThat(result.trangThai()).isEqualTo("DA_PHAT_HANH");
+  assertThat(result.soNguoiNhan()).isEqualTo(2);
+  verify(writer).write(eq(7L),eq(31L),any(),
+    eq(List.of(new Recipient(50,"GVCN"),new Recipient(70,"SINH_VIEN"))),
+    anyString(),anyString(),anyString(),anyString(),any());
+ }
+ @Test void missingPresidentWarningDoesNotBypassAnUnsignedNotice(){
+  when(roles.findActiveClassPresidentsByClasses(anyString(),any())).thenReturn(Map.of());
+  when(repo.verifiedNotice(7)).thenReturn(false);
+  var check=service.check(principal,()->7);
+  assertThat(check.duocPhatHanh()).isFalse();
+  assertThat(check.lyDo()).containsExactly("SHCN_THONG_BAO_CHUA_DUYET_KY");
+  assertThat(check.lopLoi()).singleElement().satisfies(issue->assertThat(issue.thieuTaiKhoanLopTruong()).isTrue());
+  fails("SHCN_THONG_BAO_CHUA_DUYET_KY",()->service.publish(principal,()->7,()->version));
+ }
  @Test void CV10_UNIT_04_duplicatePresidentBlocks(){when(roles.findActiveClassPresidentsByClasses(anyString(),any())).thenReturn(Map.of("L1",List.of(president(60),president(61))));fails("SHCN_THIEU_TAI_KHOAN_PHAT_HANH",()->service.publish(principal,()->7,()->version));assertThat(service.check(principal,()->7).lopLoi().getFirst().trungLopTruong()).isTrue();}
  @Test void CV10_UNIT_05_unsignedAndUnverifiedNotPublished(){when(root.getTrangThai()).thenReturn("NHAP");fails("STATE_CONFLICT",()->service.publish(principal,()->7,()->version));when(root.getTrangThai()).thenReturn("DA_DUYET_KY");when(repo.verifiedNotice(7)).thenReturn(false);fails("SHCN_THONG_BAO_CHUA_DUYET_KY",()->service.publish(principal,()->7,()->version));}
  @Test void CV10_UNIT_06_emptyOrIncompleteScheduleBlocked(){when(repo.classes(7)).thenReturn(List.of());fails("SHCN_CHUA_DU_LICH_HOP",()->service.publish(principal,()->7,()->version));}
@@ -61,10 +96,10 @@ class PhatHanhDotServiceTest {
  @Test void CV10_UNIT_11_contentContainsScheduleAndNoPdfLink(){String content=ShcnNotificationWriter.content("Đợt 1","Học kỳ I",row("L1",50L),"Mẫu biên bản");assertThat(content).contains("Đợt 1","Học kỳ I","Lớp L1","2026-12-20","11–12","A101","Nguyễn Văn A","Mẫu biên bản").doesNotContain(".pdf","/tep/","thong-bao/");}
  @Test void CV10_UNIT_12_readRequiresGlobalCapability(){grant();fails("PERMISSION_DENIED",()->service.check(principal,()->7));verifyNoInteractions(dots);}
  @Test void CV10_UNIT_13_delayedStudentsUseReceivingClassDeduplicatePresidentAndCountMissingAccounts(){
-  var old=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",41,"OLD","Lớp cũ",1L,"K26","2026","THUONG","0","0","0");
-  var moved=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO",null,null,null);
-  var student=new SemesterAudienceResolver.Member(170,"SV70","Sinh viên",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO",null,null,null);
-  var missing=new SemesterAudienceResolver.Member(180,"SV80","Chưa có IAM",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO",null,null,null);
+  var old=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",41,"OLD","Lớp cũ",1L,"K26","2026","THUONG");
+  var moved=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO");
+  var student=new SemesterAudienceResolver.Member(170,"SV70","Sinh viên",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO");
+  var missing=new SemesterAudienceResolver.Member(180,"SV80","Chưa có IAM",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO");
   when(audience.projection("2610")).thenReturn(SemesterAudienceResolver.resolve(List.of(old),List.of(moved,student,missing)));
   when(repo.studentAccounts(any())).thenReturn(Map.of(160L,60L,170L,70L));
   var r=service.publish(principal,()->7,()->version);assertThat(r.soSinhVienChuaCoTaiKhoan()).isEqualTo(1);assertThat(r.soNguoiNhan()).isEqualTo(3);

@@ -14,17 +14,18 @@ public class ShcnParticipantAccessConfiguration {
       pbl6.ctsv.foundation.api.StaffReferenceSource staff,Environment env){
       return new ShcnFacultyHeadSource(jdbc,gate,staff,env.getProperty("ctsv.shcn.phan-cong-khoa.source-code"));
     }
-    @Bean ShcnFacultyAccess shcnFacultyAccess(ShcnFacultyHeadSource heads,pbl6.ctsv.foundation.api.FoundationAuthzPort authz){return new ShcnFacultyAccess(heads,authz);}
+    @Bean ShcnSecretarySource shcnSecretarySource(JdbcTemplate jdbc,pbl6.ctsv.foundation.api.FoundationSyncReadPort gate,ObjectMapper json,Environment env){return new DevShcnSecretarySource(jdbc,gate,json,env,java.time.Clock.systemUTC());}
+    @Bean ShcnFacultyAccess shcnFacultyAccess(ShcnFacultyHeadSource heads,pbl6.ctsv.foundation.api.FoundationAuthzPort authz,ShcnSecretarySource secretaries){return new ShcnFacultyAccess(heads,authz,secretaries);}
     @Bean ShcnParticipantPresence shcnParticipantPresence(JdbcTemplate jdbc,ShcnParticipantRolePort roles,Environment env,pbl6.ctsv.foundation.api.FoundationSyncReadPort gate){
       return new ShcnParticipantPresence(jdbc,roles,env.getProperty("ctsv.shcn.phan-cong-khoa.source-code"),gate);
     }
-    @Bean ShcnParticipantAuthorization shcnParticipantAuthorization(pbl6.ctsv.foundation.api.FoundationAuthzPort authz,ShcnParticipantPresence presence){
-      return new ShcnParticipantAuthorization(authz,presence);
+    @Bean ShcnParticipantAuthorization shcnParticipantAuthorization(pbl6.ctsv.foundation.api.FoundationAuthzPort authz,ShcnParticipantPresence presence,ShcnFacultyAccess faculty){
+      return new ShcnParticipantAuthorization(authz,presence,faculty);
     }
-    @Bean ShcnContextualRoleContributor shcnContextualRoleContributor(ShcnParticipantPresence participants,ShcnFacultyHeadSource heads,org.springframework.transaction.PlatformTransactionManager tx){return new ShcnContextualRoleContributor(participants,heads,tx);}
+    @Bean ShcnContextualRoleContributor shcnContextualRoleContributor(ShcnParticipantPresence participants,ShcnFacultyHeadSource heads,org.springframework.transaction.PlatformTransactionManager tx,ShcnSecretarySource secretaries){return new ShcnContextualRoleContributor(participants,heads,tx,secretaries);}
     @Bean ShcnManagementAccess shcnManagementAccess(pbl6.ctsv.foundation.api.FoundationAuthzPort authz){return new ShcnManagementAccess(authz);}
-    @Bean ShcnParticipantRolePort shcnParticipantRolePort(JdbcTemplate jdbc,ObjectMapper json,Environment env) {
+    @Bean ShcnParticipantRolePort shcnParticipantRolePort(JdbcTemplate jdbc,ObjectMapper json,Environment env,ShcnFacultyAccess faculty) {
         return new JdbcShcnParticipantRoleAdapter(jdbc,json,
-            env.getProperty("ctsv.shcn.phan-cong-khoa.source-code"),env.getProperty("ctsv.auth.issuer"));
+            env.getProperty("ctsv.shcn.phan-cong-khoa.source-code"),env.getProperty("ctsv.auth.issuer"),faculty);
     }
 }

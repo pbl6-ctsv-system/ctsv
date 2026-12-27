@@ -56,9 +56,9 @@ abstract class TongHopHttpSupport {
         client=HttpClient.newBuilder().sslContext(KEYS.tls).connectTimeout(Duration.ofSeconds(10)).build();
         if(SEEDED.compareAndSet(false,true)){
             provider=id("INSERT dbo.he_thong_ngoai(ma,ten,loai_he_thong,dang_hoat_dong) VALUES(?,N'Synthetic SHCN source',N'SIS',1)",SOURCE);
-            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa A',N'khoa',1,?)",A,provider);
-            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa B',N'khoa',1,?)",B,provider);
-            jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'Lớp thường',?,?,1),(?,N'Lớp rèn luyện',?,?,1)",L1,facultyA,provider,L2,facultyB,provider);
+            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id,ma_bo_phan_nguon) VALUES(?,N'Khoa A',N'khoa',1,?,N'199')",A,provider);
+            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id,ma_bo_phan_nguon) VALUES(?,N'Khoa B',N'khoa',1,?,N'199')",B,provider);
+            jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon,hinh_thuc_dao_tao_nguon,lop_ghep_nguon) VALUES(?,N'Lớp thường',?,?,1,N'HT1',N'0'),(?,N'Lớp rèn luyện',?,?,1,N'HT1',N'1')",L1,facultyA,provider,L2,facultyB,provider);
             id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,don_vi_nguon_id) VALUES(?,N'Giảng viên thử nghiệm A',?,?)",GV,provider,facultyA);
             id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,don_vi_nguon_id) VALUES(?,N'Giảng viên thử nghiệm B',?,?)",GV+"B",provider,facultyB);
             cv=actor("shcn_chuyen_vien",null,"SHCN",List.of("read","prepare","submit"));pp=actor("shcn_pho_phong",null,"SHCN",List.of("read","confirm"));bgh=actor("shcn_pho_hieu_truong",null,"SHCN",List.of("read","sign"));
@@ -81,7 +81,12 @@ abstract class TongHopHttpSupport {
         for(String suffix:permissions){String capability="shcn.phanCongTongHop."+suffix;Long count=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.VaiTro_ChucNang e JOIN dbo.ChucNang c ON c.ID=e.ChucNangID WHERE e.VaiTroID=? AND c.MaChucNang=?",Long.class,aid,capability);assertThat(count).as("V70 catalog must contain "+capability).isEqualTo(1);}
         return new Actor(user,account,KEYS.token(account,0,Instant.now()));
     }
-    String year(){String y="Y"+UUID.randomUUID().toString().substring(0,12);jdbc.update("INSERT dbo.hoc_ky(ma,ten,he_thong_nguon_id,nam_hoc_nguon,dang_hien_dien_nguon) VALUES(?,N'Synthetic semester',?,?,1)",y,provider,y);return y;}
+    String year(){
+        String y="Y"+UUID.randomUUID().toString().substring(0,12);
+        jdbc.update("INSERT dbo.hoc_ky(ma,ten,he_thong_nguon_id,nam_hoc_nguon,dang_hien_dien_nguon) VALUES(?,N'Synthetic semester',?,?,1)",y,provider,y);
+        pbl6.ctsv.shcn.SemesterRosterFixture.addMembers(jdbc,provider,y);
+        return y;
+    }
     long facultyDraft(String faculty,String year,String cls){
         long root=id("INSERT shcn.shcn_danh_sach_phan_cong_khoa(ma_khoa,nam_hoc,phien_ban,trang_thai,hieu_luc_tu,ma_nguoi_lap,ngay_tao,ngay_cap_nhat) VALUES(?,?,1,'NHAP',SYSUTCDATETIME(),?,SYSUTCDATETIME(),SYSUTCDATETIME())",faculty,year,head.account().toString());
         jdbc.update("INSERT shcn.shcn_phan_cong_gvcn_khoa(ma_danh_sach_khoa,ma_lop,ma_giao_vien,ngay_tao,ngay_cap_nhat) VALUES(?,?,?,SYSUTCDATETIME(),SYSUTCDATETIME())",root,cls,B.equals(faculty)?GV+"B":GV);return root;

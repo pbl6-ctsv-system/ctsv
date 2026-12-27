@@ -94,11 +94,11 @@ class ShcnPhase2RbacAndAccessIT {
     private record Fixture(long source,long semester,String semesterCode,long faculty,long normalClass,long remedialClass,String normalCode,String remedialCode,JdbcShcnParticipantRoleAdapter adapter){}
     private Fixture fixture(){
         String key=key();long src=insert("INSERT dbo.he_thong_ngoai(ma,ten,loai_he_thong,dang_hoat_dong) VALUES(?,N'P202 synthetic',N'SIS',1)",key);
-        long faculty=insert("INSERT dbo.don_vi(ma,ten,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 faculty',?,1)",key,src);
+        long faculty=insert("INSERT dbo.don_vi(ma,ten,he_thong_nguon_id,dang_hien_dien_nguon,ma_bo_phan_nguon) VALUES(?,N'P202 faculty',?,1,N'199')",key,src);
         long ky=insert("INSERT dbo.hoc_ky(ma,ten,nam_hoc_nguon,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 semester',N'2098-2099',?,1)",key,src);
         String normal=key+"-A",remedial=key+"-RL";
-        long a=insert("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 class',?,?,1)",normal,faculty,src);
-        long b=insert("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 remedial',?,?,1)",remedial,faculty,src);
+        long a=insert("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon,hinh_thuc_dao_tao_nguon) VALUES(?,N'P202 class',?,?,1,N'HT1')",normal,faculty,src);
+        long b=insert("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon,lop_ghep_nguon) VALUES(?,N'P202 remedial',?,?,1,N'1')",remedial,faculty,src);
         return new Fixture(src,ky,key,faculty,a,b,normal,remedial,new JdbcShcnParticipantRoleAdapter(jdbc,new ObjectMapper(),key,ISSUER));
     }
     private record Actor(long user,UUID account){}
@@ -113,7 +113,9 @@ class ShcnPhase2RbacAndAccessIT {
         return new Actor(user,account);
     }
     private long student(Fixture f,Actor actor){
-        return insert("INSERT dbo.sinh_vien(mssv,ho_ten,nguoi_dung_id,lop_hien_tai_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 student',?,?,?,1)",key(),actor.user,f.normalClass,f.source);
+        long id=insert("INSERT dbo.sinh_vien(mssv,ho_ten,nguoi_dung_id,lop_hien_tai_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 student',?,?,?,1)",key(),actor.user,f.normalClass,f.source);
+        jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(he_thong_nguon_id,sinh_vien_id,hoc_ky_id,hp_dang_ky,dang_hien_dien_nguon) VALUES(?,?,?,1,1)",f.source,id,f.semester);
+        return id;
     }
     private long staff(Fixture f,Actor actor,String code){
         return insert("INSERT dbo.can_bo(ma_cb,ho_ten,dia_chi_email,nguoi_dung_id,he_thong_nguon_id) VALUES(?,N'P202 staff',?,?,?)",code,code+"@example.invalid",actor.user,f.source);
@@ -163,6 +165,12 @@ class ShcnPhase2RbacAndAccessIT {
         var f=fixture();var a=actor();long sv=student(f,a);
         jdbc.update("INSERT dbo.phan_lop_ren_luyen(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,lop_ren_luyen_id,dang_hien_dien_nguon) VALUES(?,?,?,?,?,1)",f.source,key(),f.semester,sv,f.remedialClass);
         assertThat(f.adapter.resolveStudentClass(a.user,f.semesterCode).orElseThrow().maLop()).isEqualTo(f.remedialCode);
+    });}
+    @Test void combinedClassCannotBypassAcademicEligibility(){rollback(()->{
+        var f=fixture();var a=actor();long sv=student(f,a);
+        jdbc.update("INSERT dbo.phan_lop_ren_luyen(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,lop_ren_luyen_id,dang_hien_dien_nguon) VALUES(?,?,?,?,?,1)",f.source,key(),f.semester,sv,f.remedialClass);
+        jdbc.update("UPDATE dbo.du_lieu_hoc_vu_dong_bo SET hp_dang_ky=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",sv,f.semester);
+        assertThat(f.adapter.resolveStudentClass(a.user,f.semesterCode)).isEmpty();
     });}
     @Test void roleWithoutLinkedStudentNeverConfersClassPresidency(){rollback(()->{
         var f=fixture();var a=actor();grant(a,"shcn_lop_truong",null,false);

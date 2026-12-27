@@ -1,5 +1,7 @@
 package pbl6.ctsv.shcn.dotsinhhoat.repository;
 
+import pbl6.ctsv.shcn.shared.roster.SemesterRosterSql;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.time.*;
@@ -61,6 +63,10 @@ public class DotRepository {
         if(changed!=1)throw new DotFailure(409,"VERSION_CONFLICT");em.clear();return find(id,false);
     }
     private List<DoiTuongApDung> audienceRows(long id){return em.createQuery("select a from DoiTuongApDung a where a.maDot=:id order by a.id",DoiTuongApDung.class).setParameter("id",id).getResultList();}
+    public boolean audienceChanged(long dot,long source){
+        tx();
+        return !Boolean.FALSE.equals(jdbc.queryForObject(SemesterRosterSql.ROUND_CHANGED,Boolean.class,source,dot,dot,dot));
+    }
     public List<DoiTuong> audiences(long id){tx();return audienceRows(id).stream().map(DoiTuongApDung::dto).toList();}
     public void requireNotScheduling(long id){
         tx();if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_lich_hop_lop WITH(UPDLOCK,HOLDLOCK) WHERE ma_dot=? AND trang_thai_xep_lich='DANG_XEP_LICH') THEN 1 ELSE 0 END",Boolean.class,id)))throw new DotFailure(409,"SHCN_DANG_XEP_LICH");

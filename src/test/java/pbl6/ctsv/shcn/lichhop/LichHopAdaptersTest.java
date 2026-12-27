@@ -6,6 +6,7 @@ import java.time.*;
 import java.util.*;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.*;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pbl6.ctsv.shcn.lichhop.adapter.*;
@@ -47,6 +48,29 @@ class LichHopAdaptersTest {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(false);
         assertThatThrownBy(() -> teachers().loadBusySlots("2610", Set.of("GV1"), saturday, saturday))
             .isInstanceOf(SchedulingDataFailure.class).extracting("code").isEqualTo("SHCN_THIEU_DU_LIEU_LOP_HOC_PHAN");
+        verify(jdbc, never()).query(contains("dbo.lich_su_dung_phong"), any(RowMapper.class), any(Object[].class));
+    }
+
+    @Test void availabilityAndReadinessUseTheSameSyncedSemesterAndStaff() {
+        var until = saturday.plusDays(2);
+        teachers().loadBusySlots("2520", Set.of("GV1"), saturday, until);
+        var readiness = ArgumentCaptor.forClass(String.class);
+        var teaching = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(readiness.capture(), eq(Boolean.class), eq(9L), eq("2520"));
+        verify(jdbc).query(teaching.capture(), any(RowMapper.class), eq(9L), eq("2520"),
+                eq(saturday), eq(until), eq("[\"GV1\"]"));
+        for (String sql : List.of(readiness.getValue(), teaching.getValue())) {
+            assertThat(sql).doesNotContain("shcn.shcn_lop_hoc_phan")
+                .contains("dbo.lop_hoc_phan", "dbo.hoc_ky", "dbo.can_bo", "hk.id=lhp.hoc_ky_id", "cb.id=lhp.can_bo_id",
+                    "lhp.he_thong_nguon_id=?", "hk.ma=?", "hk.he_thong_nguon_id=lhp.he_thong_nguon_id",
+                    "cb.he_thong_nguon_id=lhp.he_thong_nguon_id", "lhp.dang_hien_dien_nguon=1",
+                    "hk.dang_hien_dien_nguon=1", "cb.dang_hien_dien_nguon=1", "cb.ma_cb");
+        }
+        assertThat(teaching.getValue()).contains("ls.he_thong_nguon_id=", "ls.dang_hien_dien_nguon=1",
+            "ls.ma_lop_hoc_phan_nguon COLLATE Latin1_General_100_BIN2", "ls.ngay_su_dung_nguon BETWEEN ? AND ?",
+            "ISNULL(ls.co_ngay_le_nguon,0)<>1");
+        verify(jdbc).query(contains("FROM shcn.shcn_lich_hop_lop"), any(RowMapper.class),
+            eq(saturday), eq(until), eq("[\"GV1\"]"));
     }
 
     @Test void nonStrictMissingDataWarnsAndStillReadsExistingShcnMeetings() {
@@ -74,15 +98,15 @@ class LichHopAdaptersTest {
         var teachers = new LinkedHashSet<String>();
         IntStream.range(0, 2500).forEach(i -> teachers.add("GV" + i));
         teachers().loadBusySlots("2610", teachers, saturday, saturday.plusDays(10));
-        var payload = org.mockito.ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).query(contains("JOIN shcn.shcn_lop_hoc_phan"), any(RowMapper.class), payload.capture());
+        var payload = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).query(contains("dbo.lich_su_dung_phong"), any(RowMapper.class), payload.capture());
         assertThat(payload.getValue()).hasSize(5);
         assertThat(json.readTree((String) payload.getValue()[4])).hasSize(2500);
         verify(jdbc, times(3)).query(anyString(), any(RowMapper.class), any(Object[].class));
     }
 
     @Test @SuppressWarnings("unchecked") void dirtySourcePeriodsAreSkippedWithoutBreakingOtherRows() throws Exception {
-        when(jdbc.query(contains("JOIN shcn.shcn_lop_hoc_phan"), any(RowMapper.class), any(Object[].class))).thenAnswer(call -> {
+        when(jdbc.query(contains("dbo.lich_su_dung_phong"), any(RowMapper.class), any(Object[].class))).thenAnswer(call -> {
             RowMapper<GvcnBusySlot> mapper = call.getArgument(1);
             var row = mock(ResultSet.class);
             when(row.getString("teacher_code")).thenReturn("GV1");

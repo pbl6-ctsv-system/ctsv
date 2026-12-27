@@ -28,7 +28,7 @@ public interface PhanCongTongHopReferencePort {
     Optional<SignerProfile> nguoiDung(long userId);
     List<String> namHoc();
     void kiemTraHocKy(String year,String semester);
-    List<LopThamChieu> lopHoatDong();
+    List<LopThamChieu> lopTheoHocKy(String year,String semester);
     List<DongTongHopLopDTO> boSungTen(List<DongTongHopLopDTO> rows);
-    Page<DongTongHopLopDTO> chiTietLop(long id,String faculty,pbl6.ctsv.shcn.phancongtonghop.validation.PhanCongTongHopRequests.PageQuery query);
+    Page<DongTongHopLopDTO> chiTietLop(long id,List<LopThamChieu> classes,String faculty,pbl6.ctsv.shcn.phancongtonghop.validation.PhanCongTongHopRequests.PageQuery query);
 }

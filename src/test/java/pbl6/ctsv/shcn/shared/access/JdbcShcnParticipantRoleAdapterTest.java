@@ -52,14 +52,22 @@ class JdbcShcnParticipantRoleAdapterTest {
         when(row.getString(5)).thenReturn("Synthetic student");
         when(row.getString(6)).thenReturn(null);
         when(row.getString(7)).thenReturn("L01");
-        when(jdbc.query(contains("u.dia_chi_email"), any(RowMapper.class), eq(1L), eq(2L), eq(1L),eq(2L),eq(1L),
-                eq(1L), anyString(), anyString())).thenAnswer(call ->
+        when(jdbc.query(argThat((String sql)->sql.contains("u.dia_chi_email")&&sql.contains("MAX(a.hp_dang_ky)>0")&&sql.contains("FROM eligible e")&&sql.contains("officer.hoc_ky_id=e.hoc_ky_id")&&sql.contains("officer.lop_id=e.class_id")), any(RowMapper.class), eq(1L), eq(2L), anyString(), anyString())).thenAnswer(call ->
                     List.of(call.getArgument(1, RowMapper.class).mapRow(row, 0)));
         var result = adapter("SIS").findActiveClassPresidentsByClasses("2610", List.of("L01"));
         assertThat(result.get("L01")).singleElement().satisfies(person -> {
             assertThat(person.userId()).isEqualTo(11L);
             assertThat(person.email()).isNull();
         });
+    }
+    @Test void aUserOutsideTheSemesterRosterGetsNoStudentOrPresidentAccess(){
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        when(jdbc.query(anyString(),any(RowMapper.class),eq("SIS"))).thenReturn(List.of(1L));
+        when(jdbc.query(anyString(),any(RowMapper.class),eq(1L),eq("2610"))).thenReturn(List.of(2L));
+        assertThat(adapter("SIS").resolveStudentClass(3,"2610")).isEmpty();
+        verify(jdbc).query(argThat((String sql)->sql.contains("FROM eligible e")
+            &&sql.contains("MAX(a.hp_dang_ky)>0")&&sql.contains("WHERE e.nguoi_dung_id=?")),
+            any(RowMapper.class),eq(1L),eq(2L),eq(3L));
     }
     @Test void participantBeanFollowsTheExistingModuleToggle(){
         var runner=new ApplicationContextRunner().withUserConfiguration(ShcnParticipantAccessConfiguration.class)

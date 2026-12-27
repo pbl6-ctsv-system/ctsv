@@ -41,6 +41,7 @@ public final class ThongBaoDotService {
  public String hash(Schedule schedule){try{return CaPdfPreflight.sha256(json.writeValueAsBytes(schedule));}catch(java.io.IOException e){throw new IllegalStateException("Cannot hash SHCN schedule",e);}}
  private DotSinhHoat writable(long dot){var root=dots.find(dot,true);if(!Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())||root.getNgayPhatHanh()!=null)throw conflict("STATE_CONFLICT");return root;}
  private Schedule ready(long dot){
+  if(dots.audienceChanged(dot,reference.sourceId()))throw conflict("SHCN_PHAM_VI_LOP_DA_THAY_DOI");
   var template=templates.find(dot);if(template==null||"DA_KHOA".equals(template.state()))throw conflict("SHCN_CHUA_CO_MAU_BIEN_BAN");validator.validateConfiguration(templates.sections(template.id()));
   var schedule=reference.schedule(dot);
   if(schedule.rows().isEmpty()||schedule.rows().stream().anyMatch(r->!"DA_XEP_LICH".equals(r.trangThai())||r.ngayHop()==null||r.tietDau()==null||r.tietCuoi()==null||r.tietDau()<1||r.tietCuoi()<r.tietDau()||!Set.of("ONLINE","OFFLINE").contains(r.hinhThuc())||"OFFLINE".equals(r.hinhThuc())&&(r.maPhong()==null||r.maPhong().isBlank())))throw conflict("SHCN_CHUA_DU_LICH_HOP");

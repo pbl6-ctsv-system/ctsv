@@ -1,4 +1,6 @@
-# SHCN-CV-10 — contract và API Catalog 1.0.0
+# SHCN-CV-10 — contract và API Catalog 1.1.0
+
+> Quyết định owner 27/12/2026. Thiếu tài khoản hoặc phân công Lớp trưởng là cảnh báo và vẫn cho phép phát hành. Thiếu tài khoản GVCN, trùng nhiều Lớp trưởng hoặc chưa đạt điều kiện duyệt ký, lịch, mẫu, phạm vi vẫn chặn. Danh sách `lopLoi` có thể khác rỗng khi `duocPhatHanh=true`.
 
 > Authz 23/12/2026. Phát hành kiểm `shcn.dot.publish`; đọc điều kiện/tiến độ kiểm `dot.manage` hoặc `dot.publish` qua FoundationAuthzPort. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
 
@@ -7,13 +9,13 @@ Nguồn: `NGHIEP_VU/TASKS_SHCN_PHA2.md`, task SHCN-CV-10, quyết định `1b=B`
 
 | Module | Resource | Operation | URL | Method | Capability/scope | Auth | Request | Concurrency | Response | Source |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SHCN | Đợt | Kiểm tra | `/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh` | GET | `shcn.dot.read` hoặc `shcn.dot.publish`, cấp trường | Bearer | Không body/query | Đọc nhất quán | 200 KiemTra | CV-10 §2,5 |
+| SHCN | Đợt | Kiểm tra | `/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh` | GET | `shcn.dot.manage` hoặc `shcn.dot.publish`, cấp trường | Bearer | Không body/query | Đọc nhất quán | 200 KiemTra | CV-10 §2,5 |
 | SHCN | Đợt | Phát hành | `/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh` | POST | `shcn.dot.publish`, cấp trường | Bearer | JSON `{expectedVersion}` | rowversion byte[8] Base64 canonical, khóa root + CAS | 200 PhatHanh | CV-10 §2,7 |
 | SHCN | Thông báo | Tiến độ | `/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao` | GET | `shcn.dot.read` hoặc `shcn.dot.publish`, cấp trường | Bearer | `maKhoa?`, `maLop?` | Đọc nhất quán | 200 TienDo | CV-10 §2,5 |
 
 `dotId` là số nguyên dương int64, ID ra JSON dạng string. `expectedVersion` lấy từ GET đợt hoặc kiểm tra phát hành; là token ứng dụng, không phải HTTP If-Match/ETag. Chỉ chấp nhận một key, query/body không khai báo bị 400; POST yêu cầu application/json UTF-8, trần 1MiB theo parser đợt hiện có. Filter code tối đa 32 ký tự theo DotRequests. Mọi response `Cache-Control: private, no-store`. Quyền kiểm trước parse/lookup; chỉ chấp nhận Foundation grant SHCN cấp trường còn hiệu lực, cùng tài khoản IAM giữ capability.
 
-`KiemTra = {dotId,version,trangThai,duocPhatHanh,lyDo: string[],tongSoLop,soSinhVienChuaCoTaiKhoan,lopLoi: [{maLop,tenLop,maKhoa,thieuTaiKhoanGvcn,thieuTaiKhoanLopTruong,trungLopTruong}]}`. GET trả 200 với các lý do chưa đủ điều kiện; không ghi dữ liệu. Điều kiện: DA_DUYET_KY, bản thông báo đã duyệt có request completed và artifact verified/cryptographic_verified, lịch đầy đủ không rỗng, mẫu NHAP hợp lệ, mọi lớp có tài khoản GVCN hoạt động và đúng một Lớp trưởng do participant port xác định đúng kỳ.
+`KiemTra = {dotId,version,trangThai,duocPhatHanh,lyDo: string[],tongSoLop,soSinhVienChuaCoTaiKhoan,lopLoi: [{maLop,tenLop,maKhoa,thieuTaiKhoanGvcn,thieuTaiKhoanLopTruong,trungLopTruong}]}`. GET trả 200 với các lý do chưa đủ điều kiện; không ghi dữ liệu. Điều kiện: DA_DUYET_KY, bản thông báo đã duyệt có request completed và artifact verified/cryptographic_verified, lịch đầy đủ không rỗng, mẫu NHAP hợp lệ, mọi lớp có tài khoản GVCN hoạt động. Participant port xác định Lớp trưởng đúng kỳ. Thiếu Lớp trưởng chỉ cảnh báo, có nhiều Lớp trưởng vẫn chặn.
 
 `PhatHanh = {dotId,trangThai,ngayPhatHanh,maThongBaoPhatHanh,soThongBao,soNguoiNhan,soSinhVienChuaCoTaiKhoan}`. Một transaction SERIALIZABLE khóa root UPDLOCK,HOLDLOCK, so phiên bản, đọc lại điều kiện/tài khoản, khóa mẫu, ghi thông báo/đối tượng/người nhận, CAS đợt, append audit. Bất kỳ lỗi nào rollback toàn bộ. Replay/đồng thời trả 409, không nhân bản thông báo. Không có hủy phát hành.
 

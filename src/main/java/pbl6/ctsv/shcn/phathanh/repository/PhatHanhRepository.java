@@ -14,7 +14,7 @@ public class PhatHanhRepository {
  private final EntityManager em;private final JdbcTemplate jdbc;private final ObjectMapper json;private final String sourceCode,issuer;
  public PhatHanhRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,String sourceCode,String issuer){this.em=em;this.jdbc=jdbc;this.json=json;this.sourceCode=sourceCode;this.issuer=issuer;}
  private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN publishing needs a transaction");em.flush();}
- private long source(){
+ public long source(){
   tx();if(sourceCode==null||sourceCode.isBlank()||issuer==null||issuer.isBlank())throw PhatHanhFailure.unavailable();
   var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND loai_he_thong=N'SIS' AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);
   if(ids.size()!=1)throw PhatHanhFailure.unavailable();return ids.getFirst();

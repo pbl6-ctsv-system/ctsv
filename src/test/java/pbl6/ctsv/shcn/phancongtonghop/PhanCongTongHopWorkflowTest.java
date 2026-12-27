@@ -71,7 +71,7 @@ class PhanCongTongHopWorkflowTest {
         when(root.getMaDanhSachTruoc()).thenReturn(null);
         when(root.getTrangThai()).thenAnswer(a->state.get());when(root.getMaNguoiTongHop()).thenReturn(writer.accountId());when(root.getNgayTao()).thenReturn(OffsetDateTime.now(CLOCK));when(root.getNgayCapNhat()).thenReturn(OffsetDateTime.now(CLOCK));
         when(repo.lock(1)).thenReturn(Optional.of(root));when(repo.currentSources(anyString())).thenReturn(sources);when(repo.sources(1)).thenReturn(sources);
-        when(ref.lopHoatDong()).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A")));
+        when(ref.lopTheoHocKy(anyString(),nullable(String.class))).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A")));
         when(repo.lines(anyCollection())).thenReturn(lines);when(ref.boSungTen(anyList())).thenAnswer(a->a.getArgument(0));
         when(repo.document(root)).thenReturn(Optional.empty());when(pdf.render(any())).thenAnswer(a->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();return new byte[]{1,2,3};});
         when(files.store(any(),eq(5L),any(),any())).thenAnswer(a->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});
@@ -79,6 +79,34 @@ class PhanCongTongHopWorkflowTest {
         doAnswer(a->{state.set("CHO_PHO_PHONG_XAC_NHAN");return null;}).when(repo).submit(eq(1L),any(),any(),any());
         service=new PhanCongTongHopService(manager,identity,ref,repo,files,pdf,CLOCK,new ObjectMapper());
         approval=new PhanCongTongHopApprovalService(service,repo,signing,new PhanCongSigningOptions(env),files,CLOCK);
+    }
+    @Test void pdfExcludesRowsOutsideTheSelectedClassScope(){
+        when(root.getNamHoc()).thenReturn("2025-2026");
+        when(root.getMaHocKy()).thenReturn("2520");
+        when(repo.lines(anyCollection())).thenReturn(List.of(lines.getFirst(),new DongTongHopLopDTO("12","A","Khoa A","FUTURE","Lớp kỳ khác","GV2","Giảng viên 2",null)));
+        service.xemTruoc(principal,1,this::cmd);
+        verify(pdf).render(argThat(spec->spec.maHocKy().equals("2520")&&spec.rows().size()==1&&spec.rows().getFirst().maLop().equals("L1")));
+    }
+    @Test void detailPassesSavedSemesterToSourceScope(){
+        when(root.getNamHoc()).thenReturn("2025-2026");when(root.getMaHocKy()).thenReturn("2520");
+        var result=service.chiTiet(writer,1);
+        assertThat(result.tongSoLopToanTruong()).isEqualTo(1);assertThat(result.cacLopThieu()).isEmpty();
+        verify(ref).lopTheoHocKy("2025-2026","2520");
+    }
+    @Test void aSourceClassWithoutAShcnAssignmentRemainsMissingInSelectedSemester(){
+        when(ref.lopTheoHocKy("2025-2026","2520")).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A"),new LopThamChieu("L2","Chưa có GVCN","A","Khoa A")));
+        var result=service.tinhHinh("2025-2026","2520");
+        assertThat(result.tongSoLopToanTruong()).isEqualTo(2);assertThat(result.soLopDaPhanCong()).isEqualTo(1);
+        assertThat(result.cacKhoa().getFirst().cacLopThieu()).containsExactly("L2");assertThat(result.duDieuKienTrinh()).isFalse();
+    }
+    @Test void emptySemesterNeverFallsBackToCurrentClassCatalogOrAnnualAssignments(){
+        when(ref.lopTheoHocKy("2025-2026","2521")).thenReturn(List.of());
+        var result=service.tinhHinh("2025-2026","2521");
+        assertThat(result.tongSoLopToanTruong()).isZero();assertThat(result.soLopDaPhanCong()).isZero();assertThat(result.duDieuKienTrinh()).isFalse();
+    }
+    @Test void changingDraftSemesterResynchronizesOnlyItsRelevantFaculties(){
+        service.luu(writer,1,new Lenh(token,"2620",null,null));
+        verify(ref).lopTheoHocKy("2026-2027","2620");verify(repo).sync(1,sources);
     }
     void waiting(){
         state.set("CHO_PHO_PHONG_XAC_NHAN");when(ref.quyen(any())).thenReturn(deputy);
@@ -112,7 +140,7 @@ class PhanCongTongHopWorkflowTest {
         previewDocument();when(files.describe(90)).thenAnswer(a->{when(root.getGhiChu()).thenReturn("Nội dung mới");return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});
         assertThatThrownBy(()->service.trinh(principal,1,this::cmd)).hasMessage("VERSION_CONFLICT");verify(repo,never()).submit(anyLong(),any(),any(),any());
     }
-    @Test void newActiveClassDuringUploadBlocksCommit(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.lopHoatDong()).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A"),new LopThamChieu("L2","Lớp 2","A","Khoa A")));return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).isInstanceOf(PhanCongTongHopFailure.class);verify(repo,never()).createDocument(any(),anyLong(),anyLong(),any(),any());}
+    @Test void newActiveClassDuringUploadBlocksCommit(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.lopTheoHocKy(anyString(),nullable(String.class))).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A"),new LopThamChieu("L2","Lớp 2","A","Khoa A")));return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).isInstanceOf(PhanCongTongHopFailure.class);verify(repo,never()).createDocument(any(),anyLong(),anyLong(),any(),any());}
     @Test void changedTeacherDisplayNameDuringRenderRejectsMismatchedPdf(){when(pdf.render(any())).thenAnswer(a->{when(ref.boSungTen(anyList())).thenReturn(List.of(new DongTongHopLopDTO("11","A","Khoa A","L1","Lớp 1","GV1","Tên đã cập nhật",null)));return new byte[]{1};});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("VERSION_CONFLICT");verify(repo,never()).submit(anyLong(),any(),any(),any());}
     @Test void capabilityRevokedDuringUploadIsRechecked(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.quyen(any())).thenReturn(deputy);return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("PERMISSION_DENIED");verify(repo,never()).submit(anyLong(),any(),any(),any());}
     @Test void staleTokenDoesNotRenderOrUpload(){when(root.getPhienBanGhi()).thenReturn(new byte[]{1,0,0,0,0,0,0,0});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("VERSION_CONFLICT");verifyNoInteractions(pdf,files);}

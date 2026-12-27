@@ -22,11 +22,10 @@ public interface PhanCongKhoaFoundationPort {
     PhamViDTO phamVi(Actor actor);
     List<String> namHoc();
     boolean maLuuDuoc(String value);
-    Page<ChuongTrinhDTO> chuongTrinh(Khoa khoa,PageQuery query);
-    Page<LopDTO> lop(Khoa khoa,Long chuongTrinhId,PageQuery query);
+    Page<LopDTO> lop(Khoa khoa,String year,PageQuery query);
     Page<GiangVienDTO> giangVien(Khoa khoa,PageQuery query);
     Map<String,LopDTO> lopTheoMa(Khoa khoa,Collection<String> codes);
     Map<String,GiangVienDTO> giangVienTheoMa(Khoa khoa,Collection<String> codes);
     boolean trungMaLopTheoCollation(List<String> codes);
-    List<LopDTO> tatCaLopHoatDong(Khoa khoa);
+    List<LopDTO> tatCaLopHoatDong(Khoa khoa,String year);
 }

@@ -30,7 +30,7 @@ class PhanCongKhoaContractTest {
     }
     @Test void publicDtoFieldsMatchTheContractAndNoFacultySigningStateRemains()throws Exception {
         var schemas=contract().path("components").path("schemas");
-        var mapping=Map.of(NamHocDTO.class,"NamHocDTO",KhoaDTO.class,"KhoaDTO",DanhSachDTO.class,"DanhSachDTO",TrangDanhSachDTO.class,"PageDanhSachTomTatDTO");
+        var mapping=Map.of(NamHocDTO.class,"NamHocDTO",KhoaDTO.class,"KhoaDTO",DanhSachDTO.class,"DanhSachDTO",TrangDanhSachDTO.class,"PageDanhSachTomTatDTO",LopDTO.class,"LopDTO");
         for(var entry:mapping.entrySet()){
             var actual=Arrays.stream(entry.getKey().getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).toList();
             var expected=new ArrayList<String>();schemas.path(entry.getValue()).path("properties").fieldNames().forEachRemaining(expected::add);

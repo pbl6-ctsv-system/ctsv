@@ -2,6 +2,8 @@ import { systemAccountUrl } from '../shared/authz/adminPaths.mjs';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
+import {accountDisplayName} from './layouts/account-display-name.mjs';
+import {AuthzRevisionContext} from '../shared/authz/AuthzRevisionContext';
 import { HomePage } from './pages/HomePage';
 import { useShcnNavigation } from '../features/shcn/navigation';
 import {
@@ -627,9 +629,9 @@ function AccountWorkspace({
   })();
 
   return (
-    <AppShell
+    <AuthzRevisionContext.Provider value={authzState.snapshot?.authzRevision ?? ''}><AppShell
       username={me.username}
-      displayName={me.displayName ?? me.username}
+      displayName={accountDisplayName(me.username,me.displayName,authzState.snapshot?.identity.fullName)}
       busy={auth.busy}
       onChangePassword={() => setChangingPassword(true)}
       onLogout={async () => {
@@ -683,7 +685,7 @@ function AccountWorkspace({
         </div>
       )}
       {content}
-    </AppShell>
+    </AppShell></AuthzRevisionContext.Provider>
   );
 }
 

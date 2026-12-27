@@ -37,8 +37,10 @@ class DotServiceTest {
  final LocalTx manager=new LocalTx();final DotService service=new DotService(manager,access,reference,repository,clock,templates,rights);
  @BeforeEach void setup(){
   when(access.identify(principal,true)).thenReturn(identity);grant("shcn.dot.manage");when(reference.semester("0010")).thenReturn(new HocKyDTO("0010","Học kỳ 1","2026-2027"));when(reference.semesterName("0010")).thenReturn("Học kỳ 1");
-  var m=new SemesterAudienceResolver.Member(1,"SV1","Sinh viên",10,"L1","Lớp 1",23L,"2023","2023","THUONG","0","0","0",23L,"102","Khoa A",null,null);
-  when(reference.projection("0010")).thenReturn(SemesterAudienceResolver.resolve(List.of(m),List.of()));
+  var m=new SemesterAudienceResolver.Member(1,"SV1","Sinh viên",10,"L1","Lớp 1",23L,"2023","2023","THUONG",23L,"102","Khoa A",null,null);
+  var projection=SemesterAudienceResolver.resolve(List.of(m),List.of());
+  when(reference.projection("0010")).thenReturn(projection);
+  when(reference.requireAudiences(eq("0010"),any())).thenReturn(projection);
   when(repository.activeAssignment("2026-2027")).thenReturn(4L);when(repository.assignmentClasses(4)).thenReturn(List.of(new PhanCongLop(14,"L1","GV1","102")));
   when(repository.audiences(7)).thenReturn(input.doiTuongApDung());when(repository.information(any())).thenReturn(new ThongTinDot(null,"2026-2027",1,1,0,0,false,true));
   when(repository.find(7,false)).thenAnswer(i->root());when(repository.find(7,true)).thenAnswer(i->root());when(repository.create(any(),anyLong(),any(),any())).thenAnswer(i->root());when(repository.update(anyLong(),any(),any(),any())).thenAnswer(i->root());
@@ -53,6 +55,13 @@ class DotServiceTest {
  @Test void readOnlyGrantCannotWrite(){grant("shcn.thongBaoDot.approveSign");assertFalse(service.execute(principal,Action.READ,a->1).canPrepare());fails("PERMISSION_DENIED",this::create);verify(repository,never()).create(any(),anyLong(),any(),any());}
  @Test void prepareIncludesRead(){grant("shcn.dot.manage");assertEquals(2,service.execute(principal,Action.READ,a->2).value());}
  @Test void semesterOnlyCannotAccessGroups(){grant("shcn.phanCongTongHop.manage");fails("PERMISSION_DENIED",()->service.execute(principal,Action.PREPARE,a->1));}
+ @Test void annualAssignmentOutsideTheSelectedSemesterCannotBlockOrEnterTheRound(){
+  var selected=new PhanCongLop(14,"L1","GV1","102");
+  when(repository.assignmentClasses(4)).thenReturn(List.of(selected,
+      new PhanCongLop(15,"OLD","GV2","101"),new PhanCongLop(16,"OLD","GV3","102")));
+  assertEquals(1,create().tongSoLop());
+  verify(repository).synchronize(eq(7L),any(),any(),eq(java.util.Map.of("L1",selected)),any());
+ }
  @Test void revocationTakesEffectOnNextRequest(){service.execute(principal,Action.READ,a->1);grant();fails("PERMISSION_DENIED",()->service.execute(principal,Action.READ,a->1));}
  @Test void createPinsActiveAssignmentSynchronizesAndBuildsDefaultTemplate(){var out=create();assertEquals("NHAP",out.trangThai());assertEquals("4",out.maDanhSachPhanCongTongHop());assertEquals(1,out.phienBanPhanCongApDung());assertTrue(out.mauBienBanHopLe());assertEquals(1,out.tongSoLop());var order=inOrder(repository,templates);order.verify(repository).activeAssignment("2026-2027");order.verify(repository).requireNoOpenRound("0010");order.verify(repository).assignmentClasses(4);order.verify(repository).create(eq(input),eq(4L),eq(principal.accountId().toString()),any());order.verify(repository).synchronize(eq(7L),eq(input.doiTuongApDung()),any(),any(),any());order.verify(templates).saveWithRound(eq(7L),argThat(t->t.muc().size()==5),any());order.verify(repository).audit(31L,"SHCN_DOT_CREATE",7);}
  @Test void sourceFailureCannotWrite(){when(reference.semester(any())).thenThrow(DotFailure.unavailable());fails("DEPENDENCY_UNAVAILABLE",this::create);verify(repository,never()).create(any(),anyLong(),any(),any());assertEquals(1,manager.rollbacks);}

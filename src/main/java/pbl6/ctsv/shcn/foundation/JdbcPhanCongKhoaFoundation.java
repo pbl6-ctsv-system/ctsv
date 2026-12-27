@@ -1,5 +1,7 @@
 package pbl6.ctsv.shcn.foundation;
 
+import pbl6.ctsv.shcn.shared.roster.SemesterRosterSql;
+
 import java.sql.*;
 import java.util.*;
 import java.util.function.Function;
@@ -23,23 +25,13 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
     @Override public Actor quyen(FoundationAccess.Identity identity){
         transaction();return authority.assignments(identity);
     }
-    private OptionalLong optionalSource(){
-        if(settings.sourceCode()==null||settings.sourceCode().isBlank())return OptionalLong.empty();
-        var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());
-        return ids.size()==1?OptionalLong.of(ids.getFirst()):OptionalLong.empty();
-    }
-    private Integer countSelectableClasses(Khoa khoa,OptionalLong src){
-        if(src.isEmpty()||!khoa.dangHoatDong())return null;
-        var rows=jdbc.query(classSelect()+classFrom()+" ORDER BY l.id",(r,n)->classRow(r,khoa),khoa.id(),src.getAsLong());
-        return Math.toIntExact(rows.stream().filter(LopDTO::coTheChon).count());
-    }
     @Override public PhamViDTO phamVi(Actor actor){
         transaction();
         var counts=new HashMap<String,Integer>();actor.khoa().forEach(k->counts.merge(k.ma(),1,Integer::sum));
-        OptionalLong src=actor.khoa().isEmpty()?OptionalLong.empty():optionalSource();
         return new PhamViDTO(actor.khoa().stream().map(k->{
             String reason=!k.dangHoatDong()?"KHONG_DU_DIEU_KIEN":counts.get(k.ma())>1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(k.ma())?"MA_KHONG_PHU_HOP_SHCN":null;
-            Integer activeClasses=reason==null?countSelectableClasses(k,src):null;
+            // The authorization scope has no school year. The version list supplies its own denominator.
+            Integer activeClasses=null;
             return new KhoaDTO(Long.toString(k.id()),k.ma(),k.ten(),k.doc(),k.lap(),k.guiChuyenVien(),activeClasses,reason==null,reason);
         }).toList());
     }
@@ -70,42 +62,44 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         // SQL Server CHARINDEX(N'', value) is 0: an empty search must explicitly mean no filter.
         return "(?=N'' OR "+String.join(" OR ",Arrays.stream(columns).map(c->"CHARINDEX(?,COALESCE("+c+",N''))>0").toList())+")";
     }
-    @Override public Page<ChuongTrinhDTO> chuongTrinh(Khoa khoa,PageQuery query){
-        long src=source();
-        String from=" FROM dbo.chuong_trinh_dao_tao p WHERE p.he_thong_nguon_id=? AND p.dang_hien_dien_nguon=1 AND EXISTS(SELECT 1 FROM dbo.lop_sinh_hoat l WHERE l.chuong_trinh_dao_tao_id=p.id AND l.khoa_quan_ly_id=? AND l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1) AND "+search("p.ma","p.ten","p.ten_nganh_moi_nguon");
-        var args=new ArrayList<Object>(List.of(src,khoa.id(),src,query.q(),query.q(),query.q(),query.q()));
-        long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+from,Long.class,args.toArray());
-        args.add(query.offset());args.add(query.size());
-        var rows=jdbc.query("SELECT p.id,p.ma,p.ten,p.ten_nganh_moi_nguon"+from+" ORDER BY p.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->new ChuongTrinhDTO(Long.toString(r.getLong(1)),r.getString(2),r.getString(3),r.getString(4)),args.toArray());
-        return new Page<>(rows,query.page(),query.size(),total);
+    private static String roundTripProjection(String column){
+        return "CASE WHEN CONVERT(nvarchar(128),CONVERT(varchar(32),"+column+")) COLLATE Latin1_General_100_BIN2=CONVERT(nvarchar(128),"+column+") COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END code_round_trip";
+    }
+    private static boolean selectableRowCode(ResultSet row,String code)throws SQLException{
+        return PhanCongKhoaRequests.selectableCode(code)&&row.getBoolean("code_round_trip");
     }
     private String classSelect(){return """
-        SELECT l.id,l.ma,l.ten,d.ma faculty,p.id program_id,p.ma program_code,p.ten program_name,p.ten_nganh_moi_nguon,
-          (SELECT COUNT_BIG(*) FROM dbo.lop_sinh_hoat x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=l.he_thong_nguon_id AND x.dang_hien_dien_nguon=1 AND x.ma=l.ma) code_count
-        """;}
+        SELECT l.id,l.ma,l.ten,d.ma faculty,
+          (SELECT COUNT_BIG(*) FROM dbo.lop_sinh_hoat x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=l.he_thong_nguon_id AND x.dang_hien_dien_nguon=1 AND x.ma=l.ma) code_count,
+        """+roundTripProjection("l.ma");}
     private String classFrom(){return """
          FROM dbo.lop_sinh_hoat l WITH(HOLDLOCK) JOIN dbo.don_vi d WITH(HOLDLOCK) ON d.id=l.khoa_quan_ly_id
-         LEFT JOIN dbo.chuong_trinh_dao_tao p WITH(HOLDLOCK) ON p.id=l.chuong_trinh_dao_tao_id AND p.he_thong_nguon_id=l.he_thong_nguon_id AND p.dang_hien_dien_nguon=1
-         WHERE l.khoa_quan_ly_id=? AND l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1
+         WHERE l.khoa_quan_ly_id=? AND l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1 AND d.he_thong_nguon_id=l.he_thong_nguon_id AND d.dang_hien_dien_nguon=1
         """;}
     private LopDTO classRow(ResultSet r,Khoa khoa)throws SQLException{
-        String ma=r.getString("ma");Long pid=r.getObject("program_id",Long.class);
-        var program=pid==null?null:new ChuongTrinhDTO(pid.toString(),r.getString("program_code"),r.getString("program_name"),r.getString("ten_nganh_moi_nguon"));
-        String reason=!khoa.dangHoatDong()?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(ma)?"MA_KHONG_PHU_HOP_SHCN":null;
-        return new LopDTO(Long.toString(r.getLong("id")),ma,r.getString("ten"),r.getString("faculty"),program,reason==null,reason);
+        String ma=r.getString("ma");
+        String reason=!khoa.dangHoatDong()?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!selectableRowCode(r,ma)?"MA_KHONG_PHU_HOP_SHCN":null;
+        return new LopDTO(Long.toString(r.getLong("id")),ma,r.getString("ten"),r.getString("faculty"),reason==null,reason);
     }
-    @Override public Page<LopDTO> lop(Khoa khoa,Long program,PageQuery query){
-        long src=source();String from=classFrom();var args=new ArrayList<Object>(List.of(khoa.id(),src));
-        if(program!=null){from+=" AND l.chuong_trinh_dao_tao_id=?";args.add(program);}
+    private static final String PARTICIPATING =
+        " AND EXISTS (SELECT 1 FROM eligible e WHERE e.class_id=l.id AND e.faculty_id=d.id) ";
+    @Override public Page<LopDTO> lop(Khoa khoa,String year,PageQuery query){
+        long src=source();
+        String scope=year==null?SemesterRosterSql.ALL_TERMS:SemesterRosterSql.SCOPE;
+        var args=new ArrayList<Object>();args.add(src);
+        if(year!=null)args.addAll(Arrays.asList(year,null,null));
+        args.add(khoa.id());args.add(src);
+        String from=classFrom()+PARTICIPATING;
         from+=" AND "+search("l.ma","l.ten");args.add(query.q());args.add(query.q());args.add(query.q());
-        long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+from,Long.class,args.toArray());
+        long total=jdbc.queryForObject(scope+"SELECT COUNT_BIG(*)"+from,Long.class,args.toArray());
         args.add(query.offset());args.add(query.size());
-        var rows=jdbc.query(classSelect()+from+" ORDER BY l.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->classRow(r,khoa),args.toArray());
+        var rows=jdbc.query(scope+classSelect()+from+" ORDER BY l.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->classRow(r,khoa),args.toArray());
         return new Page<>(rows,query.page(),query.size(),total);
     }
-    @Override public List<LopDTO> tatCaLopHoatDong(Khoa khoa){
+    @Override public List<LopDTO> tatCaLopHoatDong(Khoa khoa,String year){
         long src=source();
-        return jdbc.query(classSelect()+classFrom()+" ORDER BY l.id",(r,n)->classRow(r,khoa),khoa.id(),src);
+        return jdbc.query(SemesterRosterSql.SCOPE+classSelect()+classFrom()+PARTICIPATING+" ORDER BY l.id",
+                (r,n)->classRow(r,khoa),src,Objects.requireNonNull(year),null,null,khoa.id(),src);
     }
     @Override public Map<String,LopDTO> lopTheoMa(Khoa khoa,Collection<String> codes){
         if(codes.isEmpty())return Map.of();long src=source();var rows=new ArrayList<LopDTO>();
@@ -131,10 +125,10 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
     private ArrayList<Object> staffArgs(Khoa khoa,long src){
         return new ArrayList<>(List.of(src,khoa.id()));
     }
-    private String staffSelect(String code){return "SELECT c.id,"+code+" teacher_code,c.ho_ten,(SELECT COUNT_BIG(*) FROM dbo.can_bo x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=c.he_thong_nguon_id AND "+code.replace("c.","x.")+"="+code+") code_count";}
+    private String staffSelect(String code){return "SELECT c.id,"+code+" teacher_code,c.ho_ten,(SELECT COUNT_BIG(*) FROM dbo.can_bo x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=c.he_thong_nguon_id AND "+code.replace("c.","x.")+"="+code+") code_count,"+roundTripProjection(code);}
     private GiangVienDTO staffRow(ResultSet r,Khoa khoa)throws SQLException{
         String code=r.getString("teacher_code");
-        String reason=!khoa.dangHoatDong()?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(code)?"MA_KHONG_PHU_HOP_SHCN":null;
+        String reason=!khoa.dangHoatDong()?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!selectableRowCode(r,code)?"MA_KHONG_PHU_HOP_SHCN":null;
         return new GiangVienDTO(Long.toString(r.getLong("id")),code,r.getString("ho_ten"),khoa.ma(),reason==null,reason);
     }
     @Override public Page<GiangVienDTO> giangVien(Khoa khoa,PageQuery query){

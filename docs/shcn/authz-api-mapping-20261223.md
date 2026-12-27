@@ -1,5 +1,8 @@
 # SHCN • Ánh xạ API sang quyền Authz ngày 23/12/2026
 
+> Cập nhật 27/12/2026: nhánh Thư ký chuyển sang `shcn.baoCaoKhoa.manage` qua Authz, sau khi SHCN xác minh nhiệm vụ còn hiệu lực và đúng khoa. Nguồn DEV giả lập được bật riêng, mặc định tắt. Thư ký đọc biên bản/PDF đầu vào, lập/sửa/xem trước/ký bước 1 và đối soát bằng cùng permission; Trưởng khoa tiếp tục dùng `shcn.baoCaoKhoa.signTruongKhoa`, Chuyên viên dùng `shcn.kienNghi.manage`. Các mã read/prepare/signThuKy bên dưới là dấu nghiệp vụ nội bộ hoặc mô tả lịch sử, không còn là quyền IAM cần cấp thêm. V141 mới được chuẩn bị, owner tự đồng bộ/migrate và bật DEV. [Runbook](secretary-dev-authz-20261227.md).
+
+
 Tài liệu triển khai theo [bộ quyền SHCN](authz-permission-matrix-20261222.md) và [hướng dẫn Authz](../shared/authz-team-handover.md). Các URL trong bảng là URL hiện có, bỏ tiền tố `/api/shcn`. Cột quyền là hợp đồng đã triển khai trong source cho từng thao tác. Chưa áp migration hay chuyển tài khoản trên DB DEV. Các dòng ghi “Hoãn” giữ nguyên luồng Thư ký khoa. Dòng dùng chung chỉ mô tả phần được chuyển của các vai trò khác.
 
 ## Tiến độ triển khai
@@ -223,7 +226,7 @@ V127 tạm dùng `pho_hieu_truong` cho BGH. Giữ hai mã GVCN đã chọn theo 
 | API hiện tại | Quyền mục tiêu | Điều kiện và tình huống kiểm tra |
 |---|---|---|
 | `GET /khoa/pham-vi` | `phanCongKhoa.manage` | Chỉ trả khoa được giao. Từ chối suy quyền từ đơn vị làm việc. |
-| `GET /khoa/chuong-trinh` | `phanCongKhoa.manage` | Chương trình thuộc khoa được giao. Thử khoa khác. |
+| `GET /khoa/chuong-trinh` | Đã rút theo yêu cầu 24/12/2026 | Phân công cấp khoa không dùng ngành/CTĐT. Lookup cũ trả 404; `/khoa/lop` bỏ `chuongTrinhId`. |
 | `GET /khoa/lop` | `phanCongKhoa.manage` | Lớp thuộc đúng khoa và năm. Thử đổi mã khoa. |
 | `GET /khoa/giang-vien` | `phanCongKhoa.manage` | Cùng nguồn, khoa, còn hiện diện. Loại cán bộ có cờ nghỉ hưu hoặc hết hiệu lực bằng 1. |
 | `GET /khoa/phan-cong` | `phanCongKhoa.manage` | Danh sách trong phạm vi khoa, lọc trước khi đếm. |

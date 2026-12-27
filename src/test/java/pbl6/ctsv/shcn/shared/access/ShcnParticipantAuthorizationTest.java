@@ -23,5 +23,12 @@ class ShcnParticipantAuthorizationTest {
  @Test void historyLecturerCannotRecoverSigningFromAnActiveTemplate(){facts(false,false,true,true);allow();var g=access.resolve(who,Set.of());assertThat(g.lecturerRead()).isTrue();assertThat(g.lecturerSign()).isFalse();verify(authz,never()).checkDynamic(GVCN,SHCN,"shcn.bienBanLop.signGvcn");}
  @Test void revokedReadDoesNotBorrowStudentReadToOpenLecturerMinutes(){facts(true,false,true,false);allow();when(authz.checkDynamic(GVCN,SHCN,"shcn.lop.read")).thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));var g=access.resolve(who,Set.of());assertThat(g.studentRead()).isTrue();assertThat(g.lecturerRead()).isFalse();assertThat(g.has("shcn.bienBanLop.read")).isFalse();}
  @Test void activeLecturerSigningCanBeRevokedIndependently(){facts(false,false,true,false);allow();when(authz.checkDynamic(GVCN,SHCN,"shcn.bienBanLop.signGvcn")).thenReturn(AuthorizationDecision.deny(DenialReason.FEATURE_DISABLED_BY_KILLSWITCH));var g=access.resolve(who,Set.of());assertThat(g.lecturerRead()).isTrue();assertThat(g.lecturerSign()).isFalse();}
- @Test void secretaryFactsRemainSeparateWhileDeferred(){facts(false,false,false,false);var g=access.resolve(who,Set.of("shcn.bienBanLop.read"));assertThat(g.faculty()).containsExactly("shcn.bienBanLop.read");assertThat(g.lecturerRead()).isFalse();verifyNoInteractions(authz);}
+ @Test void SK02_callerSuppliedLegacyMarkersCannotCreateSecretaryRights(){facts(false,false,false,false);var g=access.resolve(who,Set.of("shcn.bienBanLop.read"));assertThat(g.faculty()).isEmpty();assertThat(g.lecturerRead()).isFalse();verifyNoInteractions(authz);}
+ @Test void SK05_oneCanonicalManageDutyOpensInputReadsAndReportsWithoutClassSigning(){
+  facts(false,false,false,false);var faculty=mock(ShcnFacultyAccess.class);when(faculty.secretaryScopes(7)).thenReturn(Set.of("CNTT"));
+  var g=new ShcnParticipantAuthorization(authz,presence,faculty).resolve(who,Set.of());
+  assertThat(g.faculty()).containsExactlyInAnyOrder("shcn.bienBanLop.read","shcn.baoCaoKhoa.read");
+  assertThat(g.global()).isEmpty();assertThat(g.presidentManage()).isFalse();assertThat(g.lecturerSign()).isFalse();
+ }
+
 }

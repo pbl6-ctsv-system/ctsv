@@ -6,31 +6,28 @@ import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 
 /** Pure projection of source evidence. No writes, inferred years or period-code conversion. */
 public final class SemesterAudienceResolver {
- public record Member(long studentId,String studentCode,String studentName,long classId,String classCode,String className,Long cohortId,String cohortCode,String cohortYear,String kind,String withdrawn,String paused,String suspended,Long profileCohortId,String facultyCode,String facultyName,String programCode,String programName){
-  public Member(long id,String code,String name,long classId,String classCode,String className,Long cohortId,String cohortCode,String cohortYear,String kind,String withdrawn,String paused,String suspended){
-   this(id,code,name,classId,classCode,className,cohortId,cohortCode,cohortYear,kind,withdrawn,paused,suspended,null,null,null,null,null);
+ public record Member(long studentId,String studentCode,String studentName,long classId,String classCode,String className,Long cohortId,String cohortCode,String cohortYear,String kind,Long classCohortId,String facultyCode,String facultyName,String programCode,String programName){
+  public Member(long id,String code,String name,long classId,String classCode,String className,Long cohortId,String cohortCode,String cohortYear,String kind){
+   this(id,code,name,classId,classCode,className,cohortId,cohortCode,cohortYear,kind,null,null,null,null,null);
   }
  }
  public record Resolved(Member member,String verification){}
  public record Projection(NhomLopDTO groups,List<Resolved> members){public Projection{members=List.copyOf(members);}}
- private static boolean yes(String value){return value!=null&&Set.of("1","true").contains(value.strip().toLowerCase(Locale.ROOT));}
- private static boolean no(String value){return value!=null&&Set.of("0","false").contains(value.strip().toLowerCase(Locale.ROOT));}
- private static boolean stopped(Member m){return yes(m.withdrawn())||yes(m.paused())||yes(m.suspended());}
- private static boolean verified(Member m){return no(m.withdrawn())&&no(m.paused())&&no(m.suspended());}
  private static boolean text(String v){return v!=null&&!v.isBlank();}
  private static DotFailure mapping(){return new DotFailure(409,"SOURCE_MAPPING_INCOMPLETE");}
  public static Projection resolve(List<Member> academic,List<Member> delayed){
-  Map<Long,List<Member>> status=new LinkedHashMap<>();for(var m:academic){if(m.studentId()<1||!text(m.studentCode()))throw mapping();status.computeIfAbsent(m.studentId(),k->new ArrayList<>()).add(m);}
+  Map<Long,Member> regular=new LinkedHashMap<>();
   Map<Long,Member> receiving=new LinkedHashMap<>();
   for(var m:delayed){if(m.studentId()<1||m.classId()<1||!text(m.studentCode())||!text(m.classCode()))throw mapping();var prior=receiving.putIfAbsent(m.studentId(),m);if(prior!=null&&prior.classId()!=m.classId())throw mapping();}
-  var delayedClasses=new HashSet<Long>();receiving.values().forEach(m->delayedClasses.add(m.classId()));
   List<Resolved> people=new ArrayList<>();
-  for(var entry:status.entrySet()){
-   if(receiving.containsKey(entry.getKey())||entry.getValue().stream().anyMatch(SemesterAudienceResolver::stopped))continue;
-   var m=entry.getValue().getFirst();if(m.studentId()<1||m.classId()<1||!text(m.studentCode())||!text(m.classCode()))throw mapping();
-   if(entry.getValue().stream().anyMatch(v->v.classId()!=m.classId()))throw mapping();
-   // Class identity from the period roster excludes delayed classes; names never classify them.
-   if(!"THUONG".equals(m.kind())||delayedClasses.contains(m.classId()))continue;
+  for(var m:academic){
+   if(m.studentId()<1||m.classId()<1||!text(m.studentCode())||!text(m.classCode()))throw mapping();
+   if(receiving.containsKey(m.studentId())||!"THUONG".equals(m.kind()))continue;
+   var prior=regular.putIfAbsent(m.studentId(),m);
+   if(prior!=null){
+    if(prior.classId()!=m.classId()||!Objects.equals(prior.cohortId(),m.cohortId()))throw mapping();
+    continue;
+   }
    // The current projection has no evidence of complete semester roster coverage.
    people.add(new Resolved(m,"CAN_XAC_MINH"));
   }
@@ -50,12 +47,12 @@ public final class SemesterAudienceResolver {
   if(cohorts.size()>1000||ren.size()>1000)throw DotFailure.unavailable();
   List<CanhBao> warnings=new ArrayList<>();
   warnings.add(new CanhBao("CHUA_XAC_MINH_DO_PHU_PHAN_LOP","Danh sách phân lớp của kỳ này chưa được xác minh đầy đủ. Các SV đã có lớp rèn luyện được tách khỏi nhóm khóa."));
-  if(academic.isEmpty())warnings.add(new CanhBao("CHUA_CO_HOC_VU_DUNG_KY","Chưa có dữ liệu học vụ cho học kỳ này; chưa đủ căn cứ xác định các khóa tham gia."));
+  if(people.isEmpty())warnings.add(new CanhBao("CHUA_CO_HOC_VU_DUNG_KY","Không tìm thấy sinh viên HT1 đủ điều kiện học vụ trong học kỳ này."));
   if(ren.isEmpty())warnings.add(new CanhBao("CHUA_CO_PHAN_LOP_DUNG_KY","Chưa có danh sách lớp rèn luyện nhận sinh viên đúng kỳ. Không dùng danh sách kỳ trước thay thế."));
   if(!missing.isEmpty())warnings.add(new CanhBao("CHUA_CO_MAPPING_KHOA","Có lớp chưa được liên kết với khóa; chưa đưa vào lựa chọn theo khóa."));
-  if(people.stream().anyMatch(r->{var m=r.member();return m.profileCohortId()!=null&&m.cohortId()!=null&&!m.profileCohortId().equals(m.cohortId())&&"THUONG".equals(m.kind());}))
+  if(people.stream().anyMatch(r->{var m=r.member();return m.classCohortId()!=null&&m.cohortId()!=null&&!m.classCohortId().equals(m.cohortId())&&"THUONG".equals(m.kind());}))
    warnings.add(new CanhBao("KHOA_SV_KHAC_KHOA_LOP","Có thông tin khóa trên hồ sơ SV khác khóa của lớp; cần đối chiếu dữ liệu nguồn."));
-  return new Projection(new NhomLopDTO(cohorts,ren,missing.size(),ren.isEmpty()?"CHUA_CO_DU_LIEU":"CO_DU_LIEU",academic.isEmpty()?"CHUA_CO_DU_LIEU":"CO_DU_LIEU","CAN_XAC_MINH",warnings),people);
+  return new Projection(new NhomLopDTO(cohorts,ren,missing.size(),ren.isEmpty()?"CHUA_CO_DU_LIEU":"CO_DU_LIEU",people.isEmpty()?"CHUA_CO_DU_LIEU":"CO_DU_LIEU","CAN_XAC_MINH",warnings),people);
  }
  private static void unique(Map<String,Long> index,String code,long id){var old=index.putIfAbsent(code,id);if(old!=null&&old!=id)throw mapping();}
     public static Page<LopTheoKyDTO> classes(Projection projection,String type,String selector,Query q){
