@@ -361,6 +361,163 @@
           }
         }
       }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/thong-ke/chi-tiet.xlsx": {
+      "get": {
+        "operationId": "StatsDetailExcel",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-management-permission": "hocbong.kkht.round.read",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+          },
+          {
+            "in": "query",
+            "name": "academicYear",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "semesterId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "roundId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cohortId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "facultyId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "programmeId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recipients",
+                "awards",
+                "amount",
+                "openingBalance",
+                "tuitionPaid",
+                "generatedFund",
+                "budget",
+                "grantedAmount",
+                "remaining"
+              ]
+            },
+            "description": "Requires direction. Stable sorting across all detail rows."
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Requires sort."
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid, duplicated or unknown query/media/GET body, or scope limit exceeded."
+          },
+          "401": {
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "description": "Management READ permission or staff binding denied."
+          },
+          "409": {
+            "description": "RESULT_INTEGRITY_FAILED: frozen references/effectivity do not agree."
+          },
+          "503": {
+            "description": "Read dependency unavailable or timed out."
+          },
+          "200": {
+            "description": "All detail rows matching filters, sorted before export. Read-only, no export history. Authorization checked again before returning the file.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "attachment with UTF-8 filename ThongKe_KKHT_<academicYear>.xlsx"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read all matching detail rows, independent of UI pagination. sort and direction must both be present or both omitted. Legacy alias: /api/ctsv/hoc-bong/kkht/thong-ke/chi-tiet.xlsx."
+      }
     }
   },
   "components": {

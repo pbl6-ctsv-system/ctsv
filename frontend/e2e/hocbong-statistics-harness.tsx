@@ -15,6 +15,7 @@ const client:any={accountId:()=> 'a1340000-1213-4000-8000-000000000001',sessionG
   if(mode==='nullable'&&c.rounds[0]){c.rounds[0].semester.name=null;c.rounds.forEach(r=>r.groups.forEach(g=>{g.cohortCode=null;g.programmes.forEach(p=>{p.name=null;p.code=null;});}));}
   return Response.json(c);
  }
+ if(u.pathname.endsWith('/chi-tiet.xlsx')){if(mode==='export-slow')await new Promise(r=>(state as any).finishExport=r);return new Response(new Blob(['PK synthetic workbook']),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename*=UTF-8''ThongKe_KKHT_${year}.xlsx`}});}
  if(mode==='denied')throw new ApiError(403,'PERMISSION_DENIED',[]);
  const q={...filters,academicYear:year};for(const key of Object.keys(filters))if(key!=='academicYear')q[key]=u.searchParams.get(key);
  if(mode==='race'&&q.semesterId==='21'||mode==='year-error'&&year==='2025-2026')await new Promise(r=>setTimeout(r,650));

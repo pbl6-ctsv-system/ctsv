@@ -35,6 +35,7 @@ class SupplementHttpTest {
     final SupplementRepository supplementRepo=mock(SupplementRepository.class);final List<SupplementRequest> requests=new ArrayList<>();final List<ApplicationSubmission> submissions=new ArrayList<>();final Map<UUID,SupplementRepository.CommandRecord> supplementCommands=new HashMap<>();SupplementService supplements;
     ApplicationService service;MockMvc mvc;SponsoredApplication root;ApplicationSubmission submission;long version=10;
     final pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository ledger=mock(pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerRepository.class);
+    final StudentAcademicSource academicSource=mock(StudentAcademicSource.class);final SponsoredAcademicReader academicReader=new SponsoredAcademicReader(academicSource);
     final ReviewRepository reviewRepo=mock(ReviewRepository.class);ReviewService reviews;
     final Map<UUID,ReviewRepository.CommandRecord> reviewCommands=new HashMap<>();ReviewDtos.Precheck precheck;
     static final String BASE=ApplicationController.BASE,BODY="{\"formId\":\"2\",\"answers\":{\"name\":\"Nguyễn A\"},\"files\":[]}";
@@ -65,15 +66,17 @@ class SupplementHttpTest {
         when(supplementRepo.submissions(77)).thenAnswer(i->submissions.reversed());
         when(supplementRepo.submission(eq(77L),anyInt())).thenAnswer(i->submissions.stream().filter(v->v.getNumber()==i.getArgument(1,Integer.class)).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND")));
         when(supplementRepo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?supplementCommands.get(i.getArgument(1,UUID.class)):null);
-        supplements=new SupplementService(supplementRepo,repo,service,json,notices,forms,files,profiles,authz,roles,audit,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC));
+        supplements=new SupplementService(supplementRepo,repo,service,json,notices,forms,files,profiles,authz,roles,audit,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC),academicReader);
         when(reviewRepo.progress(anyList())).thenReturn(Map.of("77",new ReviewDtos.Progress("77",1,"CHUA_SO_DUYET")));
         when(reviewRepo.stageCounts(any(),nullable(Long.class))).thenAnswer(i->{var counts=new LinkedHashMap<String,Long>();ReviewRules.STAGES.forEach(s->counts.put(s,0L));long total=i.getArgument(1)==null||Long.valueOf(1).equals(i.getArgument(1))?1:0;counts.put("CHUA_SO_DUYET",total);counts.put("ALL",total);return counts;});
         when(reviewRepo.precheck(77)).thenAnswer(i->precheck);
         when(reviewRepo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?reviewCommands.get(i.getArgument(1,UUID.class)):null);
         doAnswer(i->{precheck=new ReviewDtos.Precheck(1,i.getArgument(2),"301","2026-12-25T01:00:00Z");ReflectionTestUtils.setField(root,"rowVersion",ByteBuffer.allocate(8).putLong(++version).array());return null;}).when(reviewRepo).complete(anyLong(),anyInt(),any(),anyLong(),any());
         when(ledger.capture(anyString(),anyString(),anyLong(),any())).thenAnswer(i->new pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.Snapshot(i.getArgument(0),i.getArgument(1),"2026-12-25T01:00:00Z","0",List.of()));
-        reviews=new ReviewService(reviewRepo,repo,supplementRepo,service,supplements,notices,roles,audit,json,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC),ledger);
+        reviews=new ReviewService(reviewRepo,repo,supplementRepo,service,supplements,notices,roles,audit,json,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC),ledger,academicReader);
         mvc=MockMvcBuilders.standaloneSetup(new ApplicationController(auth,new HocBongAccess(tx,identities,roles,authz),service,json),new SupplementController(auth,new HocBongAccess(tx,identities,roles,authz),supplements,json),new ReviewController(auth,new HocBongAccess(tx,identities,roles,authz),reviews,json)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+        when(academicSource.read(anyList())).thenAnswer(i->i.getArgument(0,List.class).stream().map(v->{var q=(StudentAcademicSource.AtDate)v;return new StudentAcademicSource.Scores(q.reference(),q.date(),12L,"Học kỳ 1 năm học 2026-2027","2026-2027",new java.math.BigDecimal("8.25"),new java.math.BigDecimal("90"),"AVAILABLE");}).toList());
+        when(notices.noiDungHoSo(1)).thenReturn(new ThongBaoTaiTroAccess.NoiDungHoSo("Nội dung học bổng","Điều kiện xét"));
         initialSubmit();
     }
     private MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder r,String token){return r.header("Authorization","Bearer "+token).accept(MEDIA).with(q->{FoundationAuthzRequestContext.bindIdentity(q,new FoundationAuthzPort.UserIdentity(token.equals("other")?302:301,token.equals("staff")?null:token.equals("other")?502L:501L,token.equals("staff")?901L:null));return q;});}
@@ -85,6 +88,36 @@ class SupplementHttpTest {
     private MockHttpServletRequestBuilder read(String path,String token){return as(get(path),token).with(req->{req.removeHeader("Accept");req.addHeader("Accept",SM);return req;});}
     private MockHttpServletRequestBuilder write(String path,String body,String key,String etag,String token){var r=as(post(path),token).with(req->{req.removeHeader("Accept");req.addHeader("Accept",SM);return req;}).contentType("application/json").content(body).header("Idempotency-Key",key);return etag==null?r:r.header("If-Match",etag);}
     private String request()throws Exception{var r=mvc.perform(write(M+"/ho-so/77/yeu-cau-bo-sung",REQUEST,UUID.randomUUID().toString(),tag(),"staff")).andExpect(status().isCreated()).andReturn();return r.getResponse().getHeader("ETag");}
+    @Test void applicationContextIsReadOnlyAndOwned()throws Exception{
+        mvc.perform(read(P+"/ho-so/77/doi-chieu","sv")).andExpect(status().isOk()).andExpect(jsonPath("academic.average").value("8.25")).andExpect(jsonPath("academic.conduct").value("90")).andExpect(jsonPath("academic.referenceDate").value("2026-12-25")).andExpect(jsonPath("notice.content").value("Nội dung học bổng"));
+        mvc.perform(read(M+"/ho-so/77/doi-chieu","staff")).andExpect(status().isOk()).andExpect(jsonPath("notice.conditions").value("Điều kiện xét"));
+        clearInvocations(academicSource,notices,audit);
+        mvc.perform(read(P+"/ho-so/77/doi-chieu","other")).andExpect(status().isNotFound());
+        verifyNoInteractions(academicSource,notices,audit);
+        mvc.perform(read(M+"/ho-so/77/doi-chieu?studentId=501","staff")).andExpect(status().isBadRequest());
+    }
+    @Test void scoreSortingUsesWholeFilteredSetBeforeThePage()throws Exception{
+        var all=List.of(SponsoredAcademicReader.request(77,501,root.getSubmittedAt()),SponsoredAcademicReader.request(78,502,root.getSubmittedAt()));
+        when(reviewRepo.academicCandidates("ABC",1L,"CHUA_SO_DUYET")).thenReturn(all);
+        when(academicSource.pageByScore(all,StudentAcademicSource.Metric.AVERAGE,StudentAcademicSource.Direction.DESC,0,1)).thenReturn(List.of(new StudentAcademicSource.Scores(77,all.getFirst().date(),12L,"Kỳ 1",null,new java.math.BigDecimal("9.5"),new java.math.BigDecimal("90"),"AVAILABLE")));
+        when(reviewRepo.academicPage(List.of(77L))).thenReturn(List.of(root));
+        mvc.perform(review(get(ReviewController.M+"?q=ABC&noticeId=1&stage=CHUA_SO_DUYET&sortBy=average&sortDirection=desc&page=0&size=1"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(2)).andExpect(jsonPath("items[0].application.id").value("77")).andExpect(jsonPath("items[0].academic.average").value("9.5"));
+        verify(academicSource).pageByScore(all,StudentAcademicSource.Metric.AVERAGE,StudentAcademicSource.Direction.DESC,0,1);
+        verify(reviewRepo,never()).select(any(),any(),any(),anyInt(),anyInt());
+    }
+    @Test void scoreSortRejectsUnknownFieldsAndRequiresExistingManagementPermission()throws Exception{
+        for(String query:List.of("sortBy=profile&sortDirection=desc","sortDirection=asc","sortBy=average","sortBy=average&sortDirection=sideways"))mvc.perform(review(get(ReviewController.M+"?"+query),"staff")).andExpect(status().isBadRequest());
+        clearInvocations(academicSource);
+        when(authz.checkManagement(anyLong(),any(),eq("hocbong.taitro.record.manage"))).thenReturn(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+        mvc.perform(review(get(ReviewController.M+"?sortBy=average&sortDirection=desc"),"staff")).andExpect(status().isForbidden());
+        verifyNoInteractions(academicSource);
+    }
+    @Test void academicAmbiguityDoesNotRewriteOrBlockTheApplication()throws Exception{
+        String before=tag();String profile=submission.getProfile(),basis=submission.getBasis();
+        when(academicSource.read(anyList())).thenReturn(List.of(new StudentAcademicSource.Scores(77,LocalDate.of(2026,12,25),null,null,null,null,null,"SEMESTER_AMBIGUOUS")));
+        mvc.perform(read(M+"/ho-so/77/doi-chieu","staff")).andExpect(status().isOk()).andExpect(jsonPath("academic.status").value("SEMESTER_AMBIGUOUS")).andExpect(jsonPath("academic.average").doesNotExist());
+        assertThat(tag()).isEqualTo(before);assertThat(submission.getProfile()).isEqualTo(profile);assertThat(submission.getBasis()).isEqualTo(basis);
+    }
     @Test void reviewWorkspaceIsAvailableToRecordManager()throws Exception{
         mvc.perform(as(get(M+"/so-duyet/77"),"staff").with(r->{r.removeHeader("Accept");r.addHeader("Accept","application/vnd.ctsv.hocbong.sponsored-review-1+json");return r;})).andExpect(status().isOk());
     }
@@ -116,6 +149,21 @@ class SupplementHttpTest {
         mvc.perform(review(get(ReviewController.M+"?noticeId=1&q=&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("stageCounts.ALL").value(1)).andExpect(jsonPath("stageCounts.CHUA_SO_DUYET").value(1)).andExpect(jsonPath("stageCounts.CAN_BO_SUNG").value(0));
         mvc.perform(review(get(ReviewController.M+"?noticeId=2&q=&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("stageCounts.ALL").value(0));
     }
+    @Test void overviewAllowsIndependentYearAndNoticeFiltersWithoutExposingApplications()throws Exception{
+        var counts=new LinkedHashMap<String,Long>();counts.put("ALL",0L);ReviewRules.STAGES.forEach(s->counts.put(s,0L));
+        for(String year:new String[]{null,"2026-2027"})for(Long notice:new Long[]{null,1L}){
+            when(reviewRepo.overview(notice,year)).thenReturn(new ReviewDtos.Overview(notice==null?null:notice.toString(),year,counts,List.of()));
+            var request=get(ReviewController.M+"/tong-quan");if(year!=null)request.param("academicYear",year);if(notice!=null)request.param("noticeId",notice.toString());
+            mvc.perform(review(request,"staff")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("stageCounts.ALL").value(0)).andExpect(jsonPath("items").doesNotExist());
+            verify(reviewRepo).overview(notice,year);
+        }
+    }
+    @Test void overviewRejectsInvalidQueriesAndChecksPermissionBeforeParsing()throws Exception{
+        clearInvocations(reviewRepo);
+        for(String query:List.of("academicYear=2026-2028","academicYear=","noticeId=01","noticeId=1&noticeId=2","q=abc"))mvc.perform(review(get(ReviewController.M+"/tong-quan?"+query),"staff")).andExpect(status().isBadRequest());
+        mvc.perform(review(get(ReviewController.M+"/tong-quan?academicYear=bad"),"sv")).andExpect(status().isForbidden());
+        verify(reviewRepo,never()).overview(any(),any());
+    }
     @Test void currentAnnualLedgerStartsEmptyAndRequiresManagementPermission()throws Exception{
         mvc.perform(review(get(ReviewController.M+"/77/tong-nam"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("total").value("0")).andExpect(jsonPath("academicYear").value("2026-2027")).andExpect(jsonPath("entries").isArray()).andExpect(header().string("ETag",tag())).andExpect(header().string("Cache-Control","no-store"));
         for(String query:List.of("studentId=502","academicYear=2025-2026","q=other","stage=DA_RUT","noticeId=1&noticeId=2"))mvc.perform(review(get(ReviewController.M+"/77/tong-nam?"+query),"staff")).andExpect(status().isBadRequest());
@@ -124,7 +172,7 @@ class SupplementHttpTest {
         mvc.perform(review(get(ReviewController.M+"/77/tong-nam"),"sv")).andExpect(status().isForbidden());
     }
     @Test void ledgerBookIsReadOnlyBoundedAndManagementOnly()throws Exception{
-        when(ledger.book(eq("10223001"),eq("2026-2027"),eq(0),eq(20),any())).thenReturn(new pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage(List.of(),0,20,0,"2026-12-25T01:00:00Z"));
+        when(ledger.book(eq("10223001"),eq("2026-2027"),isNull(),eq(0),eq(20),any())).thenReturn(new pbl6.ctsv.hocbong.sponsorship.award.AwardLedgerDtos.BookPage(List.of(),0,20,0,"2026-12-25T01:00:00Z"));
         mvc.perform(review(get(ReviewController.M+"/so-da-nhan?q=10223001&academicYear=2026-2027&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(0)).andExpect(header().string("Cache-Control","no-store"));
         for(String query:List.of("academicYear=2026","academicYear=2026-2028","academicYear=0000-0001","size=51","page=-1","studentId=501","academicYear=2026-2027&academicYear=2025-2026"))mvc.perform(review(get(ReviewController.M+"/so-da-nhan?"+query),"staff")).andExpect(status().isBadRequest());
         mvc.perform(review(get(ReviewController.M+"/so-da-nhan"),"sv")).andExpect(status().isForbidden());

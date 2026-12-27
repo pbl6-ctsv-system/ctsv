@@ -2,7 +2,7 @@ import type {CouncilRevision} from './council';
 import type {Page} from './grouped-round';
 import type {HbPdfVersion} from '../api/council-documents';
 export type ReviewState='submitted'|'changes_requested'|'confirmed';
-export type Review={id:string;roundId:string;runId:string;revisionId:string;documentId:string;documentVersionId:string;state:ReviewState;submittedBy:string;submittedAt:string;reviewedBy:string|null;reviewedAt:string|null;reason:string|null;display?:{roundName:string;roundNumber:number;runNumber:number}|null};
+export type Review={id:string;roundId:string;runId:string;revisionId:string;documentId:string;documentVersionId:string;state:ReviewState;submittedBy:string;submittedAt:string;reviewedBy:string|null;reviewedAt:string|null;reason:string|null;display?:{roundName:string;roundNumber:number;runNumber:number;academicYear?:string}|null};
 export type ReviewDetail={allowedActions?:readonly string[];review:Review;council:CouncilRevision;documentVersion:HbPdfVersion;effectivity:{rowCount:number;grantedCount:number;totalAmount:string}};
 export type ReviewView={body:ReviewDetail;etag:string};
 export type ReviewHistoryPage=Page<Review>&{roundId:string;runId:string;latestReviewId:string};

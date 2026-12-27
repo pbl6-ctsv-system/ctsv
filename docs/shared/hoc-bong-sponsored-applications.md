@@ -1,3 +1,5 @@
+[Bổ sung đối chiếu điểm, điều kiện và xem PDF](hoc-bong-sponsored-application-context.md) — API đọc; không đổi bản nộp bất biến.
+
 # HBTT hồ sơ sinh viên — T11.5/T11.6
 
 [OpenAPI/schema](hoc-bong-sponsored-applications.openapi.json).

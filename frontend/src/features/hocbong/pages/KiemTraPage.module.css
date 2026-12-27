@@ -13,3 +13,5 @@
 .tabs button{min-height:36px;border-bottom:2px solid transparent}
 .tabs button[aria-selected=true]{border-bottom-color:transparent}
 @media(max-width:640px){.summary{padding:14px}.tabs button{min-height:44px}.reviewActions{align-items:flex-start}}
+
+.filters>div{flex:0 1 200px;min-width:0}.academicYear{white-space:nowrap;font-variant-numeric:tabular-nums}

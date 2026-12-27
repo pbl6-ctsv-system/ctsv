@@ -1,3 +1,5 @@
+[Bổ sung đối chiếu điểm, điều kiện và xem PDF](hoc-bong-sponsored-application-context.md) — API đọc; không đổi bản nộp bất biến.
+
 # HB Tài trợ — sơ duyệt và đối chiếu bản gốc (review-1)
 
 Bộ lọc danh sách hiện hành: [năm học, trạng thái ký và tìm kiếm](hoc-bong-list-filters.md). Tham số tùy chọn, giữ media/DTO và quyền hiện hành.

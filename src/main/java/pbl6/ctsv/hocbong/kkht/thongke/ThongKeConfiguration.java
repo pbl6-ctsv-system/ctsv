@@ -10,6 +10,7 @@ import pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService;
 
 @Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class ThongKeConfiguration {
+    @Bean ThongKeExcel thongKeExcel(){return new ThongKeExcel();}
     @Bean ThongKeRepository thongKeRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new ThongKeRepository(em,jdbc,json);}
     @Bean ThongKeService thongKeService(ThongKeRepository repo,HocKyHeThongService semesters,ObjectMapper json){return new ThongKeService(repo,semesters,json);}
 }

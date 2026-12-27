@@ -4,7 +4,7 @@ Phương án owner duyệt: thống kê từng đợt, từng kỳ và so sánh 
 
 ## API
 
-Hai GET tại `/api/ctsv/hoc-bong/quan-ly/kkht/thong-ke`, alias `/api/ctsv/hoc-bong/kkht/thong-ke`:
+Các GET tại `/api/ctsv/hoc-bong/quan-ly/kkht/thong-ke`, alias `/api/ctsv/hoc-bong/kkht/thong-ke`:
 
 - `/danh-muc?academicYear=2025-2026`: năm optional, mặc định năm mới nhất có đợt; trả `academicYears`, `academicYear`, `rounds`. Đọc danh sách kỳ riêng, lọc năm TRƯỚC giới hạn1000đợt; lịch sử nhiều năm không chặn đổi năm. Nhãn kỳ qua public Foundation và nhóm/CTĐT từ snapshot đã lưu, kể cả nhóm/nguồn hiện tại không còn sử dụng.
 - Đường dẫn gốc: `academicYear=2025-2026` bắt buộc; optional `semesterId`, `roundId`, `cohortId`, `facultyId`, `groupId`, `programmeId`. ID là chuỗi bigint dương chuẩn; năm liên tiếp2000..2100. Kỳ/đợt được chọn phải thuộc năm/kỳ tương ứng. Query lạ, trùng, body GET hoặc ID sai bị400.
@@ -34,3 +34,21 @@ Biểu đồ dùng SVG/React hiện có; tỷ lệ hình học chuẩn hóa từ
 Nút **Xóa bộ lọc** nằm cùng luồng hàng với các bộ lọc, sát ô cuối với gap12px, không đẩy về mép phải; ô Khóa và nút cùng rộng144px, tự xuống hàng khi thiếu chỗ. Nút dùng sắc đỏ nhạt hiện có của Học bổng (`secondary`, `danger` tone); giữ năm học bắt buộc đang chọn, đưa học kỳ/đợt/Khóa/Khoa/nhóm/CTĐT về Tất cả và trang bảng về1. Xóa số liệu cũ rồi đọc lại máy chủ; không dùng số liệu cache để giả kết quả sau reset.
 
 [OpenAPI/schema](hoc-bong-statistics.openapi.json).
+
+## Xuất Excel bảng chi tiết
+
+`GET /chi-tiet.xlsx` dùng cùng bộ lọc của báo cáo, cùng quyền `hocbong.kkht.round.read` và alias nêu trên.
+Accept: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`; phản hồi attachment,
+no-store/nosniff. Tên tệp `ThongKe_KKHT_2025-2026.xlsx` theo năm đang chọn.
+
+Optional `sort` là một trong recipients/awards/amount/openingBalance/tuitionPaid/generatedFund/budget/grantedAmount/remaining;
+phải kèm `direction=asc|desc` và ngược lại. Không chọn sort thì giữ thứ tự báo cáo; bằng nhau giữ thứ tự ổn định.
+Xuất toàn bộ dòng, không có page/size. Sheet Chi tiết nhóm giữ các cột của bảng và thêm năm học;
+sheet Phạm vi thống kê nêu bộ lọc, sắp xếp, đơn vị và ý nghĩa quỹ/tiền cấp. Không cộng quỹ qua các kỳ.
+Số âm và thập phân giữ nguyên; quá 15 chữ số có nghĩa lưu dạng text để tránh Excel tự làm tròn.
+Nhãn luôn là ô chuỗi, không thực thi công thức từ dữ liệu.
+
+Đọc lại báo cáo hiện hành nhất quán trong read-only TX thống kê có sẵn; tạo workbook ngoài TX,
+kiểm tra lại quyền trước trả tệp. Không ghi lịch sử bản xuất, không tạo bảng/migration. UI hủy/bỏ bản tải cũ
+khi đổi bộ lọc, sắp xếp, quyền hoặc phiên đăng nhập. Thay đổi dữ liệu máy chủ kể từ lần xem trước có thể
+xuất hiện trong lần xuất mới; không giả đây là snapshot bất biến riêng.

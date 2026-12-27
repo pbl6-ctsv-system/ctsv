@@ -30,11 +30,13 @@ export function RuleSummary({rule}:{rule:RuleDetail}){
   {rule.formatVersion===2&&<p className={styles.hint}>Chọn mức cao nhất đáp ứng cả điểm HB và ĐRL. Lần xét mới tính tiền từ học phí phải nộp, làm tròn đến đồng ở kết quả cuối.{rule.calculation.tuitionBasis==='ACTUAL_PAID_TUITION'&&' Công thức lưu ở phiên quy tắc này dùng học phí đã nộp cho các lần xét cũ.'}</p>}
  </section>;
 }
-type Props={client:AuthClient;value:ConfigurationSelection;onChange:(value:ConfigurationSelection)=>void;onRule:(rule:RuleV2|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number};
-export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disabled=false,refresh=0}:Props){
+type Props={client:AuthClient;value:ConfigurationSelection;onChange:(value:ConfigurationSelection)=>void;onRule:(rule:RuleV2|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number;autoDefaults?:boolean};
+export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disabled=false,refresh=0,autoDefaults=false}:Props){
  const quickId=useId();
  const [items,setItems]=useState<RuleV2[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[choice,setChoice]=useState('');
  const callbacks=useRef({onRule,onForbidden});callbacks.current={onRule,onForbidden};
+ // Defaults are applied once to a blank editor, never over a saved or manually changed selection.
+ const defaultPending=useRef(autoDefaults&&value.ruleVersionId===null&&value.applyGraduationEligibility===null&&value.programTypeFilter===null);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError('');setItems([]);callbacks.current.onRule(null);
   void loadRules(client,abort.signal).then(rows=>{if(!abort.signal.aborted)setItems(rows);})
@@ -43,6 +45,13 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   return()=>abort.abort();
  },[client,reload,refresh]);
  const selected=items.find(r=>r.id===value.ruleVersionId)??null,decision=selected?.decisionNumber??choice;
+ useEffect(()=>{
+  if(loading||error||disabled||!defaultPending.current)return;
+  defaultPending.current=false;
+  if(value.ruleVersionId!==null||value.applyGraduationEligibility!==null||value.programTypeFilter!==null)return;
+  const preferred=items.find(r=>r.decisionNumber==='1414/QĐ-ĐHBK'&&r.version===1);
+  if(preferred)onChange({ruleVersionId:preferred.id,applyGraduationEligibility:false,programTypeFilter:'KHONG_LOC'});
+ },[loading,error,disabled,items,value,onChange]);
  useEffect(()=>{callbacks.current.onRule(loading?null:selected);},[loading,selected]);
  const graduation=selected?.conditions.some(c=>c.type==='GRADUATION_ELIGIBLE')??false,program=selected?.conditions.some(c=>c.type==='PROGRAM_TYPE')??false;
  return <fieldset className={styles.configuration} disabled={disabled}>

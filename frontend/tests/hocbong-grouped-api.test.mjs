@@ -76,11 +76,28 @@ test('HSI07-API11 a rejected or unknown response never triggers an automatic sec
 });
 
 
-test('HB-LIST-API12 list is semester/paging only and rejects removed options before issuing HTTP',async()=>{
+test('HB-LIST-API12 list accepts semester/paging and rejects removed options before issuing HTTP',async()=>{
  const f=fixture({items:[{id:round.id,semesterId:semester.id,number:round.number,name:round.name,status:round.status,inputModel:'GROUPED'}],page:1,size:20,totalElements:21});
  await api.listGroupedRounds(f.client,semester.id,{page:1});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
  assert.equal(q.get('semesterId'),semester.id);assert.equal(q.get('page'),'1');assert.equal(q.get('size'),'20');assert(!q.has('number'));
  await assert.rejects(()=>api.listGroupedRounds(f.client,semester.id,{number:1}));assert.equal(f.calls.length,1);
+});
+
+test('HB-LIST-RECENT global list omits semester and preserves server order, paging and bigint IDs',async()=>{
+ const items=Array.from({length:10},(_,i)=>({id:String(9007199254741009n-BigInt(i)),semesterId:i%2?'21':semester.id,number:12-i,name:'Đợt '+i,status:'draft',inputModel:'GROUPED'}));
+ const f=fixture({items,page:1,size:10,totalElements:25});
+ const result=await api.listGroupedRounds(f.client,null,{page:1,size:10});
+ assert.deepEqual(result.items,items);
+ assert.deepEqual(Object.fromEntries(new URL(f.calls[0].path,'https://fixture.invalid').searchParams),{page:'1',size:'10'});
+});
+
+test('HB-LIST-RECENT filtered response and pagination are validated before use',async()=>{
+ const item={id:round.id,semesterId:'21',number:1,name:'Đợt',status:'draft',inputModel:'GROUPED'};
+ await assert.rejects(()=>api.listGroupedRounds(fixture({items:[item],page:0,size:10,totalElements:1}).client,semester.id,{size:10}));
+ const f=fixture({items:[],page:0,size:10,totalElements:0});
+ for(const options of [{size:0},{size:101},{page:10001,size:10},{number:1}])await assert.rejects(()=>api.listGroupedRounds(f.client,null,options));
+ for(const id of ['',undefined,'01'])await assert.rejects(()=>api.listGroupedRounds(f.client,id,{size:10}));
+ assert.equal(f.calls.length,0);
 });
 
 test('manual default returns no chosen semester and keeps NULL date metadata',async()=>{

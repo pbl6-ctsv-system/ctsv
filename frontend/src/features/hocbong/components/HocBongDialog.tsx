@@ -25,7 +25,7 @@ export function HocBongDialog({title,children,footer,error,busy=false,unsaved=fa
   if(!first){event.preventDefault();heading.current?.focus();}
   else if(event.shiftKey&&(active===first||active===heading.current)){event.preventDefault();last?.focus();}
   else if(!event.shiftKey&&(active===last||active===heading.current)){event.preventDefault();first.focus();}
- }} onCancel={event=>{event.preventDefault();requestClose();}}>
+ }} onCancel={event=>{event.preventDefault();event.stopPropagation();requestClose();}} onClose={event=>event.stopPropagation()}>
   <div className={styles.frame}>
    <header className={styles.header}><h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2><Button variant="secondary" icon="close" aria-label="Đóng hộp thoại" disabled={busy} onClick={requestClose}/></header>
    <div ref={body} className={styles.body} role="region" aria-label="Nội dung hộp thoại" tabIndex={0}>

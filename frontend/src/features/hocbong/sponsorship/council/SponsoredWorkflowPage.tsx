@@ -10,6 +10,7 @@ import {readPublicationStatus} from '../publication/api';
 import {PublicationPanel} from '../publication/PublicationPanel';
 import {CouncilPanel} from './CouncilPanel';
 import {exportCouncil,type CouncilView} from './api';
+import {workflowProgress} from './workflow-progress.mjs';
 import {studentError} from '../student/student-model.mjs';
 import {sponsoredNavigationStorage,rememberSponsoredLocation,forgetSponsoredLocation} from '../../api/sponsored-navigation.mjs';
 import layout from '../../components/HocBongPageLayout.module.css';
@@ -48,12 +49,11 @@ export function SponsoredWorkflowPage({client,noticeId,onClose,renderApplication
  const active=steps.find(s=>s.id===step)!;
  useEffect(()=>{if(data?.noticeId!==noticeId)return;const c=new AbortController();setPublished(false);void readPublicationStatus(client,noticeId,c.signal).then(v=>{if(!c.signal.aborted)setPublished(old=>old||!!v.publication);}).catch(()=>{/* Publication panel provides the actionable status error. */});return()=>c.abort();},[client,noticeId,data?.noticeId,data?.current?.id]);
  const onPublished=useCallback(()=>setPublished(true),[]);
- const progress=published?'Đã công bố kết quả':awards?.state==='completed'?'Danh sách đã đủ chữ ký':minutes?.state==='completed'?'Biên bản đã đủ chữ ký':confirmed?'Kết quả Hội đồng đã xác nhận':data?.current?'Đã chốt danh sách trình Hội đồng':'Đang tiếp nhận và xử lý hồ sơ';
  const signedMinutes=minutes?.state==='completed'||!!data?.canExport;
+ const progress=workflowProgress({available:data?.noticeId===noticeId,published,awardsSigned:awards?.reviewId===data?.current?.id&&awards?.state==='completed',minutesSigned:!!data?.canExport||minutes?.reviewId===data?.current?.id&&minutes?.state==='completed',confirmed,frozen:!!data?.current});
  return <section className={layout.page} data-hbtt-page data-hbtt-workflow>
-  <header className={layout.pageHeader} data-hb-page-header><div><h1>{data?.title??'Quy trình xử lý học bổng'}</h1><p className={layout.muted}>{data?.academicYear??'Đang đọc thông tin'} · Theo dõi hồ sơ, kết quả Hội đồng và tài liệu ký.</p></div><Button variant="secondary" icon="back" disabled={blocked} onClick={onClose}>Về danh sách hồ sơ</Button></header>
-  <div className={styles.progress} role="status"><span>Tiến độ hiện tại</span><strong>{data?progress:'Đang đọc tiến độ…'}</strong><span>{data?`${data.rows.length} hồ sơ trong danh sách Hội đồng`:''}</span></div>
-  <HocBongProcessNavigation baseId="hbtt-workflow" label="Quy trình xử lý học bổng Tài trợ" items={steps.map(s=>({id:s.id,label:s.label,disabled:blocked&&s.id!==step}))} active={step} onSelect={next=>go(next as Step)}/>
+  <header className={layout.pageHeader} data-hb-page-header><div><h1>{data?.title??'Quy trình xử lý học bổng'}</h1><p className={layout.muted}>{data?.academicYear??'Đang đọc thông tin'} · Theo dõi hồ sơ, kết quả Hội đồng và tài liệu ký.</p></div><Button variant="secondary" icon="back" disabled={blocked} onClick={onClose}>Về tổng quan hồ sơ</Button></header>
+  <HocBongProcessNavigation baseId="hbtt-workflow" label="Quy trình xử lý học bổng Tài trợ" items={steps.map(s=>({id:s.id,label:s.label,disabled:blocked&&s.id!==step}))} active={step} onSelect={next=>go(next as Step)} progressId={progress?.id} progressLabel={progress?.label} completedThrough={progress?.completed}/>
   {blocked&&<p className={layout.muted}>Hoàn tất hoặc hủy thao tác đang mở trước khi chuyển bước.</p>}
   {error&&<Alert>{error}</Alert>}{councilIssue&&!['trinh-hoi-dong','ket-qua-hoi-dong'].includes(step)&&<Alert>{councilIssue}<Button variant="secondary" disabled={blocked} onClick={()=>go('ket-qua-hoi-dong')}>Mở Hội đồng để kiểm tra</Button></Alert>}
   {foreignCouncil&&<Alert>Có thao tác Hội đồng của học bổng khác chưa đối chiếu. <a href={'/quan-ly/hoc-bong/tai-tro-ho-so?hocBongId='+foreignCouncil+'&buoc=ket-qua-hoi-dong'}>Đến học bổng cần đối chiếu</a> trước khi tạo thao tác Hội đồng mới.</Alert>}

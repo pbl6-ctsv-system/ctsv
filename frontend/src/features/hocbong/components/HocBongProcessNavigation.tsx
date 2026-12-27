@@ -4,8 +4,8 @@ import {TabUnderline} from './TabUnderline';
 import styles from './HocBongProcessNavigation.module.css';
 
 export type HocBongProcessItem={id:string;label:string;href?:string;disabled?:boolean;overview?:boolean};
-/** Only the current location is indicated; completion is never inferred from a visit. */
-export function HocBongProcessNavigation({items,active,onSelect,label,baseId}:{items:HocBongProcessItem[];active:string;onSelect:(id:string)=>void;label:string;baseId?:string}){
+/** The viewed tab and the optional persisted workflow stage are independent. */
+export function HocBongProcessNavigation({items,active,onSelect,label,baseId,progressId,progressLabel,completedThrough=0}:{items:HocBongProcessItem[];active:string;onSelect:(id:string)=>void;label:string;baseId?:string;progressId?:string|null;progressLabel?:string;completedThrough?:number}){
  const shell=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null),tabs=!!baseId;
  const [edges,setEdges]=useState({overflow:false,before:false,after:false});
  useLayoutEffect(()=>{
@@ -39,9 +39,10 @@ export function HocBongProcessNavigation({items,active,onSelect,label,baseId}:{i
  return <div ref={shell} className={styles.shell} data-hb-process-overflow={edges.overflow||undefined}>
   {edges.overflow&&<button type="button" className={styles.scrollButton} aria-label="Cuộn các bước sang trái" title="Cuộn các bước sang trái" disabled={!edges.before} onClick={()=>scroll(-1)}><Icon name="chevron-left" size={16}/></button>}
   <div ref={root} className={styles.navigation} role={tabs?'tablist':'navigation'} aria-label={label} data-hb-process-navigation><TabUnderline activeKey={active}/>{items.map((item,index)=>{
-  const selected=item.id===active,content=<>{!item.overview&&<span className={styles.number} aria-hidden="true">{items[0]?.overview?index:index+1}</span>}<span className={styles.label}>{item.label.replace(/^\d+\.\s*/,'')}</span></>;
-  return tabs?<button key={item.id} type="button" role="tab" id={baseId+'-tab-'+item.id} aria-controls={selected?baseId+'-panel-'+item.id:undefined} aria-selected={selected} aria-label={item.label} tabIndex={selected?0:-1} disabled={item.disabled} onClick={()=>{if(!selected)onSelect(item.id);}} onKeyDown={event=>keyDown(event,index)}>{content}</button>:<a key={item.id} href={item.href} aria-label={item.label} aria-current={selected?'page':undefined} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();if(!selected)onSelect(item.id);}}}>{content}</a>;
+  const selected=item.id===active,current=item.id===progressId,complete=index<completedThrough,progressTitle=current&&progressLabel?'Tiến độ hiện tại: '+progressLabel:complete?'Đã hoàn thành':undefined,content=<>{!item.overview&&<span className={styles.number} aria-hidden="true">{items[0]?.overview?index:index+1}</span>}<span className={styles.label}>{item.label.replace(/^\d+\.\s*/,'')}</span></>;
+  return tabs?<button key={item.id} type="button" role="tab" id={baseId+'-tab-'+item.id} aria-controls={selected?baseId+'-panel-'+item.id:undefined} aria-selected={selected} aria-label={item.label} aria-description={progressTitle} title={progressTitle} data-hb-process-current={current||undefined} data-hb-process-complete={complete||undefined} tabIndex={selected?0:-1} disabled={item.disabled} onClick={()=>{if(!selected)onSelect(item.id);}} onKeyDown={event=>keyDown(event,index)}>{content}</button>:<a key={item.id} href={item.href} aria-label={item.label} aria-current={selected?'page':undefined} aria-description={progressTitle} title={progressTitle} data-hb-process-current={current||undefined} data-hb-process-complete={complete||undefined} onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();if(!selected)onSelect(item.id);}}}>{content}</a>;
  })}</div>
   {edges.overflow&&<button type="button" className={styles.scrollButton} aria-label="Cuộn các bước sang phải" title="Cuộn các bước sang phải" disabled={!edges.after} onClick={()=>scroll(1)}><Icon name="chevron" size={16}/></button>}
+  <span className={styles.progressStatus} role="status">{progressId&&progressLabel?'Tiến độ hiện tại: '+progressLabel:''}</span>
  </div>;
 }

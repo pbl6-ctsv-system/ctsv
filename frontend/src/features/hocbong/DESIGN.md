@@ -16,15 +16,17 @@ hai cột khi đủ chỗ, một cột khi hẹp. Modal giữ tiêu đề và ch
 Giữ URL, Back, focus return, guard chưa lưu và khả năng phục hồi thao tác.
 
 Modal xác nhận ngắn dùng compact 460px hoặc regular 580–600px; hồ sơ/form vừa dùng 820px;
-bảng đối chiếu/PDF dùng tối đa 1040px, workspace biểu mẫu/hồ sơ dài kế thừa Shared xl tối đa
-1200px. Tất cả bị giới hạn theo vùng nhìn thực tế, kể cả CSS zoom; PDF cuộn trong viewer.
+bảng đối chiếu/PDF dùng tối đa 1040px, hồ sơ dài kế thừa Shared xl tối đa1200px.
+Biểu mẫu dùng editor tối đa1000px (danh sách trường210px), xem trước820px, xác nhận520px;
+chỉ phần nội dung cuộn, tiêu đề/chân nút giữ trên vùng nhìn. Bản phát hành ẩn nút sửa trường. Tất cả bị giới hạn theo vùng nhìn thực tế, kể cả CSS zoom; PDF cuộn trong viewer.
 Không tăng chiều cao nút để lấp ô trống hoặc ép nội dung dài vào modal xác nhận nhỏ.
 
 ## Cấu trúc các luồng hiện hành
 
 - Đợt KKHT và workflow HBTT dùng thanh tab trượt ngang gọn, số cạnh tên bước và gạch chân chuyển động.
   KKHT giữ Tổng quan dạng chữ và các số1–5, không dùng các ô thẻ lớn; giữ link/tab và Back.
-- Tổng quan KKHT có hai vùng: Chuẩn bị và chạy xét / Hội đồng và kiểm tra. Hoàn tất lấy từ dữ liệu:
+- Tổng quan KKHT gộp Chuẩn bị và chạy xét / Hội đồng và kiểm tra trong một khung hai cột,
+  một hàng tiêu đề và ba hàng bước. Nút cùng hàng tên bước; màn hẹp xếp một cột. Hoàn tất lấy từ dữ liệu:
   phạm vi còn hợp lệ, quỹ đã chốt còn khớp, run có kết quả hoàn tất, có bản xuất, có phiên Hội đồng,
   PP đã xác nhận. Vòng tròn hoàn tất nền xanh DUT/số trắng; chưa đủ căn cứ giữ viền.
 - Danh sách gom bộ lọc, bảng và phân trang trong một vùng nội dung; popup chọn kỳ không bị clipping.
@@ -141,3 +143,51 @@ sổ, báo cáo, trang sinh viên và hàng đợi ký HBTT; không đổi heade
 - Nút mở nội dung hồ sơ/tài liệu/biểu mẫu/biên bản dùng FileText (tái dùng Shared Icon file).
   Riêng căn cứ ở bảng Chạy xét và lịch sử giữ chữ Xem, không icon. Cột thao tác Hội đồng
   co theo hai icon, khoảng96px desktop/112px touch, không giữ min-width200px.
+
+## Thu gọn màn làm việc — owner27/12/2026
+
+Thống kê mặc định giữ Năm học/Học kỳ/Đợt xét; disclosure giữ giá trị bốn lọc phụ và báo số lọc
+đang áp dụng. Đợt xét tối đa320px; ba biểu đồ cùng hàng khi rộng, hai cột ở cỡ vừa, một cột khi hẹp.
+Các control cùng hàng trong bộ lọc cao44px và căn đáy; hẹp thì xuống hàng, không ép cắt nội dung.
+
+HBTT chưa mở workflow dùng tổng quan công việc, không bảng SV. Thẻ tiến độ đọc tổng từ API,
+Năm học/Học bổng độc lập; chọn một học bổng khi nhiều nơi có hồ sơ cùng tiến độ trước khi đi nhanh.
+Chưa dùng thẻ theo thời gian. Danh sách SV và các tác vụ hồ sơ vẫn ở workflow của từng học bổng.
+
+Các tab peer của HB dùng HocBongTabs opt in indicator vào Shared EditorialTabs; module khác
+không tự đổi. Gạch chân chỉ animate transform180ms, đo theo hình học hiển thị và zoom; reduced
+motion chuyển tức thời. Thẻ thông báo SV dùng lưới tự co theo cửa sổ thay hàng trải hết chiều ngang.
+
+Modal Tạo nhóm CTĐT dùng regular600px; tiền nhập full chiều rộng cột, font13px desktop/16px mobile. Sửa thành viên vẫn wide; không đổi parser tiền hoặc guard lưu/đóng.
+
+## Các tinh chỉnh theo owner trong lượt hiện tại
+
+- Thanh trượt đo theo đúng hệ tọa độ của tab, gồm zoom tổ tiên/resize/cuộn; dùng cùng component
+  cho tab ngang và workflow. Không suy tiến độ từ tab đã mở. Workflow HBTT tô **xanh lá đậm vừa**
+  (`#cce3d5`) liên tiếp các bước đã hoàn tất từ căn cứ lưu; gạch chân xanh DUT chỉ tab đang xem.
+  Chốt danh sách → xong1–2; xác nhận Hội đồng →1–3; biên bản đủ chữ ký →1–4;
+  danh sách đủ chữ ký →1–5; công bố →1–6. Bỏ panel tiến độ tách rời phía trên.
+- Tổng quan hồ sơ HBTT dùng thẻ ngang thấp, tối đa hai thẻ/hàng; một hàng khi hẹp. Tên14px,
+  mô tả12px, số24px, padding12px. Thẻ có số >0 dùng nền **vàng nhạt**, số/viền vàng đậm;
+  thẻ0 nền thường, vẫn ghi số và không mở danh sách rỗng. Màu nhấn chỉ số lượng công việc.
+- Ô tìm kiếm Học bổng có kính lúp và bo thuôn22px. Ô đã có icon/nút xóa giữ một icon duy nhất.
+  Hồ sơ và sơ duyệt HBTT bỏ nút Tìm/Xóa bộ lọc, tự tìm250ms có IME guard, Enter áp dụng ngay,
+  xóa từ khóa khôi phục phạm vi hiện có; các tab tiến độ tiếp tục lọc/đếm từ server.
+- Modal thông báo dùng chiều rộng940px tối đa, nhóm trường gọn; nội dung/điều kiện đặt hai cột
+  khi đủ chỗ, một cột khi hẹp. Xác nhận đăng/ẩn và form nhà tài trợ giữ modal ngắn riêng.
+  Không mở thêm chức năng xóa thông báo từ yêu cầu tinh chỉnh bố cục.
+- Chi tiết hồ sơ HBTT có khối đối chiếu điểm/điều kiện; điểm nguồn hiện tại của kỳ theo ngày nộp
+  ban đầu, không biến thành snapshot lịch sử. Thêm ĐTB học tập/ĐRL vào bảng quản lý và sort toàn
+  bộ tập lọc trước phân trang. Minh chứng dùng hai icon FileText/download; PDF mở modal riêng,
+  dùng viewer chung, Escape giữ hồ sơ cha và trả focus. Không thay điều kiện duyệt hay snapshot.
+
+## Tinh chỉnh thống kê và cấu hình đợt
+
+Tooltip cột xuất hiện trên hoặc dưới toàn vùng vẽ tùy chỗ trống, đo lại khi cuộn/resize;
+không phủ lên cột. Focus/Escape và bảng số chính xác vẫn có. Nhãn thanh nhóm luôn cắt gọn
+trong thanh, tên đầy đủ có title/bảng; năm học là chú thích nhỏ dưới biểu đồ, không watermark.
+Nút Xuất Excel nằm cạnh tiêu đề bảng chi tiết, dùng đủ dữ liệu theo lọc/sort đang xem, không chỉ trang hiện tại.
+
+Đợt mới còn trống tự chọn đúng Quyết định1414/QĐ-ĐHBK · Phiên1 từ danh mục, tốt nghiệp Không áp dụng,
+loại CTĐT Không lọc. Không có đúng phiên thì để người dùng chọn, không tự thế bằng phiên khác.
+Không ghi tự động; không ghi đè cấu hình đã lưu hoặc lựa chọn thủ công khi tải lại danh mục.

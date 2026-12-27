@@ -118,3 +118,11 @@
 .viewport .canvas [data-hbtt-page]>[data-hb-page-header]>div:first-child{row-gap:6px}
 .viewport .canvas [data-hbtt-page]>[data-hb-page-header] p{margin-block:0}
 @media(max-width:640px){.viewport .canvas [data-hbtt-page]{row-gap:16px}}
+
+/* A single control height across scholarship filter rows, including picker triggers. */
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]){--ed-ctrl-h:44px;--hb-filter-control-height:44px;align-items:end}
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,button[aria-haspopup]){box-sizing:border-box;height:var(--hb-filter-control-height);min-height:var(--hb-filter-control-height)}
+:is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(button[data-hb-button],a[data-hb-button]){box-sizing:border-box;min-height:var(--hb-filter-control-height);padding-block:0}
+
+/* Shared search affordance within Học bổng; integrated search boxes retain their SVG/clear button. */
+.workspace input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]),.viewport .canvas input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]){border-radius:22px;padding-left:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f7283' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center;background-size:17px 17px}

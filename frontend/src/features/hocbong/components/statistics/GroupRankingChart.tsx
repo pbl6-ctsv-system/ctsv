@@ -12,10 +12,11 @@ export function GroupRankingChart({rows,unit,academicYear}:{rows:RankingRow[];un
  return <figure className={`${base.chart} ${styles.chart}`} aria-label="So sánh các nhóm CTĐT">
   <figcaption><div><h3>So sánh các nhóm CTĐT</h3><p>Từng nhóm và học kỳ trong phạm vi đang chọn, xếp theo giá trị giảm dần.</p></div><span className={base.unit}>{unit}</span></figcaption>
   {!ranked.length?<p className={base.hint}>Chưa có kết quả đã xác nhận phù hợp.</p>:<>
-   <div className={styles.list} data-hb-ranking-list aria-hidden="true"><div className={styles.watermark}>{academicYear}</div>{visible.map((row,index)=>{
+   <div className={styles.list} data-hb-ranking-list aria-hidden="true">{visible.map((row,index)=>{
     const percent=maximum>0n?Number(row.units*10000n/maximum)/100:0;
-    return <div key={row.id} className={styles.row} data-hb-ranking-id={row.id}><span className={styles.rank}>{start+index+1}</span><div className={styles.track} style={{'--bar-size':percent+'%','--bar-color':colors[colorIndex(row.id)]} as CSSProperties}><div className={styles.bar}/><span className={styles.label} data-inside={percent>=47} title={row.label}>{row.label}</span></div><span className={styles.value} title={exactDecimal(unitsDecimal(row.units))+' '+unit}>{exactDecimal(unitsDecimal(row.units))}</span></div>;
+    return <div key={row.id} className={styles.row} data-hb-ranking-id={row.id}><span className={styles.rank}>{start+index+1}</span><div className={styles.track} title={row.label} style={{'--bar-size':percent+'%','--bar-color':colors[colorIndex(row.id)]} as CSSProperties}><div className={styles.bar}><span className={styles.label} title={row.label}>{row.label}</span></div></div><span className={styles.value} title={exactDecimal(unitsDecimal(row.units))+' '+unit}>{exactDecimal(unitsDecimal(row.units))}</span></div>;
    })}</div>
+   {academicYear&&<p className={styles.yearLabel} aria-hidden="true">{academicYear}</p>}
    {ranked.length>8&&<div className={base.paging}><Button variant="secondary" icon="previous" disabled={current===0} onClick={()=>setPage(current-1)}>Trước</Button><span>{start+1}–{Math.min(start+8,ranked.length)} / {ranked.length} nhóm/kỳ</span><Button variant="secondary" icon="next" disabled={current===last} onClick={()=>setPage(current+1)}>Sau</Button></div>}
   </>}
   <div className={base.srOnly}><table aria-label="Xếp hạng nhóm CTĐT theo bộ lọc"><caption>Số liệu chính xác trong phạm vi {academicYear}</caption><thead><tr><th scope="col">Hạng</th><th scope="col">Nhóm CTĐT / học kỳ</th><th scope="col">Giá trị ({unit})</th></tr></thead><tbody>{ranked.map((row,i)=><tr key={row.id}><td>{i+1}</td><th scope="row">{row.label}</th><td>{exactDecimal(unitsDecimal(row.units))}</td></tr>)}</tbody></table></div>

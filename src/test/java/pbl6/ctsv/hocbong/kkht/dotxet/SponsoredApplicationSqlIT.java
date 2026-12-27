@@ -78,7 +78,7 @@ class SponsoredApplicationSqlIT {
         when(roles.findActiveDynamicRole(any())).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(studentRole)));
         context.registerBean(FoundationRoleAccess.class,()->roles);
         context.registerBean(pbl6.ctsv.shared.files.ManagedFiles.class,()->new pbl6.ctsv.shared.files.ManagedFiles(context.getBean(JdbcTemplate.class),context.getBeanProvider(pbl6.ctsv.shared.files.PrivateFileStorage.class),context.getBean(PlatformTransactionManager.class)));
-        context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class,pbl6.ctsv.hocbong.sponsorship.application.ApplicationConfiguration.class,pbl6.ctsv.hocbong.files.TepHocBongConfiguration.class,pbl6.ctsv.foundation.repository.StudentClassRepository.class);context.refresh();
+        context.register(Persistence.class,FormConfiguration.class,pbl6.ctsv.hocbong.sponsorship.notice.NoticeConfiguration.class,pbl6.ctsv.hocbong.sponsorship.application.ApplicationConfiguration.class,pbl6.ctsv.hocbong.files.TepHocBongConfiguration.class,pbl6.ctsv.foundation.repository.StudentClassRepository.class,pbl6.ctsv.foundation.repository.StudentAcademicRepository.class);context.refresh();
         service=context.getBean(pbl6.ctsv.hocbong.sponsorship.notice.NoticeService.class);formService=context.getBean(FormService.class);applications=context.getBean(pbl6.ctsv.hocbong.sponsorship.application.ApplicationService.class);
         tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));tx.setTimeout(20);
         System.out.println("APPLICATIONS_TEST_READY=140 PRESERVED="+tables.size());

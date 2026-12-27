@@ -1,0 +1,194 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HBTT work overview",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/ctsv/hoc-bong/quan-ly"
+    }
+  ],
+  "paths": {
+    "/tai-tro/so-duyet/tong-quan": {
+      "get": {
+        "operationId": "readSponsoredApplicationOverview",
+        "description": "Requires hocbong.taitro.record.manage. Independent optional filters combine with AND. Uses the existing progress classifier; no application rows or personal data. No migration.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept",
+            "required": true,
+            "schema": {
+              "const": "application/vnd.ctsv.hocbong.sponsored-review-1+json"
+            }
+          },
+          {
+            "in": "query",
+            "name": "noticeId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$",
+              "maxLength": 19
+            }
+          },
+          {
+            "in": "query",
+            "name": "academicYear",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{4}$",
+              "description": "Consecutive years, first year >=0001; omit to select all."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts of all matching applications, before any paging. No-store, Vary: Accept.",
+            "content": {
+              "application/vnd.ctsv.hocbong.sponsored-review-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, repeated, blank or unsupported query"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Permission denied before query parsing"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "StageCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ALL",
+          "CHUA_SO_DUYET",
+          "CAN_BO_SUNG",
+          "CAN_SO_DUYET_LAI",
+          "DU_HO_SO",
+          "DA_HEN",
+          "DA_DOI_CHIEU",
+          "CO_KET_QUA_DU_KIEN",
+          "DA_RUT"
+        ],
+        "properties": {
+          "ALL": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CHUA_SO_DUYET": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CAN_BO_SUNG": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CAN_SO_DUYET_LAI": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DU_HO_SO": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_HEN": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_DOI_CHIEU": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "CO_KET_QUA_DU_KIEN": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "DA_RUT": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "noticeId",
+          "academicYear",
+          "stageCounts",
+          "scholarships"
+        ],
+        "properties": {
+          "noticeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "academicYear": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stageCounts": {
+            "$ref": "#/components/schemas/StageCounts"
+          },
+          "scholarships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "noticeId",
+                "stageCounts"
+              ],
+              "properties": {
+                "noticeId": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$",
+                  "maxLength": 19
+                },
+                "stageCounts": {
+                  "$ref": "#/components/schemas/StageCounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
