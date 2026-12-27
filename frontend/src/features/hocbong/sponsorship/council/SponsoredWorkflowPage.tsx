@@ -52,8 +52,10 @@ export function SponsoredWorkflowPage({client,noticeId,onClose,renderApplication
  const signedMinutes=minutes?.state==='completed'||!!data?.canExport;
  const progress=workflowProgress({available:data?.noticeId===noticeId,published,awardsSigned:awards?.reviewId===data?.current?.id&&awards?.state==='completed',minutesSigned:!!data?.canExport||minutes?.reviewId===data?.current?.id&&minutes?.state==='completed',confirmed,frozen:!!data?.current});
  return <section className={layout.page} data-hbtt-page data-hbtt-workflow>
+  <div className={styles.stickyHeader} data-hbtt-workflow-header>
   <header className={layout.pageHeader} data-hb-page-header><div><h1>{data?.title??'Quy trình xử lý học bổng'}</h1><p className={layout.muted}>{data?.academicYear??'Đang đọc thông tin'} · Theo dõi hồ sơ, kết quả Hội đồng và tài liệu ký.</p></div><Button variant="secondary" icon="back" disabled={blocked} onClick={onClose}>Về tổng quan hồ sơ</Button></header>
   <HocBongProcessNavigation baseId="hbtt-workflow" label="Quy trình xử lý học bổng Tài trợ" items={steps.map(s=>({id:s.id,label:s.label,disabled:blocked&&s.id!==step}))} active={step} onSelect={next=>go(next as Step)} progressId={progress?.id} progressLabel={progress?.label} completedThrough={progress?.completed}/>
+  </div>
   {blocked&&<p className={layout.muted}>Hoàn tất hoặc hủy thao tác đang mở trước khi chuyển bước.</p>}
   {error&&<Alert>{error}</Alert>}{councilIssue&&!['trinh-hoi-dong','ket-qua-hoi-dong'].includes(step)&&<Alert>{councilIssue}<Button variant="secondary" disabled={blocked} onClick={()=>go('ket-qua-hoi-dong')}>Mở Hội đồng để kiểm tra</Button></Alert>}
   {foreignCouncil&&<Alert>Có thao tác Hội đồng của học bổng khác chưa đối chiếu. <a href={'/quan-ly/hoc-bong/tai-tro-ho-so?hocBongId='+foreignCouncil+'&buoc=ket-qua-hoi-dong'}>Đến học bổng cần đối chiếu</a> trước khi tạo thao tác Hội đồng mới.</Alert>}

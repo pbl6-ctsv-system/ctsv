@@ -114,15 +114,61 @@
 
 /* Sponsored pages: one deliberate gap after the heading, without accumulated header padding. */
 .viewport .canvas [data-hbtt-page]{align-content:start;row-gap:20px}
-.viewport .canvas [data-hbtt-page]>[data-hb-page-header]{padding-block:0;margin-block:0}
-.viewport .canvas [data-hbtt-page]>[data-hb-page-header]>div:first-child{row-gap:6px}
-.viewport .canvas [data-hbtt-page]>[data-hb-page-header] p{margin-block:0}
+.viewport .canvas :is([data-hbtt-page],[data-hbtt-workflow-header])>[data-hb-page-header]{padding-block:0;margin-block:0}
+.viewport .canvas :is([data-hbtt-page],[data-hbtt-workflow-header])>[data-hb-page-header]>div:first-child{row-gap:6px}
+.viewport .canvas :is([data-hbtt-page],[data-hbtt-workflow-header])>[data-hb-page-header] p{margin-block:0}
 @media(max-width:640px){.viewport .canvas [data-hbtt-page]{row-gap:16px}}
 
 /* A single control height across scholarship filter rows, including picker triggers. */
 :is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]){--ed-ctrl-h:44px;--hb-filter-control-height:44px;align-items:end}
 :is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,button[aria-haspopup]){box-sizing:border-box;height:var(--hb-filter-control-height);min-height:var(--hb-filter-control-height)}
 :is(.workspace,.viewport) :is([data-hb-filter-panel],[data-hb-filter-toolbar]) :is(button[data-hb-button],a[data-hb-button]){box-sizing:border-box;min-height:var(--hb-filter-control-height);padding-block:0}
+
+/* Keep dropdowns rounded even inside compact dialogs with local control styles. */
+:is(.workspace,.viewport) :is(select:not([multiple]):not([size]),select[size="1"]:not([multiple]),input[role="combobox"]){
+ border-radius:22px !important;
+}
+
+/* Use the browser's top layer for dropdowns, including those inside dialogs. */
+@supports (appearance:base-select) and selector(select::picker(select)){
+ @media (forced-colors:none){
+  :is(.workspace,.viewport) select:not([multiple]):is(:not([size]),[size="1"]),
+  :is(.workspace,.viewport) select:not([multiple]):is(:not([size]),[size="1"])::picker(select){
+   appearance:base-select;
+  }
+  :is(.workspace,.viewport) select:not([multiple]):is(:not([size]),[size="1"]){
+   align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+   cursor:pointer;padding-inline:14px;
+  }
+  :is(.workspace,.viewport) select:disabled{cursor:not-allowed}
+  :is(.workspace,.viewport) select:open{border-color:var(--color-primary)}
+  :is(.workspace,.viewport) select::picker-icon{
+   content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+   transform:translateY(-2px) rotate(45deg);margin-inline-end:2px;
+  }
+  :is(.workspace,.viewport) select:open::picker-icon{transform:translateY(2px) rotate(225deg);color:var(--color-primary)}
+  :is(.workspace,.viewport) select::picker(select){
+   box-sizing:border-box;width:anchor-size(width);max-width:calc(100vw - 16px);
+   max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain;
+   margin-block:4px;padding:5px;border:1px solid var(--color-border);border-radius:12px;
+   background:var(--color-surface);color:var(--color-text);box-shadow:0 8px 24px rgb(36 55 70 / .14);
+   font:inherit;text-align:start;
+  }
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option{
+   display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:36px;
+   padding:8px 10px;border-radius:8px;white-space:normal;overflow-wrap:anywhere;
+   line-height:1.4;cursor:pointer;background:transparent;color:var(--color-text);
+  }
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option::checkmark{order:1;margin-inline-start:auto;color:var(--color-primary)}
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option:where(:enabled):hover{background:var(--color-surface-muted)}
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option:checked{background:var(--color-secondary-bg);color:var(--color-primary);font-weight:600}
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+  :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option:disabled{color:var(--color-text-muted);cursor:not-allowed}
+  @media (pointer:coarse){
+   :is(.workspace,.viewport) select:where(:not([multiple]):is(:not([size]),[size="1"])) option{min-height:44px}
+  }
+ }
+}
 
 /* Shared search affordance within Học bổng; integrated search boxes retain their SVG/clear button. */
 .workspace input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]),.viewport .canvas input:is([type=search],[data-hb-search]):not([data-hb-search-integrated]){border-radius:22px;padding-left:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f7283' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center;background-size:17px 17px}

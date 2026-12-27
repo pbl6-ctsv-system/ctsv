@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
 export async function assertSponsoredHeaderSpacing(page){
- await page.locator('[data-hbtt-page] > [data-hb-page-header]').filter({visible:true}).first().waitFor();
+ await page.locator(':is([data-hbtt-page],[data-hbtt-workflow-header]) > [data-hb-page-header]').filter({visible:true}).first().waitFor();
  const metrics=await page.evaluate(()=>{
-  for(const root of document.querySelectorAll('[data-hbtt-page]')){
+  for(const root of document.querySelectorAll('[data-hbtt-page],[data-hbtt-workflow-header]')){
    const header=root.querySelector(':scope > [data-hb-page-header]');
    if(!header||!header.getBoundingClientRect().height)continue;
    let next=header.nextElementSibling;

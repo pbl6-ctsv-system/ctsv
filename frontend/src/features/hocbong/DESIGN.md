@@ -163,12 +163,18 @@ Modal Tạo nhóm CTĐT dùng regular600px; tiền nhập full chiều rộng c�
 ## Các tinh chỉnh theo owner trong lượt hiện tại
 
 - Thanh trượt đo theo đúng hệ tọa độ của tab, gồm zoom tổ tiên/resize/cuộn; dùng cùng component
-  cho tab ngang và workflow. Không suy tiến độ từ tab đã mở. Workflow HBTT tô **xanh lá đậm vừa**
-  (`#cce3d5`) liên tiếp các bước đã hoàn tất từ căn cứ lưu; gạch chân xanh DUT chỉ tab đang xem.
+  cho tab ngang và workflow. Không suy tiến độ từ tab đã mở. Workflow HBTT tô **xanh dương nhạt**
+  (`--color-secondary-bg`, `#eaf2fa`) liền cả khe giữa các bước đã hoàn tất từ căn cứ lưu; gạch chân xanh DUT chỉ tab đang xem.
+  Tên học bổng, năm học/nút quay về và thanh bước ghim cùng nhau ở đầu vùng cuộn workflow;
+  nền đặc che nội dung bên dưới, modal vẫn ở lớp trên.
   Chốt danh sách → xong1–2; xác nhận Hội đồng →1–3; biên bản đủ chữ ký →1–4;
   danh sách đủ chữ ký →1–5; công bố →1–6. Bỏ panel tiến độ tách rời phía trên.
-- Tổng quan hồ sơ HBTT dùng thẻ ngang thấp, tối đa hai thẻ/hàng; một hàng khi hẹp. Tên14px,
-  mô tả12px, số24px, padding12px. Thẻ có số >0 dùng nền **vàng nhạt**, số/viền vàng đậm;
+- Tổng quan hồ sơ HBTT nhóm theo Sơ duyệt / Đối chiếu bản gốc / Kết quả và lưu trữ,
+  tiêu đề nhóm ở cột trái trên desktop, thẻ ngang thấp ở cột phải, tối đa hai thẻ/hàng.
+  Tên14px, mô tả12px, số24px, padding12–16px. Dùng mũi tên với tên truy cập đầy đủ,
+  vùng bấm phủ thẻ có hồ sơ, focus bao quanh thẻ; không lặp chữ Xem hồ sơ trên từng thẻ.
+  Bộ lọc nền trắng, hành động Mở quy trình ở cuối hàng; tổng đếm và hướng dẫn ở hàng riêng.
+  Thẻ có số >0 dùng nền **vàng nhạt**, số/viền vàng đậm;
   thẻ0 nền thường, vẫn ghi số và không mở danh sách rỗng. Màu nhấn chỉ số lượng công việc.
 - Ô tìm kiếm Học bổng có kính lúp và bo thuôn22px. Ô đã có icon/nút xóa giữ một icon duy nhất.
   Hồ sơ và sơ duyệt HBTT bỏ nút Tìm/Xóa bộ lọc, tự tìm250ms có IME guard, Enter áp dụng ngay,

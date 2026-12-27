@@ -1,3 +1,4 @@
+.stickyHeader{position:sticky;top:0;z-index:5;display:grid;gap:inherit;padding-top:4px;min-width:0;background:var(--hb-workspace-background,#f7fafd);isolation:isolate}
 .content{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0}.stepHeading{display:flex;gap:14px;align-items:flex-start}.stepHeading>div{display:grid;gap:8px;min-width:0}.stepHeading p,.export p,.footer p{color:#52647a;font-size:14px;max-width:90ch}
 .stepNumber{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:50%;background:var(--color-secondary-bg,#eaf2fa);color:var(--color-primary,#075794);font-weight:650}
 .export{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:20px;border:1px solid var(--color-border,#d7e3ee);border-radius:10px;background:var(--color-surface,#fff)}.export>div{flex:1 1 320px;display:grid;gap:8px;min-width:0}
