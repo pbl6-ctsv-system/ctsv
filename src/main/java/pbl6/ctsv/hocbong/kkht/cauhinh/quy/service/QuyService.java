@@ -35,44 +35,68 @@ public final class QuyService {
         this.repo=repo;this.rounds=rounds;this.contexts=contexts;this.catalogue=catalogue;this.facts=facts;this.json=json;this.mapper=new QuyMapper(json);this.audit=audit;this.clock=clock;
         this.guards=List.copyOf(guards);
     }
-    public DanhSach danhSach(long round){
+    private static QuyRepository.Key key(long term,Nhom g){
+        return new QuyRepository.Key(term,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()));
+    }
+    public DanhSach danhSach(long round){return danhSach(round,new HashMap<>());}
+    private DanhSach danhSach(long round,Map<QuyRepository.Key,QuyRepository.Snapshot> snapshots){
         tx();var view=rounds.doc(round);var r=grouped(view);long term=Long.parseLong(r.semester().id());var values=new ArrayList<ChiTietNhom>();
+        snapshots.putAll(repo.snapshots(r.scope().groups().stream().map(g->key(term,g)).toList(),true));
         for(var g:r.scope().groups().stream().sorted(Comparator.comparingLong((Nhom g)->Long.parseLong(g.cohortId())).thenComparingLong(g->Long.parseLong(g.groupId()))).toList()){
-            var root=repo.khoa(term,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()),false);
-            values.add(new ChiTietNhom(g,mapper.quy(term,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()),root,current(root)),tag(term,g,root)));
+            var saved=snapshots.get(key(term,g));var root=saved==null?null:saved.root();
+            values.add(new ChiTietNhom(g,mapper.quy(term,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()),root,saved==null?null:saved.version()),tag(term,g,root)));
         }
         return new DanhSach(view.etag(),""+term,values);
     }
     public XemTruoc xemTruoc(long round,long cohort,long major,String roundTag){return preview(chuanBi(round,cohort,major,roundTag,null,false));}
-    /** Run enqueue already acquired every fund lock and streamed validated financial rows through the public source. */
-    public void kiemTraNguonChoLanXet(long round,List<CanCuQuyValidator.Dong> financial){
-        kiemTraNguonChoLanXet(round,financial,List.of());
-    }
-    public void kiemTraNguonChoLanXet(long round,List<CanCuQuyValidator.Dong> financial,List<CanCuQuyValidator.BoQua> exclusions){
-        kiemTraNguonChoLanXet(round,financial,exclusions,null,null);
-    }
-    public void kiemTraNguonChoLanXetNhom(long round,long cohort,long group,List<CanCuQuyValidator.Dong> financial,List<CanCuQuyValidator.BoQua> exclusions){
-        kiemTraNguonChoLanXet(round,financial,exclusions,cohort,group);
-    }
-    private void kiemTraNguonChoLanXet(long round,List<CanCuQuyValidator.Dong> financial,List<CanCuQuyValidator.BoQua> exclusions,Long cohort,Long selectedGroup){
-        var saved=danhSach(round);long term=Long.parseLong(saved.semesterId());
-        boolean found=false;
-        for(var item:saved.groups()){
-            var g=item.group();if(selectedGroup!=null&&(!g.cohortId().equals(cohort.toString())||!g.groupId().equals(selectedGroup.toString())))continue;found=true;
-            var programmes=ids(g);var root=repo.khoa(term,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()),false);
-            var version=current(root);if(root==null||root.getSoDuKyTruoc()==null||version==null)throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
-            var groupStudents=financial.stream().filter(r->programmes.contains(r.programmeId())).map(r->Long.toString(r.studentId())).collect(java.util.stream.Collectors.toSet());
-            var skipped=exclusions.stream().filter(r->groupStudents.contains(r.studentId())).sorted(Comparator.comparingLong(r->Long.parseLong(r.studentId()))).toList();
-            var skippedIds=skipped.stream().map(CanCuQuyValidator.BoQua::studentId).collect(java.util.stream.Collectors.toSet());
-            var rows=financial.stream().filter(r->programmes.contains(r.programmeId())&&!skippedIds.contains(Long.toString(r.studentId()))).sorted(Comparator.comparingLong(CanCuQuyValidator.Dong::studentId)).toList();
-            var total=rows.stream().map(CanCuQuyValidator.Dong::amount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
-            var money=TinhTienQuy.tinh(total,root.getSoDuKyTruoc());var basis=canCu(term,g,root,money,programmes);
-            boolean selective=selective(version);
-            // FULL-4 reuses the exact saved contribution policy; missing tuition never removes eligibility.
-            if(selective)addPolicy(basis,skipped);
-            if(!version.getPhienNguon().equals(financialHash(basis,rows,selective)))throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+    /** One request-scoped comparison, under the existing run-enqueue transaction locks. */
+    public DoiChieu doiChieu(long round){return new DoiChieu(round);}
+    public final class DoiChieu{
+        private final Map<QuyRepository.Key,QuyRepository.Snapshot> snapshots=new HashMap<>();
+        private final Map<Long,Set<Long>> scopes=new HashMap<>();
+        private final Map<Long,Long> owners=new HashMap<>();
+        private final Map<Long,List<CanCuQuyValidator.Dong>> contributions=new HashMap<>();
+        private final Map<Long,List<CanCuQuyValidator.BoQua>> exclusions=new HashMap<>();
+        private final DanhSach saved;
+        private DoiChieu(long round){
+            saved=danhSach(round,snapshots);
+            for(var item:saved.groups()){
+                long id=Long.parseLong(item.group().groupId());
+                var scope=ids(item.group());scopes.put(id,scope);
+                for(long p:scope)if(owners.put(p,id)!=null)throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
+            }
         }
-        if(selectedGroup!=null&&!found)throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+        public DanhSach saved(){return saved;}
+        public void page(HocVuHocBongTheoKySource.DuLieu data){
+            new CanCuQuyValidator().theoNhom(data,scopes,owners).forEach((id,checked)->{
+                contributions.computeIfAbsent(id,x->new ArrayList<>()).addAll(checked.rows());
+                exclusions.computeIfAbsent(id,x->new ArrayList<>()).addAll(checked.excludedStudents());
+            });
+        }
+        public void verify(List<CanCuQuyValidator.Dong> legacy,List<CanCuQuyValidator.BoQua> skippedLegacy){
+            var reasons=skippedLegacy.stream().collect(java.util.stream.Collectors.groupingBy(CanCuQuyValidator.BoQua::studentId));
+            for(var row:legacy){
+                var id=owners.get(row.programmeId());if(id==null)continue;
+                var skipped=reasons.get(""+row.studentId());
+                if(skipped==null)contributions.computeIfAbsent(id,x->new ArrayList<>()).add(row);
+                else exclusions.computeIfAbsent(id,x->new ArrayList<>()).addAll(skipped);
+            }
+            long term=Long.parseLong(saved.semesterId());
+            for(var item:saved.groups()){
+                var g=item.group();long id=Long.parseLong(g.groupId());
+                var snapshot=snapshots.get(key(term,g));
+                if(snapshot==null||snapshot.root().getSoDuKyTruoc()==null||snapshot.version()==null)throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+                var root=snapshot.root();var version=snapshot.version();var programmes=scopes.get(id);
+                var rows=contributions.getOrDefault(id,List.of()).stream().sorted(Comparator.comparingLong(CanCuQuyValidator.Dong::studentId)).toList();
+                var skipped=exclusions.getOrDefault(id,List.of()).stream().sorted(Comparator.comparingLong(r->Long.parseLong(r.studentId()))).toList();
+                var total=rows.stream().map(CanCuQuyValidator.Dong::amount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
+                var money=TinhTienQuy.tinh(total,root.getSoDuKyTruoc());var basis=canCu(term,g,root,money,programmes);
+                boolean selective=selective(version);
+                // FULL-4 reuses the exact saved contribution policy; missing tuition never removes eligibility.
+                if(selective)addPolicy(basis,skipped);
+                if(!version.getPhienNguon().equals(financialHash(basis,rows,selective)))throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+            }
+        }
     }
     public DaLuu luu(long round,long cohort,long major,String roundTag,String fundTag,String previewRevision,HocBongAccess.Actor actor){
         // Context acquires global round fence before this shared-fund guard reads active reservations.

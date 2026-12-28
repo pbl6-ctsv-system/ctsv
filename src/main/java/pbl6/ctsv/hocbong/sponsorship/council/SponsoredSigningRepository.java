@@ -19,7 +19,7 @@ public class SponsoredSigningRepository extends KyBienBanRepository {
  WHERE c.id=? AND c.hoan_tat=1 AND c.tt_xac_nhan_luc IS NOT NULL
  """,(r,n)->new Source(new Context(r.getLong(1),r.getLong(2),r.getLong(1),r.getLong(3),null,r.getBytes(4)),r.getLong(1),r.getString(5),r.getLong(6)),type(),id).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
  private String visible(){return """
- FROM dbo.hb_phien_ket_qua_hoi_dong c WHERE c.thong_bao_tt_id IS NOT NULL AND c.tt_xac_nhan_luc IS NOT NULL AND
+ FROM dbo.hb_phien_ket_qua_hoi_dong c WHERE c.thong_bao_tt_id IS NOT NULL AND c.hoan_tat=1 AND c.tt_xac_nhan_luc IS NOT NULL AND
  ((?=1 AND c.nguoi_nhap_id=?) OR ?=1 OR (?=1 AND EXISTS(SELECT 1 FROM dbo.yeu_cau_ky q
  JOIN dbo.phien_ban_van_ban v ON v.id=q.phien_ban_van_ban_id JOIN dbo.hb_tai_lieu_nghiep_vu h ON h.van_ban_id=v.van_ban_id
  JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=q.id AND b.thu_tu_ky=1 AND b.trang_thai='completed'
@@ -27,7 +27,18 @@ public class SponsoredSigningRepository extends KyBienBanRepository {
  WHERE h.phien_ket_qua_id=c.id AND q.phien_ban_adapter=? AND(p.nguoi_dung_noi_bo_id IS NULL OR p.nguoi_dung_noi_bo_id=?))))
  """;}
  private Object[] args(KyBienBanAccess.Actor a){return new Object[]{a.cv()!=null,a.user(),plan()==KyHoSoPlan.SPONSORED_AWARDS&&a.pp()!=null,a.pht()!=null,plan().adapter,a.user()};}
- @Override public List<Source> list(KyBienBanAccess.Actor a,int[] page){var args=new ArrayList<>(Arrays.asList(args(a)));args.add(Math.multiplyExact(page[0],page[1]));args.add(page[1]);return jdbc.queryForList("SELECT c.id "+visible()+" ORDER BY c.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray()).stream().map(this::source).toList();}
+ @Override public List<Source> list(KyBienBanAccess.Actor a,int[] page){var args=new ArrayList<>(Arrays.asList(args(a)));args.add(Math.multiplyExact(page[0],page[1]));args.add(page[1]);return pageSources(jdbc.queryForList("SELECT c.id "+visible()+" ORDER BY c.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray()));}
+ @Override protected List<Source> pageSources(List<Long> ids){
+  if(ids.isEmpty())return List.of();
+  var rows=jdbc.query("""
+   SELECT c.id,c.thong_bao_tt_id,c.nguoi_nhap_id,c.tt_rowversion,n.ten_hb
+   FROM dbo.hb_phien_ket_qua_hoi_dong c JOIN dbo.hbtt_thong_bao n ON n.id=c.thong_bao_tt_id
+   JOIN OPENJSON(?) WITH(id bigint '$') i ON i.id=c.id
+   WHERE c.hoan_tat=1 AND c.tt_xac_nhan_luc IS NOT NULL ORDER BY c.id DESC
+   """,(r,n)->new Source(new Context(r.getLong(1),r.getLong(2),r.getLong(1),r.getLong(3),null,r.getBytes(4)),r.getLong(1),r.getString(5),0),ids.toString());
+  if(rows.size()!=ids.size())throw new HocBongFailure(404,"NOT_FOUND");
+  return rows;
+ }
  @Override public long count(KyBienBanAccess.Actor a){return jdbc.queryForObject("SELECT COUNT_BIG(*) "+visible(),Long.class,args(a));}
  @Override protected Selection visibleItems(KyBienBanAccess.Actor a){return new Selection("SELECT c.id "+visible(),new ArrayList<>(Arrays.asList(args(a))));}
  @Override protected Selection filterYear(Selection roots,String year){if(year==null)return roots;var args=new ArrayList<>(roots.args());args.add(year);return new Selection("SELECT x.id FROM ("+roots.sql()+") x JOIN dbo.hb_phien_ket_qua_hoi_dong c ON c.id=x.id JOIN dbo.hbtt_thong_bao n ON n.id=c.thong_bao_tt_id WHERE n.nam_hoc=?",args);}

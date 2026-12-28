@@ -32,6 +32,18 @@ public class CouncilRepository {
  WHERE a.thong_bao_tt_id=? AND a.trang_thai='DA_NOP' ORDER BY a.id
  """,(r,n)->{var p=tree(r.getString("profile"));var b=tree(r.getString("basis"));String o=r.getString("provisional"),decision="TRUNG_TUYEN".equals(o)?"CAP":"KHONG_CAP";String amount=b.path("awardAmount").asText();return new Row(r.getString("id"),r.getString("sinh_vien_id"),r.getString("ma_sv"),p.path("fullName").asText(null),p.path("className").asText(null),p.path("facultyName").asText(null),r.getString("submission_id"),r.getString("candidate_id"),o,r.getBoolean("cho_hoi_dong"),amount,r.getBoolean("ready"),decision,CouncilRules.amount(decision,amount),null);},notice);}
  public List<Row> rows(long revision){var notice=jdbc.queryForObject("SELECT thong_bao_tt_id FROM dbo.hb_phien_ket_qua_hoi_dong WHERE id=?",Long.class,revision);var source=source(notice);var map=new HashMap<String,Row>();source.forEach(r->map.put(r.applicationId(),r));return jdbc.query("SELECT k.*,JSON_VALUE(r.can_cu_json,'$.submissionId') submission_id FROM dbo.hb_ket_qua_cuoi k JOIN dbo.hbtt_ket_qua_du_kien r ON r.id=k.du_kien_tt_id WHERE k.phien_id=? ORDER BY k.ho_so_tt_id",(r,n)->{var v=map.get(r.getString("ho_so_tt_id"));if(v==null||!Objects.equals(v.submissionId(),r.getString("submission_id"))||!Objects.equals(v.candidateId(),r.getString("du_kien_tt_id")))throw new HocBongFailure(409,"COUNCIL_SOURCE_INVALID");return new Row(v.applicationId(),v.studentId(),v.studentCode(),v.fullName(),v.className(),v.facultyName(),v.submissionId(),v.candidateId(),v.provisional(),v.waitingCouncil(),v.frozenAmount(),v.ready(),r.getString("quyet_dinh"),r.getBigDecimal("muc_hb_cuoi").toPlainString(),r.getString("ly_do"));},revision);}
+ private static final org.springframework.jdbc.core.RowMapper<Row> ROW=(r,n)->new Row(r.getString("id"),r.getString("sinh_vien_id"),r.getString("ma_sv"),r.getString("full_name"),r.getString("class_name"),
+    r.getString("faculty"),r.getString("submission_id"),r.getString("candidate_id"),r.getString("provisional"),r.getBoolean("cho_hoi_dong"),
+    r.getString("frozen"),r.getBoolean("ready"),r.getString("decision"),r.getBigDecimal("amount").toPlainString(),r.getString("reason"));
+ List<Row> exportRows(long notice,long revision,long after){
+  String frozen=FROZEN+"""
+    AND a.id>? AND a.trang_thai='DA_NOP'
+    AND s.id=(SELECT TOP(1) x.id FROM dbo.hbtt_lan_nop_ho_so x WHERE x.ho_so_tt_id=a.id ORDER BY x.lan_nop DESC)
+    AND r.id=(SELECT TOP(1) x.id FROM dbo.hbtt_ket_qua_du_kien x WHERE x.ho_so_tt_id=a.id ORDER BY x.phien_ban DESC)
+    """;
+  String sql=BASE.formatted("1 ready,k.quyet_dinh decision,k.muc_hb_cuoi amount,k.ly_do reason",frozen,"");
+  return jdbc.query(sql+"SELECT TOP(200) * FROM scoped ORDER BY id",ROW,notice,revision,after);
+ }
  record Slice(List<Row> rows,long total,long matched,long granted,long ready,String amount){}
  // After freeze, read the exact submission and candidate referenced by the immutable revision.
  private static final String LIVE="""
@@ -100,9 +112,7 @@ public class CouncilRepository {
   }
   args.add(offset);args.add(f.size());
   var rows=jdbc.query(sql+"SELECT * FROM scoped WHERE matched=1 ORDER BY "+order+" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-   (r,n)->new Row(r.getString("id"),r.getString("sinh_vien_id"),r.getString("ma_sv"),r.getString("full_name"),r.getString("class_name"),
-    r.getString("faculty"),r.getString("submission_id"),r.getString("candidate_id"),r.getString("provisional"),r.getBoolean("cho_hoi_dong"),
-    r.getString("frozen"),r.getBoolean("ready"),r.getString("decision"),r.getBigDecimal("amount").toPlainString(),r.getString("reason")),args.toArray());
+   ROW,args.toArray());
   return new Slice(rows,totals.total(),totals.matched(),totals.granted(),totals.ready(),totals.amount());
  }
  public String version(long notice){

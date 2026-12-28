@@ -10,4 +10,5 @@ export type StatsProgress={roundCount:number;assessedRoundCount:number;confirmed
 export type StatsPeriodReport={semester:StatsSemester;counts:StatsCounts;funds:StatsFunds};
 export type StatsRoundReport={round:StatsRound;counts:StatsCounts|null;funds:StatsFunds|null};
 export type StatsGroupReport={semester:StatsSemester;roundId:string;group:StatsGroup;counts:StatsCounts;funds:StatsFunds};
-export type StatsReport={filters:StatsFilters;progress:StatsProgress;totals:StatsCounts;funds:StatsFunds|null;fundScope:'WHOLE_GROUP';semesters:StatsPeriodReport[];rounds:StatsRoundReport[];groups:StatsGroupReport[]};
+export type StatsRanking={roundId:string;groupId:string;recipientCount:number;finalAmount:string};
+export type StatsReport={revision?:string;ranking?:StatsRanking[];filters:StatsFilters;progress:StatsProgress;totals:StatsCounts;funds:StatsFunds|null;fundScope:'WHOLE_GROUP';semesters:StatsPeriodReport[];rounds:StatsRoundReport[];groups:StatsGroupReport[]};

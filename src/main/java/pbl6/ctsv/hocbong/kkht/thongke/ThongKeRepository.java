@@ -61,20 +61,104 @@ public class ThongKeRepository {
         }
         return result;
     }
-    public Run run(long id){
-        tx();return jdbc.query("SELECT id,dot_xet_id,hoc_ky_id,pham_vi_id,generation,published_generation,trang_thai,pipeline_version,completed_at,result_hash,ket_qua_cong_bo_json FROM dbo.kkht_lan_xet WHERE id=?",(r,n)->new Run(r.getLong(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getObject(6,Long.class),r.getString(7),r.getString(8),r.getObject(9)!=null,r.getString(10),r.getString(11)),id).stream().findFirst().orElseThrow(()->new HocBongFailure(409,"RESULT_INTEGRITY_FAILED"));
+    public record Selection(Root root,Round round,Group group){}
+    /** The authenticated catalogue supplies every key. One row per fund, even for empty groups. */
+    public List<GroupReport> details(List<Selection> scope,String programme,int page,ThongKeExcel.Order order){
+        tx();if(scope.isEmpty())return List.of();
+        var keys=new ArrayList<List<Long>>();
+        for(var item:scope){
+            var root=item.root();
+            keys.add(List.of((long)keys.size(),root.runId(),root.generation(),root.revisionId(),Long.valueOf(item.group().id()),root.id()));
+        }
+        String sort=order.column()==null?"":switch(order.column()){
+            case "recipients"->"recipients";case "awards"->"awards";case "amount"->"granted";
+            case "openingBalance"->"opening";case "tuitionPaid"->"paid";case "generatedFund"->"generated";
+            case "budget"->"budget";case "grantedAmount"->"whole";case "remaining"->"balance";
+            default->throw HocBongFailure.invalid("sort");
+        };
+        String direction="desc".equals(order.direction())?" DESC,":" ASC,";
+        String orderBy=sort.isEmpty()?"":sort+direction;
+        // Awards are integral. Split the sort key to keep all 12 fractional digits of decimal(38,12).
+        if("balance".equals(sort))orderBy="CONVERT(decimal(37,0),FLOOR(f.budget))-CONVERT(decimal(37,0),a.whole)"+direction+
+            "((f.budget%1)+1)%1"+direction;
+        String sql="""
+            WITH scope_rows AS (
+              SELECT * FROM OPENJSON(?) WITH(pos int '$[0]',run_id bigint '$[1]',gen bigint '$[2]',rev bigint '$[3]',grp bigint '$[4]',round_id bigint '$[5]')
+            ), awards_by_group AS (
+              SELECT x.pos,COUNT(DISTINCT CASE WHEN hit=1 THEN k.sinh_vien_id END) students,
+                COUNT(CASE WHEN hit=1 THEN k.id END) assessments,
+                COUNT(CASE WHEN hit=1 AND k.trang_thai='DAT' THEN 1 END) eligible,
+                COUNT(CASE WHEN hit=1 AND k.trang_thai='KHONG_DAT' THEN 1 END) failed,
+                COUNT(CASE WHEN hit=1 AND k.trang_thai='KHONG_XET' THEN 1 END) skipped,
+                COUNT(DISTINCT CASE WHEN hit=1 AND c.quyet_dinh='CAP' THEN k.sinh_vien_id END) recipients,
+                COUNT(CASE WHEN hit=1 AND c.quyet_dinh='CAP' THEN 1 END) awards,
+                COUNT(CASE WHEN hit=1 AND c.quyet_dinh='KHONG_CAP' THEN 1 END) refused,
+                COUNT(CASE WHEN hit=1 AND c.quyet_dinh='CAP' AND k.loai_hoc_bong='A' THEN 1 END) level_a,
+                COUNT(CASE WHEN hit=1 AND c.quyet_dinh='CAP' AND k.loai_hoc_bong='B' THEN 1 END) level_b,
+                COUNT(CASE WHEN hit=1 AND c.quyet_dinh='CAP' AND k.loai_hoc_bong='C' THEN 1 END) level_c,
+                SUM(CASE WHEN hit=1 AND c.quyet_dinh='CAP' THEN c.muc_hb_cuoi ELSE 0 END) granted,
+                SUM(CASE WHEN c.quyet_dinh='CAP' THEN c.muc_hb_cuoi ELSE 0 END) whole
+              FROM scope_rows x LEFT JOIN dbo.kkht_ket_qua_xet k ON k.lan_xet_id=x.run_id AND k.generation=x.gen AND k.nhom_ctdt_id=x.grp
+              LEFT JOIN dbo.hb_ket_qua_cuoi c ON c.phien_id=x.rev AND c.ket_qua_kkht_id=k.id AND c.dang_hieu_luc=1
+              CROSS APPLY (SELECT CASE WHEN ?=0 OR k.chuong_trinh_id=? THEN 1 ELSE 0 END hit) flags
+              GROUP BY x.pos
+            ), funds AS (
+              SELECT runs.run_id,CONVERT(int,j.[key]) seq,f.*
+              FROM (SELECT DISTINCT run_id FROM scope_rows) runs JOIN dbo.kkht_lan_xet r ON r.id=runs.run_id
+              CROSS APPLY OPENJSON(r.ket_qua_cong_bo_json,'$.groups') j
+              CROSS APPLY OPENJSON(j.value) WITH(grp bigint '$.fund.groupId',opening decimal(37,12) '$.fund.openingBalance',
+                paid decimal(35,10) '$.fund.totalTuition',generated decimal(37,12) '$.fund.generatedFund',budget decimal(38,12) '$.fund.budget') f
+            )
+            SELECT a.*,f.opening,f.paid,f.generated,f.budget
+            FROM scope_rows x JOIN awards_by_group a ON a.pos=x.pos JOIN funds f ON f.run_id=x.run_id AND f.grp=x.grp
+            ORDER BY
+            """+orderBy+" MIN(x.pos) OVER(PARTITION BY x.round_id),f.seq,x.pos OFFSET ? ROWS FETCH NEXT 20 ROWS ONLY";
+        long filter=programme==null?0:Long.parseLong(programme);
+        return jdbc.query(sql,(r,n)->{
+            var key=scope.get(r.getInt("pos"));
+            var counts=new Counts(r.getLong("students"),r.getLong("assessments"),r.getLong("eligible"),r.getLong("failed"),
+                r.getLong("skipped"),r.getLong("recipients"),r.getLong("awards"),r.getLong("refused"),r.getLong("level_a"),
+                r.getLong("level_b"),r.getLong("level_c"),money(r,"granted"));
+            var funds=new Funds(money(r,"opening"),money(r,"paid"),money(r,"generated"),money(r,"budget"),money(r,"whole"),r.getBigDecimal("budget").subtract(r.getBigDecimal("whole")).stripTrailingZeros().toPlainString());
+            return new GroupReport(key.round().semester(),key.round().id(),key.group(),counts,funds);
+        },keys.toString(),filter,filter,page*20);
     }
-    public List<Student> students(long revision,long run,long generation,List<Long> groups,int remaining){
-        tx();if(groups.isEmpty())return List.of();if(groups.size()>200)throw new IllegalArgumentException("Bounded group batch required");
-        var args=new ArrayList<Object>();args.add(remaining+1);args.add(revision);args.add(run);args.add(generation);args.addAll(groups);
+    private static String money(java.sql.ResultSet r,String field)throws java.sql.SQLException{
+        var amount=r.getBigDecimal(field);if(amount==null)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+        return amount.stripTrailingZeros().toPlainString();
+    }
+    public Map<Long,Run> runs(List<Long> ids){
+        tx();var result=new HashMap<Long,Run>();
+        if(ids.isEmpty())return result;
+        if(ids.size()>20)throw new IllegalArgumentException("Run batch too large");
+        var rows=jdbc.query("""
+            SELECT id,dot_xet_id,hoc_ky_id,pham_vi_id,generation,published_generation,trang_thai,
+                   pipeline_version,completed_at,result_hash,ket_qua_cong_bo_json
+            FROM dbo.kkht_lan_xet WHERE id IN (SELECT id FROM OPENJSON(?) WITH(id bigint '$'))
+            """,(r,n)->new Run(r.getLong(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getObject(6,Long.class),r.getString(7),r.getString(8),r.getObject(9)!=null,r.getString(10),r.getString(11)),ids.toString());
+        for(var row:rows)result.put(row.id(),row);
+        return result;
+    }
+    public record Slice(long revision,long run,long generation,long group) {}
+    public Map<Long,List<Student>> students(List<Slice> slices,int remaining){
+        tx();var result=new HashMap<Long,List<Student>>();
+        if(slices.isEmpty())return result;
+        if(slices.size()>200||remaining<0||remaining>100000)throw new IllegalArgumentException("Invalid student batch");
+        String data=slices.stream().map(s->"["+s.revision()+","+s.run()+","+s.generation()+","+s.group()+"]")
+            .collect(java.util.stream.Collectors.joining(",","[","]"));
         String sql="""
             SELECT TOP(?) k.id,k.sinh_vien_id,k.nhom_ctdt_id,k.chuong_trinh_id,k.trang_thai,k.loai_hoc_bong,c.quyet_dinh,c.muc_hb_cuoi,
-              CASE WHEN c.id IS NULL OR(c.sinh_vien_id=k.sinh_vien_id AND c.hoc_ky_id=k.hoc_ky_id) THEN 1 ELSE 0 END valid
-            FROM dbo.kkht_ket_qua_xet k LEFT JOIN dbo.hb_ket_qua_cuoi c ON c.phien_id=? AND c.ket_qua_kkht_id=k.id AND c.dang_hieu_luc=1
-            WHERE k.lan_xet_id=? AND k.generation=? AND k.nhom_ctdt_id IN(
-            """+String.join(",",Collections.nCopies(groups.size(),"?"))+") ORDER BY k.id";
-        return jdbc.query(sql,p->{for(int i=0;i<args.size();i++)p.setObject(i+1,args.get(i));p.setFetchSize(200);},(r,n)->{
-            if(!r.getBoolean(9))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return new Student(r.getLong(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getString(5),r.getString(6),r.getString(7),r.getBigDecimal(8));
-        });
+              CASE WHEN c.id IS NULL OR(c.sinh_vien_id=k.sinh_vien_id AND c.hoc_ky_id=k.hoc_ky_id) THEN 1 ELSE 0 END valid,x.revision
+            FROM OPENJSON(?) WITH(revision bigint '$[0]',run_id bigint '$[1]',gen bigint '$[2]',grp bigint '$[3]') x
+            JOIN dbo.kkht_ket_qua_xet k ON k.lan_xet_id=x.run_id AND k.generation=x.gen AND k.nhom_ctdt_id=x.grp
+            LEFT JOIN dbo.hb_ket_qua_cuoi c ON c.phien_id=x.revision AND c.ket_qua_kkht_id=k.id AND c.dang_hieu_luc=1
+            ORDER BY x.revision,k.id
+            """;
+        jdbc.query(sql,p->{p.setInt(1,remaining+1);p.setString(2,data);p.setFetchSize(200);},
+            (org.springframework.jdbc.core.RowCallbackHandler)r->{
+                if(!r.getBoolean(9))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+                result.computeIfAbsent(r.getLong(10),x->new ArrayList<>()).add(new Student(r.getLong(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getString(5),r.getString(6),r.getString(7),r.getBigDecimal(8)));
+            });
+        return result;
     }
 }

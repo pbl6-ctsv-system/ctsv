@@ -26,7 +26,18 @@ public final class SoDuDauKyService {
   this.groups=groups;this.funds=funds;this.repo=repo;this.rules=rules;this.rounds=rounds;this.terms=new pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService(terms);this.guards=List.copyOf(guards);this.json=json;this.audit=audit;this.clock=clock;
  }
  private void fence(){rules.khoaGhi();rounds.khoaGhi();groups.khoa(false);}
- public DanhSach danhSach(long group){fence();groups.doc(group);return new DanhSach(repo.cacKy(group).stream().map(t->docDaKhoa(group,t).body()).toList());}
+ public DanhSach danhSach(long group){
+  fence();var g=groups.doc(group);var ids=repo.cacKy(group);
+  var periods=terms.docNhieu(ids);
+  var keys=ids.stream().map(id->new QuyRepository.Key(id,g.getKhoaHocId(),group)).toList();
+  var snapshots=funds.snapshots(keys,false);var reasons=repo.lyDoTheoKy(group);
+  return new DanhSach(keys.stream().map(key->{
+   var t=periods.get(key.term());var item=snapshots.get(key);var root=item==null?null:item.root();
+   String reason=g.isDaXoa()?"GROUP_DELETED":!t.selectable()?"SEMESTER_NOT_SELECTABLE":reasons.get(key.term());
+   String tag=QuyMapper.etag(json,key.term(),""+key.cohort(),""+group,root);
+   return new SoDu(""+group,""+key.term(),t.code(),t.name(),root==null?null:QuyMapper.tien(root.getSoDuKyTruoc()),reason==null,reason,tag);
+  }).toList());
+ }
  public View doc(long group,long term){fence();return docDaKhoa(group,term);}
  private View docDaKhoa(long group,long term){
   var g=groups.doc(group);var t=terms.doc(term);

@@ -56,6 +56,24 @@ class FundConfirmationPreviewTest {
  XemTruoc preview(){return service.xemTruoc(7,8,9,"\"round\"");}
  DaLuu save(XemTruoc p){return service.luu(7,8,9,p.roundEtag(),p.fundEtag(),p.previewRevision(),new HocBongAccess.Actor(301,null,74L));}
  boolean required(XemTruoc p){var wire=json.valueToTree(p);assertThat(wire.has("confirmationRequired")).isTrue();return wire.path("confirmationRequired").asBoolean();}
+ @Test void snapshotQueriesAreBoundedAndLockInStableOrder(){
+  var em=mock(jakarta.persistence.EntityManager.class);
+  var query=mock(jakarta.persistence.Query.class);
+  var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+  when(em.createNativeQuery(anyString(),eq(NhomQuy.class))).thenReturn(query);
+  when(query.setParameter(eq(1),anyString())).thenReturn(query);
+  when(query.getResultList()).thenReturn(List.of(root),List.of());
+  when(jdbc.queryForObject(anyString(),eq(Integer.class),anyString())).thenReturn(0);
+  var keys=new ArrayList<QuyRepository.Key>();
+  for(int i=201;i>0;i--)keys.add(new QuyRepository.Key(21,8,i));
+  keys.add(new QuyRepository.Key(21,8,9));
+  var rows=new QuyRepository(em,jdbc).snapshots(keys,true);
+  assertThat(rows.get(new QuyRepository.Key(21,8,9)).root()).isSameAs(root);
+  verify(jdbc,times(2)).queryForObject(contains("sp_getapplock"),eq(Integer.class),anyString());
+  verify(query).setParameter(eq(1),startsWith("[[21,8,1],[21,8,2],"));
+  verify(query).setParameter(1,"[[21,8,201]]");
+  verify(query,times(2)).getResultList();
+ }
  @Test void firstPreviewRequiresConfirmationWithoutWriting(){assertThat(required(preview())).isTrue();verify(repo,never()).them(any());verifyNoInteractions(audit);}
  @Test void repeatedPreviewAfterConfirmationIsNotRequiredAndLegacyPutRemainsNoOp(){
   var first=save(preview());assertThat(first.changed()).isTrue();

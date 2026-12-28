@@ -52,3 +52,13 @@ Nhãn luôn là ô chuỗi, không thực thi công thức từ dữ liệu.
 kiểm tra lại quyền trước trả tệp. Không ghi lịch sử bản xuất, không tạo bảng/migration. UI hủy/bỏ bản tải cũ
 khi đổi bộ lọc, sắp xếp, quyền hoặc phiên đăng nhập. Thay đổi dữ liệu máy chủ kể từ lần xem trước có thể
 xuất hiện trong lần xuất mới; không giả đây là snapshot bất biến riêng.
+
+## Phân trang bảng chi tiết
+
+Dùng GET `/api/ctsv/hoc-bong/quan-ly/kkht/thong-ke/trang` hoặc `/api/ctsv/hoc-bong/kkht/thong-ke/trang` với quyền xem thống kê hiện có. Giữ bộ lọc báo cáo và cặp `sort`, `direction` như khi xuất Excel. `page` bắt đầu từ 0, tối đa 50.000, mỗi trang 20 dòng.
+
+- Lần đầu bỏ qua `revision`. Đọc tổng hợp từ `report`, biểu đồ so sánh từ `ranking`, bảng từ `items` và tổng số dòng từ `total`. `report.groups` rỗng.
+- Khi lật trang hoặc đổi sắp xếp, gửi lại `revision` gồm 43 ký tự URL-safe cùng bộ lọc. Khi đó `report` là null và `ranking` rỗng. Dùng lại số liệu tổng hợp đã nhận.
+- Khi đổi bộ lọc hoặc gặp HTTP 409 `VERSION_CONFLICT`, bỏ dữ liệu tổng hợp cũ và đọc lại từ trang 0 không kèm `revision`. Mã này kiểm tra bộ lọc và nguồn báo cáo, không giữ giao dịch mở xuyên suốt các lần gọi.
+
+API đọc toàn bộ và xuất Excel tiếp tục hoạt động độc lập với trang đang xem.

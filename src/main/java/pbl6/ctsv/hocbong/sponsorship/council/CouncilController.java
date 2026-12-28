@@ -45,7 +45,18 @@ public class CouncilController {
  }
  @GetMapping("/lenh/{key}") public ResponseEntity<?> lookup(@PathVariable String key,HttpServletRequest r){return response(200).body(access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{accept(r,CouncilDtos.MEDIA);return service.lookup(HocBongRequestValidator.requestId(key),a);}));}
  @PostMapping("/{noticeId}/{operation:chot-danh-sach|luu|xac-nhan}") public ResponseEntity<?> write(@PathVariable String noticeId,@PathVariable String operation,HttpServletRequest r){var v=access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{accept(r,CouncilDtos.MEDIA);var body=http.body(r);var rows=operation.equals("luu")?CouncilRules.decisions(body):List.<CouncilRules.Decision>of();if(!operation.equals("luu"))KyBienBanDtos.empty(body);return service.command(id(noticeId),Map.of("chot-danh-sach","freeze","luu","save","xac-nhan","confirm").get(operation),rows,HocBongHttp.requestId(r),HocBongHttp.ifMatch(r),a);});return response(v.replayed()?200:201).eTag(v.view().etag()).header("Idempotency-Replayed",Boolean.toString(v.replayed())).body(v.view());}
- @GetMapping("/{noticeId}/excel") public ResponseEntity<byte[]> excel(@PathVariable String noticeId,HttpServletRequest r){var bytes=access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{accept(r,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");return service.excel(id(noticeId),a);});return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).header("Content-Disposition","attachment; filename=HBTT_"+id(noticeId)+".xlsx").body(bytes);}
- @GetMapping("/{noticeId}/excel-truoc-hoi-dong") public ResponseEntity<byte[]> excelBeforeMeeting(@PathVariable String noticeId,HttpServletRequest r){var bytes=access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{accept(r,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");return service.excelBeforeMeeting(id(noticeId),HocBongHttp.ifMatch(r),a);});return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).header("Content-Disposition","attachment; filename=HBTT_"+id(noticeId)+"_TruocHoiDong.xlsx").body(bytes);}
+ private record Generated(HocBongAccess.Actor actor,byte[] bytes){}
+ private byte[] download(HttpServletRequest r,java.util.function.Function<HocBongAccess.Actor,byte[]> render){
+  var generated=access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{
+   accept(r,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+   return new Generated(a,render.apply(a));
+  });
+  return access.execute(HocBongHttp.caller(r,auth),CouncilDtos.MANAGE,a->{
+   if(!a.equals(generated.actor()))throw new HocBongFailure(403,"FORBIDDEN");
+   return generated.bytes();
+  });
+ }
+ @GetMapping("/{noticeId}/excel") public ResponseEntity<byte[]> excel(@PathVariable String noticeId,HttpServletRequest r){var bytes=download(r,a->service.excel(id(noticeId),a));return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).header("Content-Disposition","attachment; filename=HBTT_"+id(noticeId)+".xlsx").body(bytes);}
+ @GetMapping("/{noticeId}/excel-truoc-hoi-dong") public ResponseEntity<byte[]> excelBeforeMeeting(@PathVariable String noticeId,HttpServletRequest r){var bytes=download(r,a->service.excelBeforeMeeting(id(noticeId),HocBongHttp.ifMatch(r),a));return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).header("Content-Disposition","attachment; filename=HBTT_"+id(noticeId)+"_TruocHoiDong.xlsx").body(bytes);}
  private ResponseEntity.BodyBuilder response(int status){return ResponseEntity.status(status).contentType(MediaType.parseMediaType(CouncilDtos.MEDIA)).cacheControl(CacheControl.noStore()).varyBy("Accept");}
 }

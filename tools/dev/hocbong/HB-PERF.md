@@ -188,3 +188,12 @@ Không có migration mới. Triển khai backend và frontend cùng nhau. Mã ph
 - Kiểm thử JDBC với 1, 20, 50 dòng cho thấy số lệnh của `own` luôn là 2. Trên SQL Server TEST, bảng tạm 53 dòng cho ba sinh viên trả 52 (20 + 20 + 12), 1 và 0. Tổng năm 5.175 sau điều chỉnh -25, loại khoản chưa xác nhận và xác nhận sau thời điểm đọc.
 - Lịch sử chỉ lấy 4 cột. Ở kiểm thử JDBC với 1, 20, 50 dòng, mỗi truy vấn lịch sử, liên kết chủ hồ sơ và metadata tệp chạy một lần. Đây là số lệnh của ba phương thức riêng. Còn kiểm tra quyền, tham chiếu văn bản theo lô và các truy vấn hồ sơ khi gọi API. Đã kiểm tra ba SELECT trên schema TEST với ID trống. Kiểm thử từ chối cả lô nếu thiếu liên kết hoặc có tệp bị từ chối. Nội dung PDF chỉ đọc theo thao tác riêng.
 - Sinh viên mở từ danh sách dùng phản hồi bổ sung và lịch sử đã chứa chi tiết. Vẫn đọc lại khi cần phục hồi thao tác, thay đổi phiên bản hoặc sau khi ghi. Khi xem trạng thái công bố, vẫn kiểm tra toàn bộ kết quả nguồn để giữ điều kiện hợp lệ trước khi cho phép công bố. Giữ các khóa ghi sổ. Chưa đo độ trễ HTTP hay thử trên kho PDF thật.
+
+## HB-PERF-15 đến 18
+
+Không cần migration. Các phép thử SQL dưới đây dùng DB TEST với dữ liệu giả trong bảng tạm hoặc truy vấn đọc không trả dòng. Không dùng số liệu này để dự đoán độ trễ HTTP.
+
+- **15 · Danh sách ký.** Kiểm thử bốn danh sách KKHT và HBTT với trang 50 dòng, kiểm tra lời gọi theo lô. Chỉ đọc dữ liệu tóm tắt và trạng thái các bước. Không gọi CA hoặc lấy nội dung PDF.
+- **16 · Quỹ.** Đọc học kỳ theo lô qua Foundation. Gom tối đa 200 nhóm một lô và giữ thứ tự khóa ổn định. Dùng lại dữ liệu đã đọc của lần xét để đối chiếu quỹ. Giảm số lần gọi SQL từ Java, vẫn khóa từng khóa nghiệp vụ trên máy chủ. Danh sách bỏ qua hiển thị 20 dòng mỗi trang ở trình duyệt, phản hồi còn đủ danh sách. Chưa thử tranh chấp khóa thực.
+- **17 · Thống kê.** Tổng hợp theo lô 20 lần xét và 200 nhóm. Giữ tập sinh viên phân biệt qua các lô. Với 41 nhóm giả trên SQL Server, thu được 20, 20 và 1 dòng. Kiểm tra tiền cấp giảm dần, số dư và số người nhận tăng dần. Lọc một trong hai CTĐT làm thay đổi tiền cấp theo bộ lọc và giữ nguyên tiền cấp toàn nhóm. Lần đầu vẫn cần tính tổng trên toàn phạm vi.
+- **18 · Excel.** HBTT đọc tiếp sau ID cuối mỗi lô theo cùng phiên Hội đồng. Kiểm thử với kho dữ liệu mô phỏng đọc 401 dòng qua 3 lô, mở lại workbook và đối chiếu MSSV. KKHT tra tên chương trình qua bản đồ theo nhóm. Nén tệp tạm, vẫn giữ mảng byte của tệp cuối trong bộ nhớ. Chưa đo đỉnh heap, dung lượng tệp tạm hoặc tải đồng thời.

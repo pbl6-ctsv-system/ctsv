@@ -10,7 +10,23 @@ import static org.mockito.Mockito.*;
 
 class ThongKeServiceTest {
     final ThongKeRepository repo=mock(ThongKeRepository.class);final HocKyHeThongService semesters=mock(HocKyHeThongService.class);
+    {
+        when(semesters.docNhieu(org.mockito.ArgumentMatchers.anyList())).thenAnswer(call->{
+            var terms=new java.util.LinkedHashMap<Long,HocKy>();
+            for(long id:call.<List<Long>>getArgument(0))terms.put(id,semesters.doc(id));
+            return terms;
+        });
+    }
     final ThongKeService service=new ThongKeService(repo,semesters,new ObjectMapper());
+    @Test void pageCannotMixDifferentScopeRevisions(){
+        var q=new ThongKeDtos.Filters("2025-2026",null,null,null,null,null,null);
+        var order=new ThongKeExcel.Order(null,null);
+        var first=service.page(q,0,order,null);
+        assertThat(first.total()).isZero();
+        assertThat(first.report()).isNotNull();
+        assertThat(service.page(q,0,order,first.revision()).report()).isNull();
+        assertThatThrownBy(()->service.page(q,1,order,"b".repeat(43))).hasMessage("VERSION_CONFLICT");
+    }
     @Test void catalogueFiltersYearBeforeLoadingRoundLimitAndRetainsAbsentHistoricalSource(){
         when(repo.semesterIds()).thenReturn(List.of(1L,2L,3L));
         when(semesters.doc(1)).thenReturn(new HocKy("1","2410","Old",null,null,null,null,false,"SOURCE_NOT_PRESENT"));

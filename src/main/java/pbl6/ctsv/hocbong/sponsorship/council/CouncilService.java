@@ -44,11 +44,37 @@ public class CouncilService {
  static List<Row> decide(List<Row> source,List<CouncilRules.Decision> decisions){if(source.size()!=decisions.size())throw HocBongFailure.invalid("rows");var map=new HashMap<String,CouncilRules.Decision>();for(var d:decisions)if(map.put(d.applicationId(),d)!=null)throw HocBongFailure.invalid("rows");return source.stream().map(r->{var d=map.remove(r.applicationId());if(d==null||!r.ready())throw HocBongFailure.invalid("rows");CouncilRules.reason(d,r.provisional(),r.waitingCouncil());return new Row(r.applicationId(),r.studentId(),r.studentCode(),r.fullName(),r.className(),r.facultyName(),r.submissionId(),r.candidateId(),r.provisional(),r.waitingCouncil(),r.frozenAmount(),true,d.decision(),CouncilRules.amount(d.decision(),r.frozenAmount()),d.reason());}).toList();}
  String hash(Object value){try{return Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(value)));}catch(Exception e){throw new IllegalStateException(e);}}
  /** Read-only export of the frozen provisional basis, including non-recipients and cases awaiting Council. */
+ record Export(String title,String etag,boolean withdrawalLocked,boolean canExport,Revision current,Iterable<Row> rows){}
+ Export export(long notice,Actor actor){
+  var summary=summary(notice,actor);var n=repo.notice(notice);
+  var revision=summary.current();
+  String tag="\"hbtt-council-"+hash(repo.version(notice))+"\"";
+  return new Export((String)n.get("ten_hb"),tag,n.get("thoi_diem_khoa_rut")!=null,summary.canExport(),revision,
+   ()->new java.util.Iterator<Row>(){
+    int count;long after;
+    java.util.Iterator<Row> batch=List.<Row>of().iterator();
+    public boolean hasNext(){
+     if(!batch.hasNext()&&count<revision.count()){
+      if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
+      var next=repo.exportRows(notice,Long.parseLong(revision.id()),after);
+      if(next.isEmpty()||count+next.size()>revision.count())throw new HocBongFailure(409,"COUNCIL_SOURCE_INVALID");
+      batch=next.iterator();
+     }
+     return batch.hasNext();
+    }
+    public Row next(){
+     if(!hasNext())throw new java.util.NoSuchElementException();
+     var row=batch.next();long id=Long.parseLong(row.applicationId());
+     if(id<=after)throw new HocBongFailure(409,"COUNCIL_SOURCE_INVALID");
+     after=id;count++;return row;
+    }
+   });
+ }
  public byte[] excelBeforeMeeting(long notice,String etag,Actor actor){
-  var v=get(notice,actor);HocBongEtagGuard.match(v.etag(),etag);
+  var v=export(notice,actor);HocBongEtagGuard.match(v.etag(),etag);
   if(v.current()==null||!v.withdrawalLocked())throw new HocBongFailure(409,"COUNCIL_REVIEW_REQUIRED");
-  try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook();var bytes=new java.io.ByteArrayOutputStream()){
-   var sheet=book.createSheet("Danh sach trinh Hoi dong");
+  try(var book=new org.apache.poi.xssf.streaming.SXSSFWorkbook(100);var bytes=new java.io.ByteArrayOutputStream()){
+   book.setCompressTempFiles(true);var sheet=book.createSheet("Danh sach trinh Hoi dong");
    String[] heads={"STT","MSSV","Họ tên","Lớp","Khoa","Học bổng","Kết quả dự kiến","Giá trị HB theo thông báo (VND)"};
    var header=sheet.createRow(0);for(int j=0;j<heads.length;j++)header.createCell(j).setCellValue(heads[j]);
    int i=1;for(var row:v.rows()){
@@ -61,5 +87,24 @@ public class CouncilService {
    book.write(bytes);return bytes.toByteArray();
   }catch(java.io.IOException e){throw new IllegalStateException(e);}
  }
- public byte[] excel(long notice,Actor a){var v=get(notice,a);if(v.current()==null||v.current().confirmedAt()==null||!v.canExport())throw new HocBongFailure(409,"COUNCIL_CONFIRMATION_REQUIRED");try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook();var bytes=new java.io.ByteArrayOutputStream()){var sheet=book.createSheet("Danh sach nhan HB");String[] heads={"STT","MSSV","Họ tên","Lớp","Khoa","Học bổng","Số tiền (VND)"};var header=sheet.createRow(0);for(int i=0;i<heads.length;i++)header.createCell(i).setCellValue(heads[i]);int i=1;for(var row:v.rows())if(row.decision().equals("CAP")){var line=sheet.createRow(i);line.createCell(0).setCellValue(i++);String[] values={row.studentCode(),row.fullName(),row.className(),row.facultyName(),v.title(),row.amount()};for(int j=0;j<values.length;j++)line.createCell(j+1).setCellValue(values[j]==null?"":values[j]);}sheet.createFreezePane(0,1);for(int j=0;j<heads.length;j++)sheet.setColumnWidth(j,j==2||j==4||j==5?9000:5000);book.write(bytes);return bytes.toByteArray();}catch(java.io.IOException e){throw new IllegalStateException(e);}}
+ public byte[] excel(long notice,Actor actor){
+  var v=export(notice,actor);
+  if(v.current()==null||v.current().confirmedAt()==null||!v.canExport())throw new HocBongFailure(409,"COUNCIL_CONFIRMATION_REQUIRED");
+  try(var book=new org.apache.poi.xssf.streaming.SXSSFWorkbook(100);var bytes=new java.io.ByteArrayOutputStream()){
+   book.setCompressTempFiles(true);
+   var sheet=book.createSheet("Danh sach nhan HB");
+   String[] heads={"STT","MSSV","Họ tên","Lớp","Khoa","Học bổng","Số tiền (VND)"};
+   var header=sheet.createRow(0);
+   for(int j=0;j<heads.length;j++)header.createCell(j).setCellValue(heads[j]);
+   int i=1;
+   for(var row:v.rows())if("CAP".equals(row.decision())){
+    var line=sheet.createRow(i);line.createCell(0).setCellValue(i++);
+    String[] values={row.studentCode(),row.fullName(),row.className(),row.facultyName(),v.title(),row.amount()};
+    for(int j=0;j<values.length;j++)line.createCell(j+1).setCellValue(values[j]==null?"":values[j]);
+   }
+   sheet.createFreezePane(0,1);
+   for(int j=0;j<heads.length;j++)sheet.setColumnWidth(j,j==2||j==4||j==5?9000:5000);
+   book.write(bytes);return bytes.toByteArray();
+  }catch(java.io.IOException e){throw new IllegalStateException(e);}
+ }
 }

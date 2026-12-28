@@ -1,9 +1,9 @@
 import {HocBongSortHeader} from '../components/HocBongSortHeader';
-import {orderRows,nextOrder,compareDecimal,type TableOrder} from '../components/table-order.mjs';
-import {useContext,useEffect,useId,useState} from 'react';
+import {nextOrder,type TableOrder} from '../components/table-order.mjs';
+import {useContext,useEffect,useId,useRef,useState} from 'react';
 import type {FeaturePageProps} from '../../../shared/types/module';
 import type {StatsCatalogue,StatsFilters,StatsReport,StatsGroup} from '../types/statistics';
-import {readStatsCatalogue,readStats} from '../api/statistics';
+import {readStatsCatalogue,readStatsPage} from '../api/statistics';
 import {exactDecimal} from '../api/data-presentation.mjs';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {HocBongPermissions} from '../access/HocBongPermissions';
@@ -20,11 +20,12 @@ const distinct=<T,>(items:T[],key:(x:T)=>string)=>[...new Map(items.map(x=>[key(
 function message(error:unknown){return error instanceof ApiError?error.message+(error.status===400?' Hãy thu hẹp học kỳ hoặc đợt và kiểm tra bộ lọc.':''):error instanceof Error?error.message:'Chưa tải được thống kê. Vui lòng thử lại.';}
 export function ThongKePage({client}:FeaturePageProps){
  const canRead=useContext(HocBongPermissions).includes('hocbong.kkht.round.read');
+ const cached=useRef<{catalogue:StatsCatalogue;filters:StatsFilters;report:StatsReport}|null>(null);
  const [order,setOrder]=useState<TableOrder>(null);
  const [expandedFilters,setExpandedFilters]=useState(false),advancedFiltersId=useId();
  const [year,setYear]=useState<string|undefined>(),[catalogue,setCatalogue]=useState<StatsCatalogue|null>(null),[filters,setFilters]=useState<StatsFilters>(empty('')),[report,setReport]=useState<StatsReport|null>(null);
  const [tick,setTick]=useState(0),[error,setError]=useState(''),[denied,setDenied]=useState(false),[catalogueLoading,setCatalogueLoading]=useState(false),[loading,setLoading]=useState(false),[page,setPage]=useState(0),[years,setYears]=useState<string[]>([]);
- useEffect(()=>client.onSessionEnded(()=>{setDenied(true);setReport(null);setCatalogue(null);}),[client]);
+ useEffect(()=>client.onSessionEnded(()=>{cached.current=null;setDenied(true);setReport(null);setCatalogue(null);}),[client]);
  useEffect(()=>{
   if(!canRead||denied){setReport(null);setCatalogue(null);setYears([]);return;}
   const a=new AbortController();setReport(null);setCatalogue(null);setError('');setCatalogueLoading(true);
@@ -32,11 +33,19 @@ export function ThongKePage({client}:FeaturePageProps){
   return()=>a.abort();
  },[client,year,tick,canRead,denied]);
  useEffect(()=>{
-  if(!canRead||denied||!catalogue||!filters.academicYear||catalogue.academicYear!==filters.academicYear){setLoading(false);return;}
-  const a=new AbortController();setReport(null);setError('');setLoading(true);
-  void readStats(client,filters,a.signal).then(value=>{if(!a.signal.aborted)setReport(value);}).catch(e=>{if(!a.signal.aborted){setError(message(e));setReport(null);if(e instanceof ApiError&&[401,403].includes(e.status)){setDenied(true);setCatalogue(null);}}}).finally(()=>{if(!a.signal.aborted)setLoading(false);});
+  if(!canRead||denied||!catalogue||!filters.academicYear||catalogue.academicYear!==filters.academicYear){cached.current=null;setLoading(false);return;}
+  const a=new AbortController();setError('');setLoading(true);
+  const previous=cached.current?.filters===filters&&cached.current.catalogue===catalogue?cached.current.report:null;
+  if(!previous)setReport(null);
+  void readStatsPage(client,filters,page,order,previous,a.signal).then(value=>{
+   if(a.signal.aborted)return;
+   if(page>0&&!value.groups.length){setPage(0);return;}
+   cached.current={catalogue,filters,report:value};setReport(value);
+  }).catch(e=>{if(!a.signal.aborted){cached.current=null;
+   if(previous&&e instanceof ApiError&&e.status===409){setReport(null);setPage(0);setTick(n=>n+1);return;}
+   setError(message(e));setReport(null);if(e instanceof ApiError&&[401,403].includes(e.status)){setDenied(true);setCatalogue(null);}}}).finally(()=>{if(!a.signal.aborted)setLoading(false);});
   return()=>a.abort();
- },[client,catalogue,filters,canRead,denied]);
+ },[client,catalogue,filters,canRead,denied,page,order]);
  const rounds=(catalogue?.rounds??[]).filter(r=>!filters.semesterId||r.semester.id===filters.semesterId);
  const allGroups=rounds.filter(r=>!filters.roundId||r.id===filters.roundId).flatMap(r=>r.groups);
  const cohorts=distinct(allGroups,g=>g.cohortId),facultyGroups=allGroups.filter(g=>!filters.cohortId||g.cohortId===filters.cohortId),faculties=distinct(facultyGroups.filter(g=>g.facultyId!==null),g=>g.facultyId!);
@@ -54,8 +63,8 @@ export function ThongKePage({client}:FeaturePageProps){
  const advancedFilterCount=[filters.cohortId,filters.facultyId,filters.groupId,filters.programmeId].filter(v=>v!==null).length;
  const select=(label:string,key:keyof StatsFilters,items:{id:string;name:string}[])=> <label className={key==='roundId'?styles.roundField:key==='semesterId'?styles.semesterField:undefined}>{label}<select aria-label={label} value={filters[key]??''} onChange={e=>change(key,e.target.value)}><option value="">Tất cả</option>{items.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>;
  const label=(g:StatsGroup)=>`${g.cohortCode??'Khóa #'+g.cohortId} · ${g.facultyName??'Khoa #'+(g.facultyId??'—')} · ${g.name??'Nhóm #'+g.id}`;
- const sortedGroups=orderRows(report?.groups??[],order,(g,k)=>k==='recipients'?g.counts.recipientCount:k==='awards'?g.counts.awardCount:k==='amount'?g.counts.finalAmount:g.funds[k as keyof typeof g.funds],compareDecimal);
- const selectedPage=report?Math.min(page,Math.max(0,Math.ceil(report.groups.length/20)-1)):0;
+ const totalGroups=report?.ranking?.length??0;
+ const selectedPage=Math.min(page,Math.max(0,Math.ceil(totalGroups/20)-1));
  return <div className={`${palette.workspace} ${styles.page}`}>
   <header className={styles.header} data-hb-page-header><div><h1>Thống kê KKHT</h1><p>Theo học kỳ, đợt xét và nhóm CTĐT.</p></div><Button icon="reload" variant="secondary" disabled={loading||catalogueLoading||denied||!canRead} onClick={()=>setTick(n=>n+1)}>Tải lại thống kê</Button></header>
   {!canRead||denied?<Alert>Bạn chưa có quyền xem thống kê KKHT. Hãy tải lại quyền hoặc đăng nhập lại.</Alert>:<>
@@ -90,8 +99,8 @@ export function ThongKePage({client}:FeaturePageProps){
      <div className={styles.detailsHeader}><h2>Chi tiết theo nhóm và học kỳ</h2><StatisticsExcelExport client={client} report={report} order={order}/></div><p>Quỹ là của toàn nhóm CTĐT, kể cả khi lọc một CTĐT thành viên. Tiền cấp theo bộ lọc được trình bày riêng với tiền cấp toàn nhóm.</p>
      {report.semesters.length>1&&<p>Quỹ được tách theo từng kỳ; không cộng lặp số dư chuyển kỳ thành ngân sách cả năm.</p>}
      {!report.groups.length?<p>Không có dữ liệu nhóm đã xác nhận phù hợp.</p>:<>
-      <div className={styles.table} role="region" aria-label="Bảng thống kê nhóm CTĐT" tabIndex={0}><table><thead><tr>{['Học kỳ','Đợt','Nhóm CTĐT'].map(h=><th key={h} scope="col">{h}</th>)}{[['recipients','SV được cấp'],['awards','Lượt cấp'],['amount','Tiền cấp theo bộ lọc'],['openingBalance','Số dư đầu kỳ'],['tuitionPaid','Thực nộp tính quỹ'],['generatedFund','Quỹ phát sinh'],['budget','Ngân sách nhóm'],['grantedAmount','Tiền cấp toàn nhóm'],['remaining','Còn lại toàn nhóm']].map(([key,label])=><HocBongSortHeader key={key} label={label} column={key} order={order} onSort={key=>{setOrder(old=>nextOrder(old,key));setPage(0);}}/>)}</tr></thead><tbody>{sortedGroups.slice(selectedPage*20,selectedPage*20+20).map(g=><tr key={g.semester.id+':'+g.roundId+':'+g.group.id}><td>{g.semester.code}</td><td>{report.rounds.find(r=>r.round.id===g.roundId)?.round.number}</td><th scope="row">{label(g.group)}</th><td>{g.counts.recipientCount}</td><td>{g.counts.awardCount}</td><td data-hb-numeric>{exactDecimal(g.counts.finalAmount)}</td>{(['openingBalance','tuitionPaid','generatedFund','budget','grantedAmount','remaining'] as const).map(k=><td key={k} className={k==='remaining'&&g.funds.remaining.startsWith('-')?styles.negative:undefined}>{exactDecimal(g.funds[k])}{k==='remaining'&&g.funds.remaining.startsWith('-')&&<small>Vượt quỹ</small>}</td>)}</tr>)}</tbody></table></div>
-      <p className={styles.hint}>Đơn vị tiền: VND. Học phí thực nộp và số dư giữ nguyên dấu theo căn cứ đã lưu.</p><HocBongPagination page={selectedPage} total={report.groups.length} size={20} label="Phân trang thống kê nhóm" onChange={setPage}/>
+      <div className={styles.table} role="region" aria-label="Bảng thống kê nhóm CTĐT" tabIndex={0}><table><thead><tr>{['Học kỳ','Đợt','Nhóm CTĐT'].map(h=><th key={h} scope="col">{h}</th>)}{[['recipients','SV được cấp'],['awards','Lượt cấp'],['amount','Tiền cấp theo bộ lọc'],['openingBalance','Số dư đầu kỳ'],['tuitionPaid','Thực nộp tính quỹ'],['generatedFund','Quỹ phát sinh'],['budget','Ngân sách nhóm'],['grantedAmount','Tiền cấp toàn nhóm'],['remaining','Còn lại toàn nhóm']].map(([key,label])=><HocBongSortHeader key={key} label={label} column={key} order={order} onSort={key=>{setOrder(old=>nextOrder(old,key));setPage(0);}}/>)}</tr></thead><tbody>{(loading?[]:report.groups).map(g=><tr key={g.semester.id+':'+g.roundId+':'+g.group.id}><td>{g.semester.code}</td><td>{report.rounds.find(r=>r.round.id===g.roundId)?.round.number}</td><th scope="row">{label(g.group)}</th><td>{g.counts.recipientCount}</td><td>{g.counts.awardCount}</td><td data-hb-numeric>{exactDecimal(g.counts.finalAmount)}</td>{(['openingBalance','tuitionPaid','generatedFund','budget','grantedAmount','remaining'] as const).map(k=><td key={k} className={k==='remaining'&&g.funds.remaining.startsWith('-')?styles.negative:undefined}>{exactDecimal(g.funds[k])}{k==='remaining'&&g.funds.remaining.startsWith('-')&&<small>Vượt quỹ</small>}</td>)}</tr>)}</tbody></table></div>
+      <p className={styles.hint}>Đơn vị tiền: VND. Học phí thực nộp và số dư giữ nguyên dấu theo căn cứ đã lưu.</p><HocBongPagination page={selectedPage} total={totalGroups} size={20} label="Phân trang thống kê nhóm" onChange={setPage}/>
      </>}
     </section>
    </>}
