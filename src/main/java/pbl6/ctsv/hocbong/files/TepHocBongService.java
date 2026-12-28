@@ -141,6 +141,32 @@ public final class TepHocBongService implements TepHocBongAccess {
   return dto(file.file());
  }
  private static Tep dto(ManagedFiles.Info f){return new Tep(Long.toString(f.id()),f.name(),"application/pdf",Long.toString(f.size()),f.sha256(),"ready");}
+ @Override public java.util.Map<Long,Tep> describeEvidence(Actor actor,java.util.Set<Long> ids,boolean management){
+  if(ids.isEmpty())return java.util.Map.of();
+  if(management)permission(actor.userId(),"hocbong.taitro.record.manage");
+  else{
+   if(actor.studentId()==null)throw new HocBongFailure(403,"FORBIDDEN");
+   var grant=authz.checkDynamic(pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN,
+    FoundationAuthzPort.SubsystemCode.HOC_BONG,"hocbong.taitro.self.read");
+   if(!grant.allowed())throw HocBongFailure.authorization(grant);
+  }
+  var bound=new java.util.HashSet<Long>();
+  for(var consumer:references.orderedStream().toList()){
+   var decisions=consumer.canReadBatch(ids,actor);
+   if(decisions.values().stream().anyMatch(v->!Boolean.TRUE.equals(v)))throw new HocBongFailure(404,"NOT_FOUND");
+   if(consumer instanceof TepHocBongReference.Evidence)bound.addAll(decisions.keySet());
+  }
+  if(!bound.containsAll(ids))throw new HocBongFailure(404,"NOT_FOUND");
+  var metadata=files().describeInScope(SCOPE,ids);
+  var result=new java.util.HashMap<Long,Tep>();
+  for(var id:ids){
+   var file=metadata.get(id);
+   if(file==null||file.id()!=id)throw new HocBongFailure(404,"NOT_FOUND");
+   if(!file.ready())throw new HocBongFailure(409,"FILE_NOT_READY");
+   result.put(id,dto(file));
+  }
+  return result;
+ }
  @Override public Tep describeForSponsoredRecord(Actor actor,long id){
   permission(actor.userId(),"hocbong.taitro.record.manage");return dto(allowed(id,actor,"hocbong.taitro.record.manage"));
  }

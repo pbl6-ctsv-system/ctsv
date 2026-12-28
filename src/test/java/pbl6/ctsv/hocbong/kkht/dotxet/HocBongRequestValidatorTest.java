@@ -14,6 +14,15 @@ import static org.assertj.core.api.Assertions.*;
 
 /** HB-T00-013/016/023/033/034/038/059/060; pure contract rules, no SQL. */
 class HocBongRequestValidatorTest {
+    @Test void listDefaultsRespectResourceLimitsAndOffset(){
+        assertThat(HocBongRequestValidator.roundPage(null,null)).containsExactly(0,10);
+        assertThat(HocBongRequestValidator.roundPage("1","100")).containsExactly(1,100);
+        assertThat(HocBongRequestValidator.sponsoredPage(null,null)).containsExactly(0,20);
+        assertThat(HocBongRequestValidator.sponsoredPage("2000","50")).containsExactly(2000,50);
+        assertThatThrownBy(()->HocBongRequestValidator.sponsoredPage("0","51")).isInstanceOf(HocBongFailure.class);
+        assertThatThrownBy(()->HocBongRequestValidator.sponsoredPage("2001","50")).isInstanceOf(HocBongFailure.class);
+    }
+
     private final ObjectMapper json = new ObjectMapper();
 
     @Test void derivesYearAndSemesterFromCodeNotSourcePkOrGlobalOrder() {

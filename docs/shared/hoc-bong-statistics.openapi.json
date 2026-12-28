@@ -518,6 +518,332 @@
         },
         "description": "Read all matching detail rows, independent of UI pagination. sort and direction must both be present or both omitted. Legacy alias: /api/ctsv/hoc-bong/kkht/thong-ke/chi-tiet.xlsx."
       }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/thong-ke/trang": {
+      "get": {
+        "operationId": "StatsReportPage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-management-permission": "hocbong.kkht.round.read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "academicYear",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "semesterId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "roundId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cohortId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "facultyId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "programmeId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recipients",
+                "awards",
+                "amount",
+                "openingBalance",
+                "tuitionPaid",
+                "generatedFund",
+                "budget",
+                "grantedAmount",
+                "remaining"
+              ]
+            },
+            "description": "Requires direction. Stable sorting across all detail rows."
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Requires sort."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50000
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only snapshot aggregate; no-store. Zero eligible is valid.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "const": "Accept"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.statistics-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, duplicated or unknown query/media/GET body, or scope limit exceeded."
+          },
+          "401": {
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "description": "Management READ permission or staff binding denied."
+          },
+          "409": {
+            "description": "RESULT_INTEGRITY_FAILED: frozen references/effectivity do not agree."
+          },
+          "503": {
+            "description": "Read dependency unavailable or timed out."
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/kkht/thong-ke/trang": {
+      "get": {
+        "operationId": "legacyStatsReportPage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-management-permission": "hocbong.kkht.round.read",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "academicYear",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "semesterId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "roundId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cohortId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "facultyId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "programmeId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recipients",
+                "awards",
+                "amount",
+                "openingBalance",
+                "tuitionPaid",
+                "generatedFund",
+                "budget",
+                "grantedAmount",
+                "remaining"
+              ]
+            },
+            "description": "Requires direction. Stable sorting across all detail rows."
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Requires sort."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50000
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only snapshot aggregate; no-store. Zero eligible is valid.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "const": "Accept"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.ctsv.hocbong.statistics-1+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, duplicated or unknown query/media/GET body, or scope limit exceeded."
+          },
+          "401": {
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "description": "Management READ permission or staff binding denied."
+          },
+          "409": {
+            "description": "RESULT_INTEGRITY_FAILED: frozen references/effectivity do not agree."
+          },
+          "503": {
+            "description": "Read dependency unavailable or timed out."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1128,6 +1454,72 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GroupReport"
+            }
+          }
+        }
+      },
+      "ReportPage": {
+        "type": "object",
+        "required": [
+          "revision",
+          "page",
+          "total",
+          "items",
+          "report",
+          "ranking"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{43}$"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/GroupReport"
+            }
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ranking": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "roundId",
+                "groupId",
+                "recipientCount",
+                "finalAmount"
+              ],
+              "properties": {
+                "roundId": {
+                  "type": "string"
+                },
+                "groupId": {
+                  "type": "string"
+                },
+                "recipientCount": {
+                  "type": "integer"
+                },
+                "finalAmount": {
+                  "type": "string"
+                }
+              }
             }
           }
         }

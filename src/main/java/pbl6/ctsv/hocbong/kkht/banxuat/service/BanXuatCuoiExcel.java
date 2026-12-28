@@ -37,7 +37,7 @@ public final class BanXuatCuoiExcel {
  public BanXuatExcel.TepTam tao(KeHoach plan,Function<List<Long>,List<ChiTietDong>> reader)throws IOException{
   var path=Files.createTempFile("ctsv-hb-final-",".xlsx");boolean complete=false;
   try{
-   try(var book=new SXSSFWorkbook(100)){
+   try(var book=new SXSSFWorkbook(100)){book.setCompressTempFiles(true);var programmes=new BanXuatExcel.ProgrammeIndex();
     try{
      book.setCompressTempFiles(true);
      var header=book.createCellStyle();var font=book.createFont();font.setBold(true);header.setFont(font);
@@ -49,14 +49,15 @@ public final class BanXuatCuoiExcel {
      for(var group:plan.groups())for(int i=0;i<group.eligibleResultIds().size();i++){long id=group.eligibleResultIds().get(i);groupByResult.put(id,group);rank.put(id,i+1);}
      int index=1;var json=new ObjectMapper();
      for(int first=0;first<plan.ids().size();first+=200){
+     if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
       var ids=plan.ids().subList(first,Math.min(first+200,plan.ids().size()));var rows=reader.apply(ids);
       if(!rows.stream().map(v->v.automatic().id()).toList().equals(ids))throw invalid();
       for(var detail:rows){var value=detail.automatic();var decision=plan.decisions().get(value.id());var g=groupByResult.get(value.id());
        if(g==null||decision==null||value.studentId()!=decision.studentId()||value.term()!=decision.semesterId()||value.groupId()!=decision.groupId()||!"DAT".equals(value.status())||!Objects.equals(value.level(),decision.autoLevel()))throw invalid();
        var labels=g.fund().group();if(labels==null||!g.fund().cohortId().equals(""+value.cohortId()))throw invalid();
-       var programme=labels.programmes().stream().filter(p->p.id().equals(""+value.programmeId())).findFirst().orElseThrow(BanXuatCuoiExcel::invalid);
+       var programme=programmes.name(g,value.programmeId());
        com.fasterxml.jackson.databind.JsonNode source;try{source=json.readTree(value.sourceBasis());}catch(Exception e){throw invalid();}if(source==null||!source.isObject())throw invalid();
-       Object[] values={rank.get(value.id()),BanXuatExcel.text(source,"studentNumber"),BanXuatExcel.text(source,"studentName"),detail.className(),labels.cohortCode(),programme.name(),labels.facultyName(),value.average(),value.conduct(),"Cấp",value.level(),decision.finalAmount()};
+       Object[] values={rank.get(value.id()),BanXuatExcel.text(source,"studentNumber"),BanXuatExcel.text(source,"studentName"),detail.className(),labels.cohortCode(),programme,labels.facultyName(),value.average(),value.conduct(),"Cấp",value.level(),decision.finalAmount()};
        var row=students.createRow(index++);for(int i=0;i<values.length;i++)BanXuatExcel.cell(row,i,values[i],decimal);
       }
      }

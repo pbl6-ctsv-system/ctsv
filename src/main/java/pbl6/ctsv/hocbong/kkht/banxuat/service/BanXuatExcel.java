@@ -22,6 +22,18 @@ public final class BanXuatExcel {
  public static final String CONTENT_TYPE="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
  private static final ObjectMapper JSON=new ObjectMapper();
  private final Supplier<SXSSFWorkbook> workbooks;
+ static final class ProgrammeIndex{
+  private final Map<XepHangKetQua.Nhom,Map<String,String>> names=new IdentityHashMap<>();
+  String name(XepHangKetQua.Nhom group,long id){
+   var map=names.computeIfAbsent(group,g->{
+    var values=new HashMap<String,String>();
+    for(var p:g.fund().group().programmes())values.putIfAbsent(p.id(),p.name());
+    return values;
+   });
+   if(!map.containsKey(""+id))throw invalid();
+   return map.get(""+id);
+  }
+ }
  public BanXuatExcel(){this(()->new SXSSFWorkbook(100));}
  BanXuatExcel(Supplier<SXSSFWorkbook> workbooks){this.workbooks=workbooks;}
  public static final class TepTam implements AutoCloseable {
@@ -36,7 +48,7 @@ public final class BanXuatExcel {
   if(!VERSION.equals(context.export().templateVersion()))throw invalid();
   var path=Files.createTempFile("ctsv-hb-export-",".xlsx");boolean complete=false;
   try{
-   try(var book=workbooks.get()){
+   try(var book=workbooks.get()){book.setCompressTempFiles(true);
     try{
    book.setCompressTempFiles(true);
    var header=book.createCellStyle();header.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());header.setFillPattern(FillPatternType.SOLID_FOREGROUND);
@@ -45,6 +57,7 @@ public final class BanXuatExcel {
    var students=book.createSheet("Danh sách");
    headings(students,header,"Thứ tự","MSSV","Họ tên","Khóa","CTĐT","Khoa","ĐTBHB","ĐRL","Kết quả","HB Loại","Giá trị HB");
    int[] widths={10,17,30,12,42,32,12,12,18,12,25};for(int i=0;i<widths.length;i++)students.setColumnWidth(i,widths[i]*256);
+   var programmes=new ProgrammeIndex();
    var groups=new HashMap<Long,XepHangKetQua.Nhom>();var ranks=new HashMap<Long,Integer>();
    for(var group:context.manifest().groups()){
     if(group.fund().group()==null)throw invalid();
@@ -53,14 +66,15 @@ public final class BanXuatExcel {
    var ids=context.selection().resultIds().stream().map(Long::valueOf).toList();
    var totals=new HashMap<String,BigDecimal>();var unknownGroups=new HashSet<String>();var counts=new HashMap<String,Integer>();int index=1;
    for(int first=0;first<ids.size();first+=200){
+     if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
     var batch=ids.subList(first,Math.min(first+200,ids.size()));var rows=reader.apply(batch);
     if(!rows.stream().map(KetQuaRepository.Dong::id).toList().equals(batch))throw invalid();
     for(var value:rows){
      var group=groups.get(value.id());if(group==null||!"DAT".equals(value.status())||value.amount()==null&&value.format()<5||value.level()==null||value.cohortId()!=Long.parseLong(group.fund().cohortId())||value.groupId()!=Long.parseLong(group.fund().groupId()))throw invalid();
-     var labels=group.fund().group();var programme=labels.programmes().stream().filter(p->p.id().equals(""+value.programmeId())).findFirst().orElseThrow(BanXuatExcel::invalid);
+     var labels=group.fund().group();var programme=programmes.name(group,value.programmeId());
      JsonNode source;try{source=JSON.readTree(value.sourceBasis());}catch(Exception e){throw invalid();}
      if(source==null||!source.isObject())throw invalid();
-     var row=students.createRow(index++);Object[] cells={ranks.get(value.id()),text(source,"studentNumber"),text(source,"studentName"),labels.cohortCode(),programme.name(),labels.facultyName(),value.average(),value.conduct(),"Đủ điều kiện",value.level(),value.amount()};
+     var row=students.createRow(index++);Object[] cells={ranks.get(value.id()),text(source,"studentNumber"),text(source,"studentName"),labels.cohortCode(),programme,labels.facultyName(),value.average(),value.conduct(),"Đủ điều kiện",value.level(),value.amount()};
      for(int i=0;i<cells.length;i++)cell(row,i,cells[i],decimal);
      String key=group.fund().cohortId()+":"+group.fund().groupId();counts.merge(key,1,Integer::sum);if(value.amount()==null)unknownGroups.add(key);else totals.merge(key,value.amount(),BigDecimal::add);
     }

@@ -1,7 +1,7 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {Page} from '../types/grouped-round';
 import type {SelectionInput,SelectionPreview,SavedSelection,ExportRecord} from '../types/ban-xuat';
-import {id,integer,invalid,record,requestSignal} from './validation.mjs';
+import {id,integer,invalid,record,requestSignal,pageParams} from './validation.mjs';
 import {GROUP_MEDIA,isGroup,groupKey} from './group-contract.mjs';
 export const XLSX_MEDIA='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const headers={Accept:GROUP_MEDIA},templateVersion='KKHT-PRE-COUNCIL-1' as const;
@@ -24,7 +24,7 @@ function saved(v:unknown,run:string,hash:string):v is SavedSelection{const r=rec
 function matchesSelection(v:SelectionPreview,c:SelectionInput){return c.selection.mode==='all'?v.selectedCount===v.groups.reduce((n,g)=>n+g.eligibleCount,0):v.resultIds.length===c.selection.resultIds.length&&c.selection.resultIds.every(id=>v.resultIds.includes(id));}
 function exported(v:unknown,run:string):v is ExportRecord{const r=record(v);return !!r&&id(r.id)&&r.runId===run&&id(r.selectionId)&&r.templateVersion===templateVersion&&id(r.createdBy)&&typeof r.createdAt==='string'&&Number.isFinite(Date.parse(r.createdAt));}
 function page<T extends {id:string}>(v:unknown,p:number,check:(v:unknown)=>v is T):Page<T>{const r=record(v);if(!r||r.page!==p||r.size!==20||!integer(r.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(r.items)||r.items.length!==Math.min(20,Math.max(0,r.totalElements-p*20))||!r.items.every(check)||new Set(r.items.map(x=>x.id)).size!==r.items.length)throw invalid();return r as Page<T>;}
-function paging(p:number){if(!integer(p,0,5000))throw invalid();return `?page=${p}&size=20`;}
+const paging=(p:number)=>'?'+pageParams(p);
 async function post(client:AuthClient,url:string,body:unknown,hash?:string,signal?:AbortSignal){const r=await client.request(url,{method:'POST',headers:{...headers,'Content-Type':'application/json',...(hash?{'If-Match':'"'+hash+'"'}:{})},body:JSON.stringify(body),signal:requestSignal(signal)});return{status:r.status,body:await r.json() as unknown};}
 export async function previewSelection(client:AuthClient,round:string,run:string,value:SelectionInput,signal?:AbortSignal):Promise<SelectionPreview>{const c=input(value),r=await post(client,path(round,run)+'/lua-chon-xuat/xem-truoc',c,undefined,signal);if(r.status!==200||!preview(r.body,run,c.resultHash)||!matchesSelection(r.body,c))throw invalid();return r.body;}
 export async function saveSelection(client:AuthClient,round:string,run:string,value:SelectionInput&{requestId:string}):Promise<SavedSelection>{const c=input(value);if(!runUuid(value.requestId))throw invalid();const r=await post(client,path(round,run)+'/lua-chon-xuat',{...c,requestId:value.requestId},c.resultHash);if(![200,201].includes(r.status)||!saved(r.body,run,c.resultHash)||!matchesSelection(r.body,c)||r.body.requestId!==value.requestId)throw invalid();return r.body;}

@@ -46,8 +46,13 @@ class PhamViReadHttpTest {
  String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+revision+"\",\"scope\":{\"mode\":\"groups\",\"groups\":[{\"groupId\":\"9007199254740993\",\"membershipRevision\":1}]},\"ruleVersionId\":\"77\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
  @Test void configuredCatalogueUsesStringGroupIdsAndRejectsLegacyFilters()throws Exception{
   when(scopes.catalog(eq(21L),eq(11L),eq(12L),eq(13L),isNull(),any(),isNull())).thenReturn(new PhamViNhomDtos.Catalog(revision,List.of(new PhamViNhomDtos.LuaChon(group(),true,null)),0,20,1));
-  var r=get("/kkht/pham-vi-nguon?semesterId=21&cohortId=11&facultyId=12&nationalMajorId=13",true);assertThat(r.statusCode()).isEqualTo(200);assertThat(r.headers().firstValue("Cache-Control")).hasValue("no-store");var b=json.readTree(r.body());
+  var r=get("/kkht/pham-vi-nguon?semesterId=21&cohortId=11&facultyId=12&programmeId=13",true);assertThat(r.statusCode()).isEqualTo(200);assertThat(r.headers().firstValue("Cache-Control")).hasValue("no-store");var b=json.readTree(r.body());
   assertThat(b.at("/items/0/group/groupId").asText()).isEqualTo("9007199254740993");assertThat(b.at("/items/0/group/programmes/0/name").asText()).isEqualTo("Chương trình");assertThat(b.has("formatVersion")).isFalse();assertThat(b.at("/items/0/group").has("internalMajorId")).isFalse();assertThat(b.at("/items/0/group").has("studentCount")).isFalse();
+  assertThat(get("/kkht/pham-vi-nguon?semesterId=21&nationalMajorId=13",true).statusCode()).isEqualTo(400);
+  assertThat(get("/kkht/pham-vi-nguon?semesterId=21&groupIds=2,2",true).statusCode()).isEqualTo(400);
+  when(scopes.catalog(eq(21L),isNull(),isNull(),isNull(),isNull(),any(),isNull(),eq(List.of(9007199254740993L))))
+    .thenReturn(new PhamViNhomDtos.Catalog(revision,List.of(new PhamViNhomDtos.LuaChon(group(),true,null)),0,20,1));
+  assertThat(get("/kkht/pham-vi-nguon?semesterId=21&groupIds=9007199254740993",true).statusCode()).isEqualTo(200);
   assertThat(get("/kkht/pham-vi-nguon?semesterId=21&internalMajorId=20",true).statusCode()).isEqualTo(400);
  }
  @Test void scopeReadCarriesParentTagAndSelectedVersusCurrentRevisionWithoutLegacyFormat()throws Exception{

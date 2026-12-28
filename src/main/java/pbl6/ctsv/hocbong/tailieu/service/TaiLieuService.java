@@ -77,6 +77,13 @@ public final class TaiLieuService implements TaiLieuHocBongAccess,TepHocBongRefe
   if("locked".equals(d.getTrangThai()))return version(latest);
   var now=now();repo.khoaPhien(versionId,actor.userId(),now);repo.doi(id,d.getPhienBanKyThuat(),"locked",now);var after=doc(round,run,id);event(actor,"document.locked",id,round,before.body(),after.body(),now,UUID.randomUUID());return after.body().version();
  }
+ @Override public Map<Long,Boolean> canReadBatch(Set<Long> ids,HocBongAccess.Actor actor){
+  var scopes=repo.documentScopes(ids);
+  if(scopes.isEmpty())return Map.of();
+  boolean permitted=authz.checkManagement(actor.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.READ).allowed();
+  scopes.replaceAll((id,valid)->permitted&&valid);
+  return scopes;
+ }
  @Override public Optional<Boolean> canRead(long file,HocBongAccess.Actor actor){
   var refs=repo.thamChieuTep(file);if(refs.isEmpty())return Optional.empty();
   boolean permitted=authz.checkManagement(actor.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.READ).allowed();

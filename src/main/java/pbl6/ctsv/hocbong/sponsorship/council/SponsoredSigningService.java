@@ -25,7 +25,7 @@ public class SponsoredSigningService extends KyBienBanService {
  public KyBienBanDtos.Detail upload(HocBongAccess.Caller caller,java.util.function.Supplier<Upload> parse)throws java.io.IOException{
   access.online(caller);var c=Objects.requireNonNull(tx.execute(s->{var a=access.actor(caller);var command=parse.get();repo.commandFence(a.user(),command.key());var f=load(command.id(),a,true);uploader(f);intent(f,command,true);return command;}));
   long actor=Objects.requireNonNull(tx.execute(s->access.actor(caller).user()));
-  files().upload(SCOPE,c.key(),actor,c.request());return bind(caller,()->c);
+  files().uploadOrRetryMissing(SCOPE,c.key(),actor,c.request());return bind(caller,()->c);
  }
  public KyBienBanDtos.Detail bind(HocBongAccess.Caller caller,java.util.function.Supplier<Upload> parse){access.online(caller);return tx.execute(s->{var a=access.actor(new HocBongAccess.Caller(caller.principal(),null));var c=parse.get();repo.commandFence(a.user(),c.key());var f=load(c.id(),a,true);uploader(f);intent(f,c,false);var operation=files().operation(SCOPE,c.key(),a.user());if(operation.file()==null)throw new HocBongFailure(409,"FILE_UPLOAD_PENDING");long file=operation.file().id();var info=files().describeScoped(file);if(!SCOPE.equals(info.scope())||!info.file().ready()||!Objects.equals(info.file().owner(),a.user()))throw new HocBongFailure(409,"FILE_NOT_READY");if(f.source().file()==file)return view(f);if(f.request()!=null)throw new HocBongFailure(409,"DOCUMENT_LOCKED");HocBongEtagGuard.match(tag(f),c.etag());tt.bind(c.id(),a.user(),c.key(),info.file().sha256(),file);return view(load(c.id(),a,false));});}
 }

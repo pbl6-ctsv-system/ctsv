@@ -33,13 +33,20 @@ public class SupplementService {
         var notice=notices.noiDungHoSo(application.getNoticeId());
         return new ApplicationContextDtos.Context(Long.toString(id),academic,new ApplicationContextDtos.Notice(notice.content(),notice.conditions()));
     }
-    public ThongBaoTaiTroAccess.DanhMucHoSo scholarships(int page,int size,Actor actor){require(actor,true,false);return notices.danhMucHoSo(page,size,actor);}
+    public ThongBaoTaiTroAccess.DanhMucHoSo scholarships(int page,int size,Actor actor){return scholarships(page,size,null,actor);}
+    public ThongBaoTaiTroAccess.DanhMucHoSo scholarships(int page,int size,String year,Actor actor){require(actor,true,false);return notices.danhMucHoSo(page,size,year,actor);}
     public Page list(String q,int page,int size,Actor actor){return list(q,null,page,size,actor);}
     public Page list(String q,Long noticeId,int page,int size,Actor actor){
         require(actor,true,false);return describeManagementRows(repo.list(q,noticeId,page,size),page,size,repo.count(q,noticeId),actor);
     }
+    public Page managementPage(String q,Long noticeId,int page,int size,long total,Actor actor){
+        require(actor,true,false);
+        return describeManagementRows(repo.list(q,noticeId,page,size),page,size,total,actor);
+    }
     public Page describeManagementRows(List<SponsoredApplication> selected,int page,int size,long total,Actor actor){
-        require(actor,true,false);var rows=selected.stream().map(a->{var s=applications.latest(a.getId());var d=new ApplicationDtos.Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));return new ManagedItem(d,profile(s));}).toList();
+        require(actor,true,false);
+        var profiles=applications.latestProfiles(selected.stream().map(SponsoredApplication::getId).toList());
+        var rows=selected.stream().map(a->{var d=new ApplicationDtos.Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));return new ManagedItem(d,parseProfile(profiles.get(a.getId())));}).toList();
         return new Page(rows,page,size,total);
     }
     public Snapshot snapshot(long id,int number,Actor actor,boolean management){require(actor,management,false);root(id,actor,management,false);return snapshot(repo.submission(id,number),actor,management);}
@@ -78,10 +85,11 @@ public class SupplementService {
     private void active(SponsoredApplication row){if(!row.getStatus().equals("DA_NOP"))throw new HocBongFailure(409,"APPLICATION_STATE_CONFLICT");}
     private Workspace workspace(SponsoredApplication row,Actor actor,boolean management){
         boolean active=row.getStatus().equals("DA_NOP")&&!notices.daKhoaRut(row.getNoticeId());var now=now();var requests=repo.requests(row.getId());
-        return new Workspace(views.detail(row,actor,management),requests.stream().map(r->new RequestView(r.getId().toString(),Long.toString(r.getBaseSubmissionId()),r.getContent(),time(r.getDeadline()),time(r.getRequestedAt()),r.getStatus(),time(r.getRespondedAt()),!management&&active&&r.getStatus().equals("CHO_BO_SUNG")&&!now.isBefore(r.getRequestedAt())&&now.isBefore(r.getDeadline()))).toList(),repo.submissions(row.getId()).stream().map(s->new SubmissionView(s.getId().toString(),s.getNumber(),s.getRequestId()==null?null:s.getRequestId().toString(),time(s.getSubmittedAt()))).toList(),management&&active&&requests.stream().noneMatch(r->r.getStatus().equals("CHO_BO_SUNG")&&now.isBefore(r.getDeadline())));
+        return new Workspace(views.detail(row,actor,management),requests.stream().map(r->new RequestView(r.getId().toString(),Long.toString(r.getBaseSubmissionId()),r.getContent(),time(r.getDeadline()),time(r.getRequestedAt()),r.getStatus(),time(r.getRespondedAt()),!management&&active&&r.getStatus().equals("CHO_BO_SUNG")&&!now.isBefore(r.getRequestedAt())&&now.isBefore(r.getDeadline()))).toList(),repo.submissions(row.getId()),management&&active&&requests.stream().noneMatch(r->r.getStatus().equals("CHO_BO_SUNG")&&now.isBefore(r.getDeadline())));
     }
-    private Snapshot snapshot(ApplicationSubmission s,Actor actor,boolean management){var f=forms.banPhatHanh(s.getFormId(),"TAI_TRO_HO_SO");return new Snapshot(s.getId().toString(),s.getNumber(),s.getRequestId()==null?null:s.getRequestId().toString(),time(s.getSubmittedAt()),new FormReference(Long.toString(f.id()),f.loai(),f.ten(),f.phienBan(),f.dinhNghiaJson(),f.quyTacJson()),tree(s.getAnswers()),profile(s),tree(s.getBasis()),applications.attachments(s.getId()).stream().map(l->new ApplicationDtos.Attachment(l.getFieldCode(),management?files.describeForSponsoredRecord(actor,l.getFileId()):files.describeForStudent(actor,l.getFileId()))).toList());}
-    private ApplicationDtos.Profile profile(ApplicationSubmission s){try{return json.readValue(s.getProfile(),ApplicationDtos.Profile.class);}catch(Exception e){throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");}}
+    private Snapshot snapshot(ApplicationSubmission s,Actor actor,boolean management){var f=forms.banPhatHanh(s.getFormId(),"TAI_TRO_HO_SO");return new Snapshot(s.getId().toString(),s.getNumber(),s.getRequestId()==null?null:s.getRequestId().toString(),time(s.getSubmittedAt()),new FormReference(Long.toString(f.id()),f.loai(),f.ten(),f.phienBan(),f.dinhNghiaJson(),f.quyTacJson()),tree(s.getAnswers()),profile(s),tree(s.getBasis()),views.attachments(s,actor,management));}
+    private ApplicationDtos.Profile profile(ApplicationSubmission s){return parseProfile(s.getProfile());}
+    private ApplicationDtos.Profile parseProfile(String raw){try{return json.readValue(raw,ApplicationDtos.Profile.class);}catch(Exception e){throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");}}
     private Written replay(String hash,UUID key,Actor actor,boolean management){var r=repo.receipt(actor.userId(),key);if(r==null)return null;checkReceipt(r.receipt(),actor,management);if(!hash.equals(r.requestHash()))throw new HocBongFailure(409,"KEY_REUSED");return new Written(r.receipt().workspace(),true);}
     private void checkReceipt(Receipt r,Actor actor,boolean management){if(management!=r.operation().equals("request"))throw new HocBongFailure(404,"NOT_FOUND");root(Long.parseLong(r.targetId()),actor,management,false);}
     private Written record(String operation,long id,Workspace result,String hash,UUID key,Actor actor,boolean management){

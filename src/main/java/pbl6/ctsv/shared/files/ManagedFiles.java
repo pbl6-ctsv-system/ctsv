@@ -33,6 +33,26 @@ public final class ManagedFiles {
  /** New links may not launder an existing legacy document out of its owning module. */
  public void requireBindingScope(String scope,long id){moduleScope(scope);var stored=describeScoped(id);if(stored.scope()!=null&&stored.scope().startsWith("module:")&&!scope.equals(stored.scope()))throw FileProblem.notFound();if(metadata.foreignDocumentBinding(id,scope.substring(7).toUpperCase(Locale.ROOT)))throw FileProblem.notFound();if(policies!=null&&policies.orderedStream().anyMatch(p->!scope.equals(p.scope())&&p.ownsLegacy(id)))throw FileProblem.notFound();}
  public Info describe(long id){return info(metadata.get(id).orElseThrow(FileProblem::notFound));}
+ /** Metadata only. The caller must verify each business binding and access policy separately. */
+ public Map<Long,Info> describeInScope(String scope,Collection<Long> fileIds){
+  moduleScope(scope);
+  var ids=List.copyOf(new LinkedHashSet<>(fileIds));
+  if(ids.isEmpty())return Map.of();
+  var result=new HashMap<Long,Info>();
+  jdbc.query("""
+   SELECT f.id,f.nguoi_so_huu_id,f.ten_tep,f.kich_thuoc_tep,f.sha256,f.thoi_diem_xoa,
+          f.trang_thai_luu_tru,f.kieu_phan_phoi,f.loai_tai_nguyen,f.pham_vi_hien_thi
+   FROM dbo.tep_dinh_kem f JOIN OPENJSON(?) WITH(id bigint '$') requested ON requested.id=f.id
+   WHERE f.pham_vi_hien_thi=?
+   """,(org.springframework.jdbc.core.RowCallbackHandler)r->{
+    if(!scope.equals(r.getString(10)))throw FileProblem.notFound();
+    long id=r.getLong(1);
+    result.put(id,new Info(id,r.getObject(2,Long.class),r.getString(3),r.getLong(4),r.getString(5),
+     ready(r.getObject(6)!=null,r.getString(7),r.getString(8),r.getString(9))));
+   },ids.toString(),scope);
+  if(result.size()!=ids.size())throw FileProblem.notFound();
+  return Map.copyOf(result);
+ }
  public Scoped describeScoped(long id){var file=describe(id);return new Scoped(file,metadata.scope(id),metadata.links(id,null).bound()||metadata.otherBindings(id));}
  /** Called after the business root authorization/lock. Caller writes its actual FK in this same TX. */
  public Scoped forBinding(String scope,long id){
@@ -60,7 +80,10 @@ public final class ManagedFiles {
   var rows=jdbc.queryForList("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=? AND nguoi_dung_id=? AND sha256=? AND trang_thai='committed' AND tep_id IS NOT NULL",Long.class,operation.toString(),owner,hash);
   if(rows.isEmpty())return Optional.empty();var f=describe(rows.getFirst());if(!f.ready()||!Objects.equals(f.owner(),owner)||!hash.equals(f.sha256()))throw FileProblem.integrity();return Optional.of(f);
  }
- private Info info(FileMetadata.Stored f){return new Info(f.id(),f.owner(),f.name(),f.bytes(),f.hash(),!f.deleted()&&"available".equals(f.state())&&"authenticated".equals(f.delivery())&&"raw".equals(f.resource()));}
+ private static boolean ready(boolean deleted,String state,String delivery,String resource){
+  return !deleted&&"available".equals(state)&&"authenticated".equals(delivery)&&"raw".equals(resource);
+ }
+ private Info info(FileMetadata.Stored f){return new Info(f.id(),f.owner(),f.name(),f.bytes(),f.hash(),ready(f.deleted(),f.state(),f.delivery(),f.resource()));}
  private PrivateFileStorage remote(){var r=storage.getIfAvailable();if(r==null)throw FileProblem.unavailable();return r;}
  public Pdf read(long id){
   noNetworkTransaction();var file=metadata.get(id).orElseThrow(FileProblem::notFound);if(!info(file).ready())throw new IllegalStateException("FILE_NOT_READY");
@@ -71,19 +94,23 @@ public final class ManagedFiles {
   }catch(IOException e){throw FileProblem.unavailable();}
  }
  public Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
-  return upload(scope,operation,owner,request,"document");
+  return upload(scope,operation,owner,request,"document",false);
+ }
+ /** Explicit resubmission of the same document. A failed lookup never authorizes a second upload. */
+ public Uploaded uploadOrRetryMissing(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
+  return upload(scope,operation,owner,request,"document",true);
  }
  /** Same storage/ledger contract, but preserves the distinction used when binding student evidence. */
  public Uploaded uploadEvidence(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
-  return upload(scope,operation,owner,request,"evidence");
+  return upload(scope,operation,owner,request,"evidence",false);
  }
- private Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request,String kind)throws IOException{
+ private Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request,String kind,boolean retryMissing)throws IOException{
   noNetworkTransaction();moduleScope(scope);Objects.requireNonNull(operation);
   try{if(request.getContentType()==null||!org.springframework.http.MediaType.MULTIPART_FORM_DATA.includes(org.springframework.http.MediaType.parseMediaType(request.getContentType())))throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
   catch(org.springframework.http.InvalidMediaTypeException e){throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
   try(var lease=spool.open()){
    var input=FileService.receive(request,lease,PdfSpool.UPLOAD_LIMIT);int pages=PdfValidation.pages(lease.path);
-   return persist(operation,owner,lease.path,input.bytes(),PdfSpool.sha256(lease.path),pages,input.name(),scope,remote(),kind);
+   return persist(operation,owner,lease.path,input.bytes(),PdfSpool.sha256(lease.path),pages,input.name(),scope,remote(),kind,retryMissing);
   }
  }
  public Info store(UUID operation,long owner,byte[] bytes,String name){
@@ -106,9 +133,9 @@ public final class ManagedFiles {
   }catch(IOException e){throw FileProblem.unavailable();}
  }
  private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r)throws IOException{
-  return persist(operation,owner,path,size,hash,pages,label,scope,r,"document");
+  return persist(operation,owner,path,size,hash,pages,label,scope,r,"document",false);
  }
- private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r,String kind)throws IOException{
+ private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r,String kind,boolean retryMissing)throws IOException{
    var a=new UploadLedger.Attempt(operation,owner,r.cloud(),objectKey(r,scope,operation),kind,size,hash);
    var existing=tx.execute(s->{
     lock(operation);var rows=jdbc.queryForList("SELECT nguoi_dung_id owner,ten_cloud cloud,ma_cong_khai objectKey,kich_thuoc size,sha256 hash,tep_id fileId,loai_tep kind FROM dbo.luot_tai_tep WITH(UPDLOCK,HOLDLOCK) WHERE id=?",operation.toString());
@@ -117,9 +144,18 @@ public final class ManagedFiles {
     return row;
    });
    if(existing!=null&&existing.get("fileId")!=null)return new Uploaded(result(((Number)existing.get("fileId")).longValue(),scope,owner,hash),true);
+   PrivateFileStorage.Asset recovered=null;
+   if(existing!=null&&retryMissing){
+    recovered=r.find(a.key()).orElse(null);
+    // Keep a losing caller out of uncertain(): it must not reset another caller's claim.
+    if(recovered==null&&!Boolean.TRUE.equals(tx.execute(s->ledger.restartMissing(operation))))
+     throw new FileProblem(409,"FILE_UPLOAD_PENDING");
+   }
    try{
-    // Unknown uploads are only adopted by the deterministic, owner-bound key. Never POST again blindly.
-    var asset=existing==null?r.upload(a.key(),path,a.bytes()):r.find(a.key()).orElseThrow(()->scope==null?new IllegalStateException("FILE_UPLOAD_PENDING"):new FileProblem(409,"FILE_UPLOAD_PENDING"));
+    final PrivateFileStorage.Asset asset;
+    if(recovered!=null)asset=recovered;
+    else if(existing==null||retryMissing)asset=r.upload(a.key(),path,a.bytes());
+    else asset=r.find(a.key()).orElseThrow(()->scope==null?new IllegalStateException("FILE_UPLOAD_PENDING"):new FileProblem(409,"FILE_UPLOAD_PENDING"));
     r.download(asset.id(),path,a.bytes());if(Files.size(path)!=a.bytes()||!PdfSpool.sha256(path).equals(hash))throw FileProblem.integrity();
     return tx.execute(s->{lock(operation);
      var linked=jdbc.queryForObject("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=?",Long.class,operation.toString());if(linked!=null)return new Uploaded(result(linked,scope,owner,hash),true);

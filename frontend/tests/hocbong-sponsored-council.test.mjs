@@ -1,11 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readCouncil, writeCouncil, councilIntent, COUNCIL_MEDIA } from '../src/features/hocbong/sponsorship/council/api.ts';
+import { readCouncilSummary, readCouncilPage, mergeDecisions, readCouncil, writeCouncil, councilIntent, COUNCIL_MEDIA } from '../src/features/hocbong/sponsorship/council/api.ts';
 import { readMinutes, signingBase, signingMedia, saveMinutesIntent, restoreMinutesIntent } from '../src/features/hocbong/api/minutes-signing.ts';
 const key = 'f1380000-1213-4000-8000-000000000001', accountId = 'a1380000-1213-4000-8000-000000000001', tag = '"hbtt-council-' + 'A'.repeat(43) + '"';
 const row = () => ({ applicationId: '9007199254740993', studentId: '2', studentCode: 'SYN1', fullName: 'SYN', className: 'SYN class', facultyName: 'SYN Faculty', submissionId: '3', candidateId: '4', provisional: 'TRUNG_TUYEN', waitingCouncil: false, frozenAmount: '9007199254740993', ready: true, decision: 'CAP', amount: '9007199254740993', reason: null });
 const view = () => ({ noticeId: '8', title: 'SYN', academicYear: '2026-2027', etag: tag, withdrawalLocked: false, canFreeze: true, canSave: false, canConfirm: false, canExport: false, current: null, history: [], rows: [row()] });
 const client = (value, headers = { ETag: tag }) => ({ request: async () => Response.json(value, { headers }) });
+test('HB-PERF-11 workflow progress loads only the summary',async()=>{
+ const signal=new AbortController().signal;
+ const summary={noticeId:'8',current:null,title:'SYN',academicYear:'2026-2027',canExport:false};
+ const result=await readCouncilSummary({request:async path=>{assert.match(path,/8\/tong-quan$/);return Response.json(summary);}},'8',signal);
+ assert.deepEqual(result,summary);
+ await assert.rejects(()=>readCouncilSummary(client(view()),'8',signal));
+});
+test('HB-PERF-11 validates a filtered last page independently of the revision size', async()=>{
+ const page={view:view(),page:2,size:20,total:60,matched:41,granted:1,totalAmount:row().amount};
+ const q={page:2,q:'SYN',decision:'CAP',provisional:'',beforeMeeting:false,order:null};
+ const result=await readCouncilPage(client(page),'8',q);
+ assert.equal(result.total,60);
+ for(const bad of [{...page,matched:42},{...page,granted:61},{...page,page:0},{...page,totalAmount:123}])
+  await assert.rejects(()=>readCouncilPage(client(bad),'8',q));
+});
+test('HB-PERF-12 keeps page 1 and 3 edits, all untouched IDs and rejects stale drafts',()=>{
+ const full={...view(),rows:Array.from({length:53},(_,i)=>({...row(),applicationId:String(i+1)}))};
+ const edits=new Map(['1','46'].map(applicationId=>[applicationId,{applicationId,reason:'X',decision:'KHONG_CAP'}]));
+ const rows=mergeDecisions(full,tag,edits);
+ assert.equal(rows.length,53);assert.equal(rows[0].decision,'KHONG_CAP');assert.equal(rows[45].reason,'X');assert.equal(rows[21].decision,'CAP');
+ assert.throws(()=>mergeDecisions(full,'old',edits));
+ assert.throws(()=>mergeDecisions(view(),tag,edits));
+});
 test('council API retains bigint IDs, exact frozen money and class', async () => { const v = await readCouncil(client(view()), '8'); assert.equal(v.rows[0].amount, '9007199254740993'); assert.equal(v.rows[0].className, 'SYN class'); });
 test('council rejects cross notice, stale header, duplicate students and non-string money', async () => { for (const bad of [{ ...view(), noticeId: '9' }, { ...view(), etag: 'wrong' }, { ...view(), rows: [row(), row()] }, { ...view(), rows: [{ ...row(), amount: 9007199254740992 }] }])
     await assert.rejects(() => readCouncil(client(bad), '8')); await assert.rejects(() => readCouncil(client(view(), { ETag: 'wrong' }), '8')); });

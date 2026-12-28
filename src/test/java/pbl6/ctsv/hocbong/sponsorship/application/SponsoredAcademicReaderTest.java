@@ -28,4 +28,10 @@ class SponsoredAcademicReaderTest {
   when(source.pageByScore(anyList(),any(),any(),anyInt(),anyInt())).thenReturn(List.of(new StudentAcademicSource.Scores(99,request.date(),null,null,null,null,null,"SEMESTER_UNAVAILABLE")));
   assertThatThrownBy(()->reader.page(List.of(request),"conduct","asc",0,1)).hasMessageContaining("DEPENDENCY_UNAVAILABLE");
  }
+ @Test void rejectsDuplicateInputsBeforeAskingFoundation(){
+  var repeated=List.of(request,request);
+  assertThatThrownBy(()->reader.readRequests(repeated)).hasMessageContaining("APPLICATION_INTEGRITY_FAILED");
+  assertThatThrownBy(()->reader.page(repeated,"average","asc",0,1)).hasMessageContaining("APPLICATION_INTEGRITY_FAILED");
+  verifyNoInteractions(source);
+ }
 }

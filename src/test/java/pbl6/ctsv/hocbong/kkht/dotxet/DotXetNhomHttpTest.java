@@ -43,7 +43,7 @@ class DotXetNhomHttpTest {
     }
     @Test void listCanReadAcrossSemestersWithTenRowsAndStillRequiresReadAccess()throws Exception{
         when(writer.danhSach(isNull(),any())).thenReturn(new DotXetNhomDtos.Page(List.of(),0,10,0));
-        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("size","10"))
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(jsonPath("$.size").value(10));
         verify(writer).danhSach(isNull(),argThat(p->Arrays.equals(p,new int[]{0,10})));

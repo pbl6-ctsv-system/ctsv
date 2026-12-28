@@ -19,12 +19,12 @@ class KiemTraYearListTest {
   when(em.createQuery(startsWith("select count"),eq(Long.class))).thenReturn(count);when(count.getSingleResult()).thenReturn(21L);
   when(em.createQuery(startsWith("select v,"),eq(Object[].class))).thenReturn(rows);
   when(rows.getResultList()).thenReturn(Collections.singletonList(new Object[]{mock(KiemTraKetQua.class),8L,"Tên đợt không chứa năm",1,2,21L}));
-  for(long id:List.of(21L,22L)){var dto=mock(HocKyHeThongDtos.HocKy.class);when(dto.academicYear()).thenReturn(id==21?"2025-2026":"2024-2025");when(semesters.doc(id)).thenReturn(dto);}
+  when(semesters.academicYears(List.of(21L,22L))).thenReturn(java.util.Map.of(21L,"2025-2026",22L,"2024-2025"));
   var result=new KiemTraRepository(em,mock(JdbcTemplate.class),semesters).danhSachMoiNhat(new int[]{1,20},"submitted","2025-2026");
   assertEquals(21,result.totalElements());assertEquals("2025-2026",result.items().getFirst().nhan().academicYear());
   var capture=org.mockito.ArgumentCaptor.forClass(String.class);verify(em).createQuery(capture.capture(),eq(Object[].class));
   String sql=capture.getValue();assertTrue(sql.indexOf("not exists")<sql.indexOf("v.trangThai=:state"));assertTrue(sql.endsWith("order by v.id desc"));
-  verify(rows).setParameter("semesters",List.of(21L));verify(count).setParameter("semesters",List.of(21L));verify(rows).setParameter("state","submitted");verify(count).setParameter("state","submitted");verify(rows).setFirstResult(20);verify(rows).setMaxResults(20);verify(semesters,times(1)).doc(21L);
+  verify(rows).setParameter("semesters",List.of(21L));verify(count).setParameter("semesters",List.of(21L));verify(rows).setParameter("state","submitted");verify(count).setParameter("state","submitted");verify(rows).setFirstResult(20);verify(rows).setMaxResults(20);verify(semesters).academicYears(List.of(21L,22L));verify(semesters,never()).doc(anyLong());
  }
  @Test void yearWithoutMatchingSemestersReturnsEmptySelectionInsteadOfAllYears(){
   var em=mock(EntityManager.class);var ids=query(Long.class);var count=query(Long.class);var rows=query(Object[].class);

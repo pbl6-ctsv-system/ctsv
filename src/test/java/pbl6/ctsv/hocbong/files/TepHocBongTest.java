@@ -39,6 +39,64 @@ class TepHocBongTest {
  @Test void deniedCapabilityPrecedesInvalidIdOrMultipartParsing()throws Exception{
   allowed.set(false);mvc.perform(get("/api/ctsv/hoc-bong/tep/bad").header("Authorization","Bearer test")).andExpect(status().isForbidden());mvc.perform(post("/api/ctsv/hoc-bong/tep").header("Authorization","Bearer test").content("invalid")).andExpect(status().isForbidden());verifyNoInteractions(files);
  }
+ @Test void evidenceAndHistoryHaveConstantQueryCounts(){
+  for(int n:new int[]{1,20,50}){
+   var ids=new java.util.LinkedHashSet<Long>();
+   for(long i=1;i<=n;i++)ids.add(i);
+   class Queries extends org.springframework.jdbc.core.JdbcTemplate{
+    int calls;
+    @Override public void query(String sql,org.springframework.jdbc.core.RowCallbackHandler callback,Object... args){
+     calls++;
+     assertThat(sql).contains("OPENJSON");
+     try{
+      var r=mock(java.sql.ResultSet.class);
+      when(r.getLong(2)).thenReturn(42L);
+      when(r.getString(10)).thenReturn(TepHocBongService.SCOPE);
+      when(r.getString(7)).thenReturn("available");
+      when(r.getString(8)).thenReturn("authenticated");
+      when(r.getString(9)).thenReturn("raw");
+      for(long id:ids){when(r.getLong(1)).thenReturn(id);callback.processRow(r);}
+     }catch(java.sql.SQLException e){throw new AssertionError(e);}
+    }
+    @Override public <T> java.util.List<T> query(String sql,org.springframework.jdbc.core.RowMapper<T> mapper,Object... args){
+     calls++;
+     assertThat(sql).contains("ORDER BY lan_nop DESC").doesNotContain("json");
+     try{
+      var r=mock(java.sql.ResultSet.class);
+      when(r.getObject(4,java.time.OffsetDateTime.class)).thenReturn(java.time.OffsetDateTime.now());
+      var result=new java.util.ArrayList<T>();
+      for(int i=0;i<n;i++)result.add(mapper.mapRow(r,i));
+      return result;
+     }catch(java.sql.SQLException e){throw new AssertionError(e);}
+    }
+   }
+   var jdbc=new Queries();
+   tx.executeWithoutResult(status->{
+    var metadata=new ManagedFiles(jdbc,null,tx.getTransactionManager()).describeInScope(TepHocBongService.SCOPE,ids);
+    assertThat(metadata).hasSize(n);
+    assertThat(metadata.get(1L).ready()).isTrue();
+    assertThat(new pbl6.ctsv.hocbong.sponsorship.application.ApplicationRepository(null,jdbc,null).boundStudents(ids)).hasSize(n);
+    assertThat(new pbl6.ctsv.hocbong.sponsorship.application.SupplementRepository(null,jdbc,null).submissions(1)).hasSize(n);
+    assertThat(jdbc.calls).isEqualTo(3);
+   });
+  }
+ }
+ @Test void batchRequiresEveryBindingBeforeReadingMetadata(){
+  var actor=new pbl6.ctsv.hocbong.access.HocBongAccess.Actor(10,null,20L);
+  var authz=mock(FoundationAuthzPort.class);
+  when(authz.checkManagement(eq(10L),any(),eq("hocbong.taitro.record.manage"))).thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());
+  var evidence=mock(TepHocBongReference.Evidence.class);
+  var references=new StaticListableBeanFactory(Map.of("evidence",evidence));
+  var reader=new TepHocBongService(auth,identities,roles,new StaticListableBeanFactory(Map.of("files",files)).getBeanProvider(ManagedFiles.class),references.getBeanProvider(TepHocBongReference.class),tx.getTransactionManager(),authz);
+  var ids=java.util.Set.of(1L,2L);
+  when(evidence.canReadBatch(ids,actor)).thenReturn(Map.of(1L,true)).thenReturn(Map.of(1L,true,2L,false)).thenReturn(Map.of(1L,true,2L,true));
+  for(int i=0;i<2;i++)assertThatThrownBy(()->tx.execute(s->reader.describeEvidence(actor,ids,true))).hasMessage("NOT_FOUND");
+  verifyNoInteractions(files);
+  when(files.describeInScope(TepHocBongService.SCOPE,ids)).thenReturn(Map.of(1L,info,2L,new ManagedFiles.Info(2L,10L,"two.pdf",3L,hash,true)));
+  assertThat(tx.execute(s->reader.describeEvidence(actor,ids,true)).size()).isEqualTo(2);
+  verify(files).describeInScope(TepHocBongService.SCOPE,ids);
+  verifyNoMoreInteractions(files);
+ }
  @Test void sponsoredReaderRequiresBoundEvidenceAndReauthorizesAfterStorage(){
   var actor=new pbl6.ctsv.hocbong.access.HocBongAccess.Actor(10,null,20L);
   assertThatThrownBy(()->tx.execute(s->service.describeForSponsoredRecord(actor,1))).hasMessage("PERMISSION_DENIED");

@@ -39,6 +39,17 @@ class ThongKeHttpTest {
         mvc.perform(get(base+"/danh-muc").header("Authorization","Bearer cv").accept(MEDIA)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(jsonPath("$.academicYear").value("2025-2026"));
         var def=ArgumentCaptor.forClass(TransactionDefinition.class);verify(tx).getTransaction(def.capture());assertThat(def.getValue().isReadOnly()).isTrue();assertThat(def.getValue().getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_SERIALIZABLE);assertThat(def.getValue().getTimeout()).isEqualTo(15);
     }
+    @Test void pageBindsFiltersAndRejectsMalformedPaginationBeforeQueries()throws Exception{
+        var path=base+"/trang";
+        for(var bad:java.util.List.of("-1","50001","1.0","00")){
+            mvc.perform(get(path).header("Authorization","Bearer cv").accept(MEDIA).param("academicYear","2025-2026").param("page",bad))
+                .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path).header("Authorization","Bearer cv").accept(MEDIA).param("academicYear","2025-2026").param("sort","x").param("direction","asc")).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+        mvc.perform(get(path).header("Authorization","Bearer cv").accept(MEDIA).param("academicYear","2025-2026").param("page","2").param("sort","remaining").param("direction","desc").param("revision","a".repeat(43))).andExpect(status().isOk());
+        verify(service).page(new Filters("2025-2026",null,null,null,null,null,null),2,new ThongKeExcel.Order("remaining","desc"),"a".repeat(43));
+    }
     @Test void reportKeepsBigintIdsAsCanonicalStringsAndBindsAllFilters()throws Exception{
         mvc.perform(get(base).header("Authorization","Bearer cv").accept(MEDIA).param("academicYear","2025-2026").param("semesterId","9007199254740993").param("roundId","8").param("cohortId","9").param("facultyId","10").param("groupId","11").param("programmeId","12")).andExpect(status().isOk());
         verify(service).report(new Filters("2025-2026","9007199254740993","8","9","10","11","12"));

@@ -34,4 +34,15 @@ public interface AcademicSemesterSource {
 
     /** Locks the source through the end of the caller's transaction. */
     Optional<Semester> findById(long id);
+
+    /** Same lock and projection as findById. Missing IDs are absent from the result. */
+    default java.util.Map<Long,Semester> findByIds(List<Long> ids) {
+        if(ids.size()>1000)throw new IllegalArgumentException("Semester batch too large");
+        var result=new java.util.HashMap<Long,Semester>();
+        for(long id:new java.util.LinkedHashSet<>(ids))findById(id).ifPresent(s->result.put(id,s));
+        return result;
+    }
+
+    /** Resolve labels for up to 1000 semester IDs in the caller's transaction. */
+    java.util.Map<Long,String> codesById(List<Long> ids);
 }

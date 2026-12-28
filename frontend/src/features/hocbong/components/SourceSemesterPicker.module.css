@@ -3,17 +3,18 @@
 .control{position:relative;min-width:0}
 .control>input{box-sizing:border-box;width:100%;min-width:0}
 .control>input:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
-.dropdown{position:absolute;top:calc(100% + var(--space-1));inset-inline:0;z-index:10;background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);box-shadow:var(--shadow-card);overflow:hidden;container-type:inline-size}
-.floatingOptions .dropdown{position:fixed;inset:auto;margin:0;padding:0;box-sizing:border-box;max-width:calc(100vw - 24px);overflow:auto;box-shadow:none;color:var(--color-text);font:inherit}
+.dropdown{position:absolute;top:calc(100% + var(--space-1));inset-inline:0;z-index:10;background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:12px;box-shadow:0 8px 24px rgb(36 55 70 / .14);overflow:hidden;container-type:inline-size}
+.floatingOptions .dropdown{position:fixed;inset:auto;margin:0;padding:0;box-sizing:border-box;max-width:calc(100vw - 24px);overflow:auto;color:var(--color-text);font:inherit}
 .floatingOptions .options{max-height:220px}
 .dropdown .message{margin:0;padding:var(--space-3);font-size:13px;overflow-wrap:anywhere}
 .message:has(button){display:grid;gap:var(--space-2)}
-.options{max-height:280px;overflow-y:auto;overscroll-behavior:contain}
-.option{display:grid;gap:var(--space-1);padding:var(--space-3);border-top:1px solid var(--color-border);cursor:pointer;overflow-wrap:anywhere}
+.options{box-sizing:border-box;padding:5px;max-height:280px;overflow-y:auto;overscroll-behavior:contain}
+.option{display:grid;gap:var(--space-1);padding:8px 10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
 .optionName{font-size:14px;font-weight:600}
-.option[aria-selected=true]{background:var(--color-secondary-bg)}
+.option[aria-selected=true]{background:var(--color-secondary-bg);color:var(--color-primary)}
 .option[aria-disabled=true]{cursor:not-allowed;color:var(--color-text-muted)}
-.option[aria-disabled=false]:is(:hover,[data-active=true]){background:var(--color-secondary-bg);box-shadow:inset 3px 0 var(--color-primary)}
+.option[aria-disabled=false]:not([aria-selected=true]):hover{background:var(--color-surface-muted)}
+.option[aria-disabled=false][data-active=true]{outline:2px solid var(--color-primary);outline-offset:-2px}
 .paging{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:var(--space-2);border-top:1px solid var(--color-border);font-size:13px}
 .paging button{padding:6px;font-size:13px;min-width:32px}
 .paging>span{grid-column:2;text-align:center;white-space:nowrap}

@@ -27,7 +27,12 @@ public final class NhomCtdtService {
  public Nguon nguon(Long cohort,Long faculty,Long programmeId,Long own){
   var c=context();Integer year=cohort==null?null:c.data().cohorts().stream().filter(k->k.id()==cohort).findFirst().map(k->NhomCtdtValidator.nam(k.year())).orElse(null);
   var owners=new HashMap<Long,NhomCtdt>();
-  for(var member:c.members())c.rows().stream().filter(r->r.getId()==member.getNhomId()&&!r.isDaXoa()).findFirst().ifPresent(r->owners.put(member.getChuongTrinhId(),r));
+  var active=new HashMap<Long,NhomCtdt>();
+  for(var row:c.rows())if(!row.isDaXoa())active.put(row.getId(),row);
+  for(var member:c.members()){
+   var owner=active.get(member.getNhomId());
+   if(owner!=null)owners.put(member.getChuongTrinhId(),owner);
+  }
   var choices=new ArrayList<LuaChon>();
   if(cohort!=null&&faculty!=null&&year!=null){
    for(var p:c.data().programmes()){
@@ -48,14 +53,58 @@ public final class NhomCtdtService {
    c.data().majors().stream().map(n->new Nganh(""+n.id(),n.code(),n.name(),null,null,null,n.present())).toList(),choices);
  }
  public Trang danhSach(Long cohort,Long faculty,Long programmeId,String query,int[] page){
-  var c=context();String q=query==null?null:query.toLowerCase(Locale.ROOT);
-  var rows=c.rows().stream().filter(r->!r.isDaXoa()).map(r->detail(r,c)).filter(r->cohort==null||r.cohortId().equals(""+cohort))
-   .filter(r->faculty==null||Objects.equals(r.facultyId(),""+faculty)).filter(r->programmeId==null||r.programmes().stream().anyMatch(p->p.id().equals(""+programmeId)))
-   .filter(r->q==null||r.name().toLowerCase(Locale.ROOT).contains(q)).toList();
-  int start=Math.min(rows.size(),page[0]*page[1]);return new Trang(rows.subList(start,Math.min(rows.size(),start+page[1])),page[0],page[1],rows.size());
+  return page(cohort,faculty,programmeId,query,page,false).value();
+ }
+ public record CatalogPage(String revision,Trang value){}
+ public CatalogPage page(Long cohort,Long faculty,Long programmeId,String query,int[] page,boolean scope){
+  return page(cohort,faculty,programmeId,query,page,scope,null);
+ }
+ public CatalogPage page(Long cohort,Long faculty,Long programmeId,String query,int[] page,boolean scope,List<Long> requested){
+  repo.khoa(false);
+  var data=scope&&query!=null?source.doc():null;
+  String matches=null;
+  if(scope&&query!=null){
+   var refs=new ArrayList<List<Object>>();
+   String term=query.toLowerCase(Locale.ROOT);
+   java.util.function.Predicate<String> match=s->s!=null&&s.toLowerCase(Locale.ROOT).contains(term);
+   for(var c:data.cohorts())if(match.test(c.code()))refs.add(List.of("c",c.id()));
+   for(var f:data.faculties())if(match.test(f.name()))refs.add(List.of("f",f.id()));
+   for(var p:data.programmes())if(match.test(p.code())||match.test(p.name()))refs.add(List.of("p",p.id()));
+   if(!refs.isEmpty())matches=encode(refs);
+  }
+  var slice=repo.page(cohort,faculty,programmeId,query,matches,page,requested==null?null:encode(requested));
+  var ids=slice.rows().stream().map(NhomCtdt::getId).toList();
+  var members=repo.members(ids);
+  if(data==null)data=source.labels(slice.rows().stream().map(NhomCtdt::getKhoaHocId).distinct().toList(),
+    slice.rows().stream().map(NhomCtdt::getFacultyId).filter(Objects::nonNull).distinct().toList(),
+    slice.rows().stream().map(NhomCtdt::getNganhQuocGiaId).filter(Objects::nonNull).distinct().toList(),
+    members.stream().map(m->m.getChuongTrinhId()).toList());
+  var context=new Context(data,slice.rows(),members,scope?scopeRevision():null);
+  return new CatalogPage(context.revision(),new Trang(details(context,!scope),page[0],page[1],slice.total()));
+ }
+ private String scopeRevision(){
+  return hash(List.of("scope:groups:3",source.scopeStamp(),repo.scopeStamp()));
  }
  public record DanhMuc(String revision,List<ChiTiet> groups){}
- public DanhMuc danhMuc(){var c=context();return new DanhMuc(c.revision(),c.rows().stream().map(r->detail(r,c)).toList());}
+ public DanhMuc danhMuc(){
+  repo.khoa(false);
+  var data=source.doc();
+  var c=new Context(data,repo.tatCa(),repo.thanhVien(),scopeRevision());
+  return new DanhMuc(c.revision(),details(c,false));
+ }
+ private List<ChiTiet> details(Context c,boolean opening){
+  if(c.rows().isEmpty())return List.of();
+  var balances=opening?repo.balances(encode(c.rows().stream().map(NhomCtdt::getId).toList())):Map.<Long,SoDu>of();
+  var byGroup=new HashMap<Long,List<Long>>();
+  for(var m:c.members())byGroup.computeIfAbsent(m.getNhomId(),ignored->new ArrayList<>()).add(m.getChuongTrinhId());
+  var byId=programmes(c);
+  return c.rows().stream().map(r->detail(r,c,byGroup.getOrDefault(r.getId(),List.of()),balances.get(r.getId()),byId)).toList();
+ }
+ private static Map<Long,ChuongTrinh> programmes(Context c){
+  var map=new HashMap<Long,ChuongTrinh>();
+  for(var p:c.data().programmes())map.put(p.id(),programme(p));
+  return map;
+ }
  public List<ChiTiet> tatCa(){return danhMuc().groups();}
  public View doc(long id){var c=context();return view(repo.doc(id),c);}
  public Lenh lenh(long actor,UUID key){repo.khoa(false);var row=repo.lenh(actor,key).orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));return new Lenh(key.toString(),row.getId().toString());}
@@ -92,24 +141,23 @@ public final class NhomCtdtService {
  private static void owners(Context c,List<Long> ids,Long own){
   if(c.members().stream().anyMatch(m->ids.contains(m.getChuongTrinhId())&&!Objects.equals(own,m.getNhomId())))throw new HocBongFailure(409,"PROGRAMME_ALREADY_GROUPED");
  }
- private ChiTiet detail(NhomCtdt r,Context c){
+ private ChiTiet detail(NhomCtdt r,Context c,List<Long> ids,SoDu balance,Map<Long,ChuongTrinh> byId){
   var cohort=c.data().cohorts().stream().filter(k->k.id()==r.getKhoaHocId()).findFirst().orElse(null);
   var faculty=c.data().faculties().stream().filter(k->Objects.equals(k.id(),r.getFacultyId())).findFirst().orElse(null);
   // National-major labels are retained solely for legacy rows; they never choose or validate the faculty.
   var major=c.data().majors().stream().filter(n->Objects.equals(n.id(),r.getNganhQuocGiaId())).findFirst().orElse(null);
-  var ids=c.members().stream().filter(m->m.getNhomId()==r.getId()).map(m->m.getChuongTrinhId()).toList();
-  var programmes=ids.stream().map(id->c.data().programmes().stream().filter(p->p.id()==id).findFirst().map(NhomCtdtService::programme).orElseGet(()->new ChuongTrinh(""+id,null,null,null,null,null))).toList();
+  var programmes=ids.stream().map(id->byId.getOrDefault(id,new ChuongTrinh(""+id,null,null,null,null,null))).toList();
   String reason=r.isDaXoa()?"GROUP_DELETED":r.getKhoaThanhVienLuc()!=null?"GROUP_MEMBERSHIP_LOCKED":null;
   return new ChiTiet(r.getId().toString(),r.getTen(),""+r.getKhoaHocId(),cohort==null?null:cohort.code(),cohort==null?null:NhomCtdtValidator.nam(cohort.year()),
    string(r.getFacultyId()),faculty==null?null:faculty.code(),faculty==null?null:faculty.name(),
-   string(r.getNganhQuocGiaId()),major==null?null:major.code(),major==null?null:major.name(),r.getPhienThanhVien(),r.isDaXoa(),reason==null,reason,valid(c,r,ids),programmes,repo.soDu(r.getId()));
+   string(r.getNganhQuocGiaId()),major==null?null:major.code(),major==null?null:major.name(),r.getPhienThanhVien(),r.isDaXoa(),reason==null,reason,valid(c,r,ids),programmes,balance);
  }
  private boolean valid(Context c,NhomCtdt row,List<Long> ids){
   if(row.isDaXoa()||row.getFacultyId()==null)return false;
   try{NhomCtdtValidator.chon(c.data(),row.getKhoaHocId(),row.getFacultyId(),ids);return true;}
   catch(HocBongFailure e){if(e.status()==409)return false;throw e;}
  }
- private View view(NhomCtdt row,Context c){var detail=detail(row,c);return new View(detail,"\"" +hash(Arrays.asList("hocbong:configured-group:view:2",row.getPhienBan(),detail))+"\"");}
+ private View view(NhomCtdt row,Context c){var detail=detail(row,c,c.members().stream().filter(m->m.getNhomId()==row.getId()).map(m->m.getChuongTrinhId()).toList(),repo.soDu(row.getId()),programmes(c));return new View(detail,"\"" +hash(Arrays.asList("hocbong:configured-group:view:2",row.getPhienBan(),detail))+"\"");}
  private static ChuongTrinh programme(NhomCtdtDanhMucSource.ChuongTrinh p){return new ChuongTrinh(""+p.id(),p.code(),p.name(),p.type(),string(p.startSemesterId()),p.startSemesterCode());}
  private static String string(Long id){return id==null?null:id.toString();}
  private static void editable(NhomCtdt row){if(row.isDaXoa())throw new HocBongFailure(409,"GROUP_DELETED");if(row.getKhoaThanhVienLuc()!=null||row.getPhienThanhVien()==Integer.MAX_VALUE)throw new HocBongFailure(409,"GROUP_MEMBERSHIP_LOCKED");}

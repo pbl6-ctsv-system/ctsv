@@ -12,6 +12,15 @@ public class SoDuDauKyRepository {
  private final EntityManager em;private final JdbcTemplate jdbc;
  public SoDuDauKyRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
  public List<Long> cacKy(long group){em.flush();return jdbc.queryForList("SELECT hoc_ky_id FROM dbo.kkht_nhom_quy WHERE nhom_ctdt_id=? ORDER BY hoc_ky_id",Long.class,group);}
+ public java.util.Map<Long,String> lyDoTheoKy(long group){
+  var result=new java.util.HashMap<Long,String>();
+  jdbc.query("""
+   SELECT r.hoc_ky_foundation_id,MAX(CASE WHEN r.trang_thai=N'confirmed' THEN 1 ELSE 0 END)
+   FROM dbo.kkht_dot_xet r JOIN dbo.kkht_nhom_pham_vi s ON s.pham_vi_id=r.pham_vi_hien_tai_id
+   WHERE s.nhom_ctdt_id=? AND r.trang_thai IN(N'confirmed',N'reviewing') GROUP BY r.hoc_ky_foundation_id
+   """,(org.springframework.jdbc.core.RowCallbackHandler)r->{result.put(r.getLong(1),r.getInt(2)==1?"FUND_BALANCE_LOCKED":"ROUND_REVIEW_IN_PROGRESS");},group);
+  return result;
+ }
  public String khoaLyDo(long group,long term){
   var statuses=jdbc.queryForList("""
    SELECT DISTINCT r.trang_thai FROM dbo.kkht_dot_xet r

@@ -23,7 +23,7 @@ import profile from '../components/SponsoredProfile.module.css';
 import styles from '../../components/HocBongPageLayout.module.css';
 
 const date=(v:string)=>new Date(v).toLocaleString('vi-VN');
-export function SupplementPanel({client,id,management=false,canInteract=true,externalBlocked=false,etag,embedded=false,onUpdated,onLockedChange,onEditingChange,onDialogChange,onAccessLost,onIssue}:{client:AuthClient;id:string;management?:boolean;canInteract?:boolean;externalBlocked?:boolean;etag?:string;embedded?:boolean;onDialogChange?:(v:boolean)=>void;onUpdated?:(a:ApplicationDetail)=>void;onLockedChange?:(v:boolean)=>void;onEditingChange?:(v:boolean)=>void;onAccessLost?:(message:string)=>void;onIssue?:(message:string)=>void}){
+export function SupplementPanel({client,id,initialWorkspace,management=false,canInteract=true,externalBlocked=false,etag,embedded=false,onUpdated,onLockedChange,onEditingChange,onDialogChange,onAccessLost,onIssue}:{client:AuthClient;id:string;initialWorkspace?:Workspace|null;management?:boolean;canInteract?:boolean;externalBlocked?:boolean;etag?:string;embedded?:boolean;onDialogChange?:(v:boolean)=>void;onUpdated?:(a:ApplicationDetail)=>void;onLockedChange?:(v:boolean)=>void;onEditingChange?:(v:boolean)=>void;onAccessLost?:(message:string)=>void;onIssue?:(message:string)=>void}){
  const quickId=useId();
  const [requestOpen,setRequestOpen]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null);
@@ -41,8 +41,12 @@ export function SupplementPanel({client,id,management=false,canInteract=true,ext
  function fail(e:unknown){if(e instanceof ApiError&&[401,403].includes(e.status))stop();else setError(studentError(e));}
  function controller(){const c=new AbortController();controllers.current.add(c);return c;}
  async function read(){if(working.current||!live())return;const version=++readVersion.current,c=controller();setLoading(true);setError('');try{const w=await getWorkspace(client,id,management,c.signal);if(live()&&version===readVersion.current){setWorkspace(w);setSnapshot(null);setBarrier(false);onUpdated?.(w.application);}}catch(e){if(live()&&version===readVersion.current){setBarrier(true);fail(e);}}finally{controllers.current.delete(c);if(live()&&version===readVersion.current)setLoading(false);}}
- useEffect(()=>{alive.current=true;stopped.current=false;setEnded(false);try{storage.current=window.sessionStorage;const p=readPending(storage.current,owner,id) as Pending|null;if(p&&(management!==(p.operation==='request')))throw new Error('Thông tin phục hồi không khớp khu vực hồ sơ.');setPending(p);if(p?.draft){setDraft(p.draft);setRequestId(p.requestId??null);}if(p?.operation==='request'){setRequestOpen(true);setContent(String(p.body.content));setDeadline(new Date(String(p.body.deadline)).toLocaleString('sv-SE').replace(' ','T').slice(0,16));}}catch(e){setStorageError(true);setBarrier(true);setError(studentError(e));}
-  const off=client.onSessionEnded?.(()=>stop('Phiên làm việc đã kết thúc. Đăng nhập lại để tiếp tục.'));void read();return()=>{alive.current=false;readVersion.current++;controllers.current.forEach(c=>c.abort());controllers.current.clear();off?.();onLockedChange?.(false);};
+ useEffect(()=>{alive.current=true;stopped.current=false;setEnded(false);let reuse=false;try{storage.current=window.sessionStorage;const p=readPending(storage.current,owner,id) as Pending|null;reuse=!p;if(p&&(management!==(p.operation==='request')))throw new Error('Thông tin phục hồi không khớp khu vực hồ sơ.');setPending(p);if(p?.draft){setDraft(p.draft);setRequestId(p.requestId??null);}if(p?.operation==='request'){setRequestOpen(true);setContent(String(p.body.content));setDeadline(new Date(String(p.body.deadline)).toLocaleString('sv-SE').replace(' ','T').slice(0,16));}}catch(e){setStorageError(true);setBarrier(true);setError(studentError(e));}
+  const off=client.onSessionEnded?.(()=>stop('Phiên làm việc đã kết thúc. Đăng nhập lại để tiếp tục.'));
+  if(reuse&&!management&&initialWorkspace?.application.id===id&&initialWorkspace.application.etag===etag){
+   setWorkspace(initialWorkspace);setBarrier(false);setLoading(false);
+  }else void read();
+  return()=>{alive.current=false;readVersion.current++;controllers.current.forEach(c=>c.abort());controllers.current.clear();off?.();onLockedChange?.(false);};
  },[client,owner,id,management]);
  useEffect(()=>{if(workspace&&etag&&workspace.application.etag!==etag&&!busy&&!pending&&!draft&&!loading&&!barrier)void read();},[etag,workspace?.application.etag,busy,pending,draft,loading,barrier]);
  useEffect(()=>{onLockedChange?.(dirty||busy||!!pending||loading||barrier||storageError);},[dirty,busy,pending,loading,barrier,storageError,onLockedChange]);

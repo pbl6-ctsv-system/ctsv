@@ -16,6 +16,32 @@ public final class CanCuQuyValidator {
         public KetQua { rows = List.copyOf(rows);excludedStudents=List.copyOf(excludedStudents); }
         public KetQua(List<Dong> rows,BigDecimal total){this(rows,total,List.of());}
     }
+    /** Route by academic membership only. Keep all academic rows of a member for ambiguity checks. */
+    public Map<Long,KetQua> theoNhom(DuLieu page,Map<Long,Set<Long>> groups,Map<Long,Long> programmeGroup){
+        var members=new HashMap<Long,Set<Long>>();
+        for(var fact:page.hocVu()){
+            var row=fact.hocVu();if(row.chuongTrinhId()==null)continue;
+            var key=programmeGroup.get(row.chuongTrinhId());
+            if(key!=null)members.computeIfAbsent(key,x->new LinkedHashSet<>()).add(row.sinhVienId());
+        }
+        var students=group(page.sinhVien(),SinhVien::id);
+        var academic=group(page.hocVu(),h->h.hocVu().sinhVienId());
+        var fees=group(page.hocPhi(),HocPhi::sinhVienId);
+        var programmes=group(page.chuongTrinh(),p->p.id());
+        var result=new HashMap<Long,KetQua>();
+        members.forEach((key,ids)->{
+            var scope=groups.get(key);
+            var data=new DuLieu(page.hocKyId(),page.phienDuLieu(),List.of(),select(students,ids),
+                select(programmes,scope),select(academic,ids),select(fees,ids),List.of());
+            result.put(key,kiemTraChoQuy(data,scope));
+        });
+        return result;
+    }
+    private static <T> List<T> select(Map<Long,List<T>> values,Set<Long> ids){
+        var result=new ArrayList<T>();
+        for(long id:ids)result.addAll(values.getOrDefault(id,List.of()));
+        return result;
+    }
     /** New fund policy; legacy run validation remains strict through kiemTra(). */
     public KetQua kiemTraChoQuy(DuLieu data,Set<Long> programmes){
         if(data==null)throw invalid();

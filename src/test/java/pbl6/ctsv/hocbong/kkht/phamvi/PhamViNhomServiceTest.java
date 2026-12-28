@@ -18,5 +18,18 @@ class PhamViNhomServiceTest {
  @Test void selectsConfiguredGroupAndNeverReadsStudentData(){var c=service.khaDung(21,null);assertThat(service.xacDinh(21,c.revision(),new Selection(List.of(new Key(20,1))),null).groups().getFirst().programmes()).hasSize(2);verifyNoInteractions(repo);}
  @Test void completedProgrammeMakesItsWholeGroupUnavailable(){when(completed.cacChuongTrinhDaXetHocKyFoundationNgoaiDot(21,null)).thenReturn(Set.of(30L));assertThat(service.khaDung(21,null).items().getFirst().selectable()).isFalse();}
  @Test void staleMembershipCannotBeSelectedEvenWithFreshCatalogue(){var c=service.khaDung(21,null);assertThatThrownBy(()->service.xacDinh(21,c.revision(),new Selection(List.of(new Key(20,2))),null)).hasMessage("SCOPE_SOURCE_CHANGED");}
- @Test void catalogueFiltersByMemberProgrammeNotNationalMajorOrGroupId(){assertThat(service.catalog(21,1L,100L,30L,null,new int[]{0,20},null).items()).hasSize(1);assertThat(service.catalog(21,1L,100L,10L,null,new int[]{0,20},null).items()).isEmpty();assertThat(service.catalog(21,1L,100L,20L,null,new int[]{0,20},null).items()).isEmpty();}
+ @Test void pagesShareTheRevisionUsedForFullScopeValidation(){
+  var row=NhomDanhMucMapperTest.configured(1,false);
+  for(int page=0;page<2;page++){
+   var slice=new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.dto.NhomCtdtDtos.Trang(page==0?List.of(row):List.of(),page,20,1);
+   when(config.page(eq(1L),eq(100L),eq(30L),isNull(),eq(new int[]{page,20}),eq(true)))
+     .thenReturn(new NhomCtdtService.CatalogPage("A".repeat(43),slice));
+   var response=service.catalog(21,1L,100L,30L,null,new int[]{page,20},null);
+   assertThat(response.items()).hasSize(page==0?1:0);
+   assertThat(response.totalElements()).isOne();
+   verify(config,never()).danhMuc();
+   assertThat(response.catalogRevision()).isEqualTo(service.khaDung(21,null).revision());
+   clearInvocations(config);
+  }
+ }
 }

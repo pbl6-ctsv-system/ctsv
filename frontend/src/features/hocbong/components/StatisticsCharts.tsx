@@ -9,7 +9,12 @@ export function StatisticsCharts({report}:{report:StatsReport}){
  const buckets=compare==='semester'?report.semesters.map(s=>({id:s.semester.id,label:s.semester.name??s.semester.code,funds:s.funds,counts:s.counts})):
   report.rounds.filter(r=>r.counts&&r.funds).map(r=>({id:r.round.id,label:`${r.round.semester.code} · Đợt ${r.round.number}`,funds:r.funds!,counts:r.counts!}));
  const points=buckets.map(b=>({id:b.id,label:b.label}));
- const ranking=report.groups.map(g=>({id:g.semester.id+':'+g.group.id,label:(g.group.name??'Nhóm #'+g.group.id)+(report.semesters.length>1?' · '+(g.semester.name??g.semester.code):''),value:metric==='money'?g.counts.finalAmount:String(g.counts.recipientCount)}));
+ const labels=new Map(report.rounds.flatMap(({round})=>round.groups.map(group=>[round.id+':'+group.id,{group,semester:round.semester}] as const)));
+ const all=report.ranking??report.groups.map(g=>({roundId:g.roundId,groupId:g.group.id,finalAmount:g.counts.finalAmount,recipientCount:g.counts.recipientCount}));
+ const ranking=all.map(row=>{
+  const {group,semester}=labels.get(row.roundId+':'+row.groupId)!;
+  return {id:semester.id+':'+group.id,label:(group.name??'Nhóm #'+group.id)+(report.semesters.length>1?' · '+(semester.name??semester.code):''),value:metric==='money'?row.finalAmount:String(row.recipientCount)};
+ });
  const filterKey=JSON.stringify(report.filters);
  return <section aria-label="Biểu đồ thống kê KKHT" className={styles.charts}>
   <div className={styles.chartControls}><label>So sánh theo<select aria-label="So sánh theo" value={compare} onChange={e=>setCompare(e.target.value)}><option value="semester">Học kỳ</option><option value="round">Đợt xét</option></select></label><label>So sánh các nhóm theo<select aria-label="So sánh các nhóm theo" value={metric} onChange={e=>setMetric(e.target.value)}><option value="money">Tiền cấp học bổng</option><option value="students">Số sinh viên được cấp</option></select></label></div>

@@ -9,7 +9,7 @@ import {readMinutes,type MinutesDetail} from '../../api/minutes-signing';
 import {readPublicationStatus} from '../publication/api';
 import {PublicationPanel} from '../publication/PublicationPanel';
 import {CouncilPanel} from './CouncilPanel';
-import {exportCouncil,type CouncilView} from './api';
+import {exportCouncil,type CouncilSummary} from './api';
 import {workflowProgress} from './workflow-progress.mjs';
 import {studentError} from '../student/student-model.mjs';
 import {sponsoredNavigationStorage,rememberSponsoredLocation,forgetSponsoredLocation} from '../../api/sponsored-navigation.mjs';
@@ -28,13 +28,13 @@ type Step=typeof steps[number]['id'];
 const fromUrl=():Step=>{const id=new URLSearchParams(location.search).get('buoc');return steps.find(s=>s.id===id)?.id??'ho-so';};
 
 export function SponsoredWorkflowPage({client,noticeId,onClose,renderApplications,onBlockedChange,initialStep}:FeaturePageProps&{noticeId:string;onClose:()=>void;renderApplications:(onBlocked:(v:boolean)=>void)=>ReactNode;onBlockedChange:(v:boolean)=>void;initialStep?:string}){
- const permissions=useContext(HocBongPermissions),[step,setStep]=useState<Step>(()=>steps.find(s=>s.id===initialStep)?.id??fromUrl()),[data,setData]=useState<CouncilView|null>(null);
+ const permissions=useContext(HocBongPermissions),[step,setStep]=useState<Step>(()=>steps.find(s=>s.id===initialStep)?.id??fromUrl()),[data,setData]=useState<CouncilSummary|null>(null);
  const [councilIssue,setCouncilIssue]=useState('');
  const [councilBlocked,setCouncilBlocked]=useState(false),[profileBlocked,setProfileBlocked]=useState(false),[signingBlocked,setSigningBlocked]=useState(false);
  const [minutes,setMinutes]=useState<MinutesDetail|null>(null),[awards,setAwards]=useState<MinutesDetail|null>(null),[progressError,setProgressError]=useState(''),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[foreignCouncil,setForeignCouncil]=useState<string|null>(null),[publicationBlocked,setPublicationBlocked]=useState(false),[published,setPublished]=useState(false);
  const blocked=councilBlocked||profileBlocked||signingBlocked||publicationBlocked||exporting,confirmed=!!data?.current?.confirmedAt,canSign=permissions.includes('hocbong.taitro.signing.sign');
  const locationRef=useRef(location.href),blockedRef=useRef(blocked);blockedRef.current=blocked;
- const onView=useCallback((v:CouncilView)=>setData(v),[]),onMinutes=useCallback((v:MinutesDetail)=>setMinutes(v),[]),onAwards=useCallback((v:MinutesDetail)=>setAwards(v),[]);
+ const onView=useCallback((v:CouncilSummary)=>setData(v),[]),onMinutes=useCallback((v:MinutesDetail)=>setMinutes(v),[]),onAwards=useCallback((v:MinutesDetail)=>setAwards(v),[]);
  const owner=client.accountId(),generation=client.sessionGeneration();
  const unavailable=useCallback(()=>{forgetSponsoredLocation(sponsoredNavigationStorage(),owner);setData(null);setMinutes(null);setAwards(null);},[owner]);
  useEffect(()=>{if(data?.noticeId===noticeId)rememberSponsoredLocation(sponsoredNavigationStorage(),owner,location.search,generation);},[data,step,noticeId,owner,generation]);
@@ -52,8 +52,10 @@ export function SponsoredWorkflowPage({client,noticeId,onClose,renderApplication
  const signedMinutes=minutes?.state==='completed'||!!data?.canExport;
  const progress=workflowProgress({available:data?.noticeId===noticeId,published,awardsSigned:awards?.reviewId===data?.current?.id&&awards?.state==='completed',minutesSigned:!!data?.canExport||minutes?.reviewId===data?.current?.id&&minutes?.state==='completed',confirmed,frozen:!!data?.current});
  return <section className={layout.page} data-hbtt-page data-hbtt-workflow>
+  <div className={styles.stickyHeader} data-hbtt-workflow-header>
   <header className={layout.pageHeader} data-hb-page-header><div><h1>{data?.title??'Quy trình xử lý học bổng'}</h1><p className={layout.muted}>{data?.academicYear??'Đang đọc thông tin'} · Theo dõi hồ sơ, kết quả Hội đồng và tài liệu ký.</p></div><Button variant="secondary" icon="back" disabled={blocked} onClick={onClose}>Về tổng quan hồ sơ</Button></header>
   <HocBongProcessNavigation baseId="hbtt-workflow" label="Quy trình xử lý học bổng Tài trợ" items={steps.map(s=>({id:s.id,label:s.label,disabled:blocked&&s.id!==step}))} active={step} onSelect={next=>go(next as Step)} progressId={progress?.id} progressLabel={progress?.label} completedThrough={progress?.completed}/>
+  </div>
   {blocked&&<p className={layout.muted}>Hoàn tất hoặc hủy thao tác đang mở trước khi chuyển bước.</p>}
   {error&&<Alert>{error}</Alert>}{councilIssue&&!['trinh-hoi-dong','ket-qua-hoi-dong'].includes(step)&&<Alert>{councilIssue}<Button variant="secondary" disabled={blocked} onClick={()=>go('ket-qua-hoi-dong')}>Mở Hội đồng để kiểm tra</Button></Alert>}
   {foreignCouncil&&<Alert>Có thao tác Hội đồng của học bổng khác chưa đối chiếu. <a href={'/quan-ly/hoc-bong/tai-tro-ho-so?hocBongId='+foreignCouncil+'&buoc=ket-qua-hoi-dong'}>Đến học bổng cần đối chiếu</a> trước khi tạo thao tác Hội đồng mới.</Alert>}

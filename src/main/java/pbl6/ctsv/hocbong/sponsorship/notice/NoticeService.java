@@ -73,9 +73,9 @@ public class NoticeService implements ThongBaoTaiTroAccess {
         }else{if(!row.getStatus().equals("DANG_HIEN"))throw new HocBongFailure(409,"NOTICE_STATE_CONFLICT");row.setStatus("DA_AN");}
         row.setUpdatedAt(now());repo.save(row);return record(new Receipt("notice",operation,Long.toString(id),null,detail(row)),before,hash,key,a);
     }
-    @Override public DanhMucHoSo danhMucHoSo(int page,int size,Actor actor){
+    @Override public DanhMucHoSo danhMucHoSo(int page,int size,String year,Actor actor){
         require(actor,"hocbong.taitro.record.manage");
-        return new DanhMucHoSo(repo.notices(null,null,page,size).stream().map(n->new LuaChonHoSo(n.getId().toString(),n.getTitle(),n.getAcademicYear())).toList(),page,size,repo.noticeCount(null,null));
+        return repo.catalog(page,size,year);
     }
     @Override public NoiDungHoSo noiDungHoSo(long id){var row=repo.notice(id,false);return new NoiDungHoSo(row.getContent(),conditions(row));}
     @Override public CanCu chotCanCuTiepNhan(long id){

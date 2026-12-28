@@ -15,7 +15,7 @@ import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
 import static pbl6.ctsv.hocbong.sponsorship.application.ApplicationDtos.*;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN;
 
-public class ApplicationService implements TepHocBongReference {
+public class ApplicationService implements TepHocBongReference.Evidence {
     private final ApplicationRepository repo;private final ObjectMapper json;private final ThongBaoTaiTroAccess notices;
     private final BieuMauAccess forms;private final TepHocBongAccess files;private final StudentClassSource profiles;
     private final FoundationAuthzPort authz;private final FoundationRoleAccess roles;private final NhatKyHocBongWriter audit;private final Clock clock;
@@ -55,6 +55,23 @@ public class ApplicationService implements TepHocBongReference {
         row.setStatus("DA_RUT");row.setWithdrawnAt(OffsetDateTime.now(clock));row.setReason(reason);repo.save(row);
         return record("withdraw",Long.toString(id),before,detail(row,a),hash,key,a);
     }
+    @Override public Map<Long,Boolean> canReadBatch(Set<Long> ids,Actor actor){
+        var owners=repo.boundStudents(ids);
+        if(owners.isEmpty())return Map.of();
+        boolean self=actor.studentId()!=null&&owners.containsValue(actor.studentId())&&
+            authz.checkDynamic(SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,READ).allowed();
+        var result=new HashMap<Long,Boolean>();
+        Boolean staff=null;
+        for(var entry:owners.entrySet()){
+            boolean own=self&&entry.getValue().equals(actor.studentId());
+            if(!own&&staff==null){
+                var grant=authz.checkManagement(actor.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,SupplementDtos.MANAGE);
+                staff=grant!=null&&grant.allowed();
+            }
+            result.put(entry.getKey(),own||Boolean.TRUE.equals(staff));
+        }
+        return result;
+    }
     @Override public Optional<Boolean> canRead(long fileId,Actor a){
         var owner=repo.boundStudent(fileId);if(owner.isEmpty())return Optional.empty();
         if(a.studentId()!=null&&owner.get().equals(a.studentId())&&authz.checkDynamic(SINH_VIEN,FoundationAuthzPort.SubsystemCode.HOC_BONG,READ).allowed())return Optional.of(true);
@@ -67,11 +84,23 @@ public class ApplicationService implements TepHocBongReference {
         long role=roles.findActiveDynamicRole(SINH_VIEN).orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE")).roleId();
         audit.ghi(new NhatKyHocBongWriter.SuKien(a.userId(),role,"hbtt_application_command",Long.parseLong(after.id()),"CA_NHAN",operation,before,new ApplicationRepository.CommandRecord(hash,new Receipt(operation,target,after)),OffsetDateTime.now(clock),key));return new Written(after,false);
     }
+    List<Attachment> attachments(ApplicationSubmission submission,Actor actor,boolean management){
+        var links=repo.attachments(submission.getId());
+        if(links.isEmpty())return List.of();
+        var ids=new LinkedHashSet<Long>();
+        links.forEach(link->ids.add(link.getFileId()));
+        var metadata=files.describeEvidence(actor,Set.copyOf(ids),management);
+        return links.stream().map(link->{
+            var file=metadata.get(link.getFileId());
+            if(file==null)throw new HocBongFailure(404,"NOT_FOUND");
+            return new Attachment(link.getFieldCode(),file);
+        }).toList();
+    }
     Detail detail(SponsoredApplication a,Actor actor){return detail(a,actor,false);}
     Detail detail(SponsoredApplication a,Actor actor,boolean management){
         var s=repo.latest(a.getId());var f=forms.banPhatHanh(s.getFormId(),"TAI_TRO_HO_SO");
         Profile profile;try{profile=json.readValue(s.getProfile(),Profile.class);}catch(Exception e){throw new HocBongFailure(409,"APPLICATION_INTEGRITY_FAILED");}
-        var links=repo.attachments(s.getId()).stream().map(l->new Attachment(l.getFieldCode(),management?files.describeForSponsoredRecord(actor,l.getFileId()):files.describeForStudent(actor,l.getFileId()))).toList();
+        var links=attachments(s,actor,management);
         return new Detail(a.getId().toString(),Long.toString(a.getNoticeId()),Long.toString(a.getStudentId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),a.getReason(),Long.toString(s.getFormId()),new FormReference(Long.toString(f.id()),f.loai(),f.ten(),f.phienBan(),f.dinhNghiaJson(),f.quyTacJson()),tree(s.getAnswers()),profile,tree(s.getBasis()),links,a.getStatus().equals("DA_NOP")&&!notices.daKhoaRut(a.getNoticeId()),tag(a));
     }
     private Item item(SponsoredApplication a){return new Item(a.getId().toString(),Long.toString(a.getNoticeId()),a.getTitle(),a.getStatus(),time(a.getSubmittedAt()),time(a.getWithdrawnAt()),tag(a));}

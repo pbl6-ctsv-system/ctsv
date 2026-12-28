@@ -48,7 +48,14 @@ public class KyBienBanService {
         access.online(caller);return tx.execute(s->{var a=access.actor(caller);var query=parse.get();
             var filtered=query.filtered()?repo.readFiltered(a,query):null;
             var sources=filtered!=null?filtered.items():repo.list(a,query.paging());
-            var items=sources.stream().map(source->{var f=load(source.context().id(),a,false);return new Item(""+source.context().id(),""+source.context().round(),""+source.run(),source.name(),state(f),f.current());}).toList();
+            var grouped=repo.pageSteps(sources);
+            var items=sources.stream().map(source->{
+                var steps=grouped.getOrDefault(source.context().id(),List.of());
+                if(!steps.isEmpty()&&steps.size()!=plan.size)throw new HocBongFailure(503,"SIGNING_PLAN_INVALID");
+                access.read(a,source,steps);
+                int current=steps.isEmpty()?1:KyBienBanPolicy.next(steps.stream().map(step->step.phase).toList());
+                return new Item(""+source.context().id(),""+source.context().round(),""+source.run(),source.name(),state(steps,current),current);
+            }).toList();
             return new Page(items,query.page(),query.size(),filtered!=null?filtered.total():repo.count(a));});
     }
     public Detail read(HocBongAccess.Caller caller,Supplier<Long> parse) {
@@ -140,7 +147,12 @@ public class KyBienBanService {
         if(f.request()==null||f.current()!=order||!"waiting".equals(f.step(order).phase))throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
         if(!options.configured()||!options.workerEnabled()||ca.getIfAvailable()==null)throw new HocBongFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
     }
-    String state(Frame f) { if(f.request()==null)return "unprepared";if(f.current()==0)return "completed";var step=f.step(f.current());return step.error!=null?"stopped":step.phase; }
+    String state(Frame f) { return state(f.steps(),f.current()); }
+    private String state(List<KyBienBanState.Step> steps,int current){
+        if(steps.isEmpty())return "unprepared";
+        if(current==0)return "completed";
+        var step=steps.get(current-1);return step.error!=null?"stopped":step.phase;
+    }
     protected String tag(Frame f) {
         byte[] version=f.request()==null?repo.contextVersion(f.source()):f.request().version;
         return "\""+plan.etag+"-"+f.source().context().id()+"-"+(f.request()==null?"new-":"")+Base64.getUrlEncoder().withoutPadding().encodeToString(version)+"\"";

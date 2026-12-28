@@ -24,6 +24,18 @@ public final class ThongKeController {
     @GetMapping public ResponseEntity<?> report(HttpServletRequest r){
         var result=access.executeStatisticsRead(HocBongHttp.caller(r,auth),actor->{accept(r);return service.report(ThongKeQuery.parse(HocBongHttp.getQuery(r,"academicYear","semesterId","roundId","cohortId","facultyId","groupId","programmeId")));});return response(result);
     }
+    @GetMapping("/trang") public ResponseEntity<?> page(HttpServletRequest r){
+        return response(access.executeStatisticsRead(HocBongHttp.caller(r,auth),actor->{
+            accept(r);
+            var q=HocBongHttp.getQuery(r,"academicYear","semesterId","roundId","cohortId","facultyId","groupId","programmeId","page","sort","direction","revision");
+            var order=new ThongKeExcel.Order(HocBongHttp.parameter(q,"sort"),HocBongHttp.parameter(q,"direction"));
+            var value=HocBongHttp.parameter(q,"page");
+            var revision=HocBongHttp.parameter(q,"revision");
+            if(value!=null&&(!value.matches("0|[1-9][0-9]{0,4}")||Integer.parseInt(value)>50000))throw HocBongFailure.invalid("page");
+            if(revision!=null&&!revision.matches("[a-zA-Z0-9_-]{43}"))throw HocBongFailure.invalid("revision");
+            return service.page(ThongKeQuery.parse(q),value==null?0:Integer.parseInt(value),order,revision);
+        }));
+    }
     private record Export(HocBongAccess.Actor actor,Report report,ThongKeExcel.Order order){}
     @GetMapping("/chi-tiet.xlsx") public ResponseEntity<byte[]> download(HttpServletRequest r){
         var caller=HocBongHttp.caller(r,auth);

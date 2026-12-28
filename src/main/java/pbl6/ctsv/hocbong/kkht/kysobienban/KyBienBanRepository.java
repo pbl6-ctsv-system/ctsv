@@ -46,9 +46,45 @@ public class KyBienBanRepository {
             AND (p.nguoi_dung_noi_bo_id IS NULL OR p.nguoi_dung_noi_bo_id=?))))
         """;
     public List<Source> list(KyBienBanAccess.Actor actor,int[] page) {
-        tx();return jdbc.queryForList("SELECT r.id "+visibleSql()+" ORDER BY r.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,
-            actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user(),Math.multiplyExact(page[0],page[1]),page[1])
-            .stream().map(this::source).toList();
+        tx();var ids=jdbc.queryForList("SELECT r.id "+visibleSql()+" ORDER BY r.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,
+            actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user(),Math.multiplyExact(page[0],page[1]),page[1]);
+        return pageSources(ids);
+    }
+    protected List<Source> pageSources(List<Long> ids){
+        if(ids.isEmpty())return List.of();
+        String projection="select r.id,r.dotXetId,r.phienId,r.nguoiGuiId,r.nguoiKiemTraId,r.phienBan,h.lanXetId,d.name";
+        var rows=em.createQuery(projection+FROM+" and r.id in :ids order by r.id desc",Object[].class)
+            .setParameter("ids",ids).getResultList().stream().map(r->new Source(
+                new Context((Long)r[0],(Long)r[1],(Long)r[2],(Long)r[3],(Long)r[4],(byte[])r[5]),(Long)r[6],(String)r[7],0)).toList();
+        if(rows.size()!=ids.size())throw new HocBongFailure(404,"NOT_FOUND");
+        return rows;
+    }
+
+    // Only the access and status fields are needed. Never materialize receipts or signing geometry here.
+    Map<Long,List<Step>> pageSteps(List<Source> sources){
+        tx();var result=new HashMap<Long,List<Step>>();
+        if(sources.isEmpty())return result;
+        var ids=sources.stream().map(x->x.context().id()).toList();
+        String requests=requestSql().replace("SELECT q.*,r.id review","SELECT q.id request_id,r.id root_id");
+        String sql="""
+            SELECT r.root_id,r.request_id,b.thu_tu_ky,b.trang_thai,b.nguoi_dung_noi_bo_id,a.ma_loi
+            FROM (
+            """+requests+"""
+            ) r JOIN OPENJSON(?) WITH(id bigint '$') i ON i.id=r.root_id
+            LEFT JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=r.request_id
+            OUTER APPLY(SELECT TOP(1) a.ma_loi FROM dbo.lan_goi_dich_vu_ky a
+              WHERE a.buoc_ky_id=b.id AND a.yeu_cau_ky_id=r.request_id AND a.phien_ban_adapter=? ORDER BY a.id DESC) a
+            ORDER BY r.root_id,r.request_id DESC,b.thu_tu_ky
+            """;
+        jdbc.query(sql,(org.springframework.jdbc.core.RowCallbackHandler)r->{
+            var items=result.computeIfAbsent(r.getLong(1),key->new ArrayList<>());
+            var step=new Step();step.request=r.getLong(2);step.order=r.getInt(3);
+            if(step.order!=items.size()+1||(!items.isEmpty()&&items.getFirst().request!=step.request))
+                throw new HocBongFailure(503,"SIGNING_PLAN_INVALID");
+            step.phase=r.getString(4);step.actor=r.getObject(5,Long.class);step.error=r.getString(6);
+            items.add(step);
+        },plan.adapter,ids.toString(),plan.adapter);
+        return result;
     }
     public long count(KyBienBanAccess.Actor actor) {
         tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) "+visibleSql(),Long.class,actor.cv()!=null,actor.user(),actor.pp()!=null,actor.user(),actor.pht()!=null,actor.user());
@@ -60,7 +96,8 @@ public class KyBienBanRepository {
     public List<Long> semestersForYear(Collection<Long> ids,String year) {
         tx();if(ids.size()>1000)throw HocBongFailure.invalid("academicYear");
         if(semesters==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
-        return ids.stream().filter(Objects::nonNull).distinct().filter(id->Objects.equals(semesters.doc(id).academicYear(),year)).toList();
+        var terms=semesters.docNhieu(ids.stream().filter(Objects::nonNull).distinct().toList());
+        return terms.entrySet().stream().filter(e->Objects.equals(e.getValue().academicYear(),year)).map(Map.Entry::getKey).toList();
     }
     protected Selection filterYear(Selection roots,String year) {
         if(year==null)return roots;
@@ -92,8 +129,8 @@ public class KyBienBanRepository {
         var selected=filteredItems(actor,query);
         long count=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM ("+selected.sql()+") filtered",Long.class,selected.args().toArray());
         var args=new ArrayList<>(selected.args());args.add(Math.multiplyExact(query.page(),query.size()));args.add(query.size());
-        var items=jdbc.queryForList("SELECT id FROM ("+selected.sql()+") filtered ORDER BY id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray()).stream().map(this::source).toList();
-        return new FilteredSources(items,count);
+        var items=jdbc.queryForList("SELECT id FROM ("+selected.sql()+") filtered ORDER BY id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,args.toArray());
+        return new FilteredSources(pageSources(items),count);
     }
     public void lock(long review) {
         tx();em.flush();

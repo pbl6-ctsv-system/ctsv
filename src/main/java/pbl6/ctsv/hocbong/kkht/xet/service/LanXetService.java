@@ -72,14 +72,11 @@ public final class LanXetService {
   var available=catalogue.khaDung(Long.parseLong(r.semester().id()),id).items();
   for(var g:r.scope().groups())if(available.stream().noneMatch(a->a.selectable()&&a.group().equals(g)))throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
   policy.kiemTraLuaChon(Long.parseLong(r.ruleVersionId()),r.applyGraduationEligibility(),r.programTypeFilter());
-  var saved=funds.danhSach(id);
+  var comparison=funds.doiChieu(id);var saved=comparison.saved();
   var ids=r.scope().groups().stream().flatMap(g->g.programmes().stream()).map(p->Long.valueOf(p.id())).sorted().toList();
   var rule=policy.chup(Long.parseLong(r.ruleVersionId()));boolean warnings=HoanTatLanXetService.canhBaoHocVu(pipelines.getFirst().phienBan());var reader=new DuLieuLanXetReader(facts,json,HoanTatLanXetService.tachHocPhi(pipelines.getFirst().phienBan()),HoanTatLanXetService.thucNopCoDau(pipelines.getFirst().phienBan()),HoanTatLanXetService.hocPhiTuyChon(pipelines.getFirst().phienBan()),warnings);
-  var manifest=reader.lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
-  if(warnings){for(var g:r.scope().groups()){
-   var financial=reader.lapTaiChinh(Long.parseLong(r.semester().id()),g.programmes().stream().map(p->Long.valueOf(p.id())).sorted().toList());
-   funds.kiemTraNguonChoLanXetNhom(id,Long.parseLong(g.cohortId()),Long.parseLong(g.groupId()),financial.rows(),financial.excludedStudents());
-  }}else funds.kiemTraNguonChoLanXet(id,manifest.financial(),manifest.excludedStudents());
+  var manifest=reader.lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter(),comparison::page);
+  comparison.verify(manifest.financial(),manifest.excludedStudents());
   if(overlaps(r,new HashSet<>(manifest.studentIds())))throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
   var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);if(HoanTatLanXetService.tachHocPhi(pipelines.getFirst().phienBan()))basis.put("amountCalculation","TUITION_DUE");basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
   basis.put("programmeIds",ids.stream().map(String::valueOf).toList());basis.put("studentIds",manifest.studentIds().stream().map(String::valueOf).toList());basis.put("pages",manifest.pages());

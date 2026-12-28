@@ -49,6 +49,7 @@ class SupplementHttpTest {
         when(forms.kiemTra(eq(2L),anyString(),any())).thenReturn(new BieuMauAccess.KiemTra(true,List.of()));
         when(profiles.profile(501)).thenReturn(new StudentClassSource.Profile(501,"10223001","Nguyễn A","23T_DT","Công nghệ Thông tin",true));
         when(repo.own(anyLong(),anyLong(),anyBoolean())).thenAnswer(i->{if(root==null||i.getArgument(0,Long.class)!=77||i.getArgument(1,Long.class)!=501)throw new HocBongFailure(404,"NOT_FOUND");return root;});
+        when(repo.latestProfiles(anyList())).thenAnswer(i->Map.of(root.getId(),submission.getProfile()));
         when(repo.latest(anyLong())).thenAnswer(i->submission);when(repo.attachments(anyLong())).thenReturn(links);
         when(repo.byNotice(anyLong(),anyLong())).thenAnswer(i->root!=null&&i.getArgument(0,Long.class)==1&&i.getArgument(1,Long.class)==501?Optional.of(root):Optional.empty());
         when(repo.list(anyLong(),anyInt(),anyInt())).thenAnswer(i->root==null?List.of():List.of(root));
@@ -60,10 +61,10 @@ class SupplementHttpTest {
         when(roles.findActiveGlobalRole(anyLong(),eq("HOC_BONG"),eq("cv_ctsv"))).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(75)));
         when(supplementRepo.list(any(),nullable(Long.class),anyInt(),anyInt())).thenAnswer(i->i.getArgument(1)==null||Long.valueOf(1).equals(i.getArgument(1))?List.of(root):List.of());
         when(supplementRepo.count(any(),nullable(Long.class))).thenAnswer(i->i.getArgument(1)==null||Long.valueOf(1).equals(i.getArgument(1))?1L:0L);
-        when(notices.danhMucHoSo(anyInt(),anyInt(),any())).thenAnswer(i->new ThongBaoTaiTroAccess.DanhMucHoSo(List.of(new ThongBaoTaiTroAccess.LuaChonHoSo("1","HB ABC","2026-2027"),new ThongBaoTaiTroAccess.LuaChonHoSo("2","HB ABC","2025-2026")),i.getArgument(0),i.getArgument(1),2));
+        when(notices.danhMucHoSo(anyInt(),anyInt(),nullable(String.class),any())).thenAnswer(i->new ThongBaoTaiTroAccess.DanhMucHoSo(List.of(new ThongBaoTaiTroAccess.LuaChonHoSo("1","HB ABC","2026-2027"),new ThongBaoTaiTroAccess.LuaChonHoSo("2","HB ABC","2025-2026")),i.getArgument(0),i.getArgument(1),2));
         when(supplementRepo.root(anyLong(),anyBoolean())).thenAnswer(i->{if(i.getArgument(0,Long.class)!=77)throw new pbl6.ctsv.hocbong.exception.HocBongFailure(404,"NOT_FOUND");return root;});
         when(supplementRepo.requests(77)).thenAnswer(i->requests.reversed());
-        when(supplementRepo.submissions(77)).thenAnswer(i->submissions.reversed());
+        when(supplementRepo.submissions(77)).thenAnswer(i->submissions.reversed().stream().map(s->new SupplementDtos.SubmissionView(s.getId().toString(),s.getNumber(),s.getRequestId()==null?null:s.getRequestId().toString(),s.getSubmittedAt().toInstant().toString())).toList());
         when(supplementRepo.submission(eq(77L),anyInt())).thenAnswer(i->submissions.stream().filter(v->v.getNumber()==i.getArgument(1,Integer.class)).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND")));
         when(supplementRepo.receipt(anyLong(),any())).thenAnswer(i->i.getArgument(0,Long.class)==301?supplementCommands.get(i.getArgument(1,UUID.class)):null);
         supplements=new SupplementService(supplementRepo,repo,service,json,notices,forms,files,profiles,authz,roles,audit,Clock.fixed(Instant.parse("2026-12-25T01:00:00Z"),ZoneOffset.UTC),academicReader);
@@ -178,9 +179,10 @@ class SupplementHttpTest {
         mvc.perform(review(get(ReviewController.M+"/so-da-nhan"),"sv")).andExpect(status().isForbidden());
     }
     @Test void reviewInboxFiltersStageBeforePaginationAndRejectsInvalidStages()throws Exception{
-        when(reviewRepo.select("",1L,"CHUA_SO_DUYET",0,20)).thenReturn(new ReviewRepository.Selection(List.of(root),1));
+        when(reviewRepo.select("",1L,"CHUA_SO_DUYET",0,20)).thenReturn(List.of(root));
         mvc.perform(review(get(ReviewController.M+"?noticeId=1&q=&stage=CHUA_SO_DUYET&page=0&size=20"),"staff")).andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(1)).andExpect(jsonPath("items[0].review.stage").value("CHUA_SO_DUYET"));
         verify(reviewRepo).select("",1L,"CHUA_SO_DUYET",0,20);
+        verify(repo).latestProfiles(List.of(root.getId()));
         for(String query:List.of("stage=","stage=ALL","stage=unknown","stage=DA_RUT&stage=CHUA_SO_DUYET","stage=CHUA_SO_DUYET&extra=1"))mvc.perform(review(get(ReviewController.M+"?"+query),"staff")).andExpect(status().isBadRequest());
         mvc.perform(review(get(ReviewController.M+"?stage=CHUA_SO_DUYET"),"sv")).andExpect(status().isForbidden());
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readStatsCatalogue,readStats,downloadStatsExcel,STATS_MEDIA} from '../src/features/hocbong/api/statistics.ts';
+import {readStatsCatalogue,readStats,readStatsPage,downloadStatsExcel,STATS_MEDIA} from '../src/features/hocbong/api/statistics.ts';
 import {statsUnits,chartScale,chartRatio,statsDecimal} from '../src/features/hocbong/api/statistics-math.mjs';
 import {catalogue,filters,statsReport} from './fixtures/hocbong-statistics.mjs';
 const fake=body=>{const calls=[];return {calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body);}}};};
@@ -18,3 +18,15 @@ test('nullable snapshot labels and existing maximum of 2000 programmes remain re
 
 test('Excel binds the same filters and sort without client page limits',async()=>{const calls=[],media='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',controller=new AbortController(),signal=controller.signal;const client={request:async(path,options)=>{calls.push({path,options});return new Response('PK test',{headers:{'Content-Type':media,'Content-Disposition':"attachment; filename*=UTF-8''ThongKe_KKHT_2025-2026.xlsx"}});}};const file=await downloadStatsExcel(client,{...filters,programmeId:'61'},{key:'remaining',direction:'desc'},signal);assert.equal(file.filename,'ThongKe_KKHT_2025-2026.xlsx');const q=new URL(calls[0].path,'https://local.test').searchParams;assert.equal(q.get('programmeId'),'61');assert.equal(q.get('sort'),'remaining');assert.equal(q.get('direction'),'desc');assert.equal(q.has('page'),false);assert.equal(calls[0].options.headers.Accept,media);controller.abort();assert.equal(calls[0].options.signal.aborted,true);});
  test('Excel rejects unknown sorts before transport and invalid binary responses',async()=>{const f=fake({});for(const order of [{key:'studentId',direction:'asc'},{key:'amount',direction:'bad'}])await assert.rejects(()=>downloadStatsExcel(f.client,filters,order));assert.equal(f.calls.length,0);await assert.rejects(()=>downloadStatsExcel(f.client,filters,null));});
+
+test('stats detail pages keep the chart scope and reject mixed revisions',async()=>{
+ const report=statsReport(),items=report.groups,revision='a'.repeat(43);
+ const ranking=items.map(g=>({roundId:g.roundId,groupId:g.group.id,recipientCount:g.counts.recipientCount,finalAmount:g.counts.finalAmount}));
+ const data={revision,page:0,total:items.length,items,ranking,report:{...report,groups:[]}};
+ const first=await readStatsPage(fake(data).client,filters,0,null,null);
+ const f=fake({...data,report:null,ranking:[]});
+ const sorted=await readStatsPage(f.client,filters,0,{key:'amount',direction:'desc'},first);
+ assert.deepEqual(sorted.ranking,ranking);
+ assert.ok(f.calls[0].path.includes('revision='+revision));
+ await assert.rejects(readStatsPage(fake({...data,report:null,ranking:[],revision:'b'.repeat(43)}).client,filters,0,null,first));
+});

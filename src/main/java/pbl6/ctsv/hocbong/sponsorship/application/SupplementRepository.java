@@ -23,7 +23,14 @@ public class SupplementRepository {
         var row=em.find(SponsoredApplication.class,id);if(row==null)throw new HocBongFailure(404,"NOT_FOUND");return row;
     }
     public List<SupplementRequest> requests(long root){tx();return em.createQuery("SELECT r FROM SupplementRequest r WHERE r.applicationId=:a ORDER BY r.id DESC",SupplementRequest.class).setParameter("a",root).getResultList();}
-    public List<ApplicationSubmission> submissions(long root){tx();return em.createQuery("SELECT s FROM ApplicationSubmission s WHERE s.applicationId=:a ORDER BY s.number DESC",ApplicationSubmission.class).setParameter("a",root).getResultList();}
+    public List<SupplementDtos.SubmissionView> submissions(long root){
+        tx();
+        return jdbc.query("""
+            SELECT id,lan_nop,yeu_cau_bo_sung_id,nop_luc FROM dbo.hbtt_lan_nop_ho_so
+            WHERE ho_so_tt_id=? ORDER BY lan_nop DESC
+            """,(r,n)->new SupplementDtos.SubmissionView(r.getString(1),r.getInt(2),r.getString(3),
+                r.getObject(4,java.time.OffsetDateTime.class).toInstant().toString()),root);
+    }
     public ApplicationSubmission submission(long root,int number){tx();return em.createQuery("SELECT s FROM ApplicationSubmission s WHERE s.applicationId=:a AND s.number=:n",ApplicationSubmission.class).setParameter("a",root).setParameter("n",number).getResultStream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
     public boolean hasFile(long root,long file){tx();return jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hbtt_tep_ho_so f JOIN dbo.hbtt_lan_nop_ho_so s ON s.id=f.lan_nop_id WHERE s.ho_so_tt_id=? AND f.tep_id=?",Long.class,root,file)>0;}
     private String where(String q,Long noticeId){return " WHERE 1=1"+(noticeId==null?"":" AND a.noticeId=:noticeId")+(q==null||q.isBlank()?"":" AND (LOCATE(:q,a.studentCode)>0 OR LOCATE(:q,a.title)>0)");}

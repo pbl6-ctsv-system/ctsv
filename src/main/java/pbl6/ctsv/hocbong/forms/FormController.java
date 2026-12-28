@@ -36,8 +36,7 @@ public class FormController {
     @GetMapping public ResponseEntity<?> list(HttpServletRequest request) {
         return response(HttpStatus.OK).body(run(request,actor -> {
             var query=HocBongHttp.getQuery(request,"kind","page","size");
-            var page=HocBongRequestValidator.page(HocBongHttp.parameter(query,"page"),HocBongHttp.parameter(query,"size"));
-            if (page[1]>50) throw HocBongFailure.invalid("size");
+            var page=HocBongRequestValidator.sponsoredPage(HocBongHttp.parameter(query,"page"),HocBongHttp.parameter(query,"size"));
             return service.list(FormSchema.kind(HocBongHttp.parameter(query,"kind")),page[0],page[1],actor);
         }));
     }

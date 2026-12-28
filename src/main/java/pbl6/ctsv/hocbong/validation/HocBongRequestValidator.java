@@ -12,6 +12,14 @@ public final class HocBongRequestValidator {
             return Long.parseLong(value);
         } catch(NumberFormatException e) { throw HocBongFailure.invalid(field); }
     }
+    public static int[] roundPage(String page,String size) {
+        return page(page,size==null?"10":size);
+    }
+    public static int[] sponsoredPage(String page,String size) {
+        var result=page(page,size);
+        if(result[1]>50) throw HocBongFailure.invalid("size");
+        return result;
+    }
     public static int[] page(String page,String size) {
         int p=page==null?0:queryInteger("page",page,true);
         int s=size==null?20:queryInteger("size",size,false);

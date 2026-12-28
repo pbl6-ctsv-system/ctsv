@@ -39,6 +39,17 @@ public class TaiLieuRepository {
  public long demPhien(long document){tx();return em.createQuery("select count(v) from PhienBanVanBanHocBong v where vanBanId=:document",Long.class).setParameter("document",document).getSingleResult();}
  public PhienBanVanBanHocBong phien(long document,int number){tx();return em.createQuery("from PhienBanVanBanHocBong where vanBanId=:document and soPhienBan=:number",PhienBanVanBanHocBong.class).setParameter("document",document).setParameter("number",number).getResultStream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
  public PhienBanVanBanHocBong moiNhat(long document){return cacPhien(document,new int[]{0,1}).stream().findFirst().orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE"));}
+ public Map<Long,Boolean> documentScopes(Set<Long> files){
+  tx();var scopes=new HashMap<Long,Boolean>();
+  if(files.isEmpty())return scopes;
+  var rows=em.createQuery("""
+   select distinct v.tepId,b.maPhanHe from TaiLieuNghiepVu d,PhienBanVanBanHocBong v
+   left join VanBanHocBong b on b.id=v.vanBanId
+   where d.vanBanId=v.vanBanId and v.tepId in :files and d.lanXetId is not null
+   """,Object[].class).setParameter("files",files).getResultList();
+  for(var row:rows)scopes.merge((Long)row[0],"HOC_BONG".equals(row[1]),Boolean::logicalAnd);
+  return scopes;
+ }
  public List<TaiLieuNghiepVu> thamChieuTep(long file){tx();return em.createQuery("select distinct d from TaiLieuNghiepVu d,PhienBanVanBanHocBong v where d.vanBanId=v.vanBanId and v.tepId=:file and d.lanXetId is not null",TaiLieuNghiepVu.class).setParameter("file",file).getResultList();}
  public void them(Object row){tx();em.persist(row);em.flush();if(row instanceof TaiLieuNghiepVu)em.refresh(row);}
  public VanBanHocBong vanBan(long id){tx();var row=em.find(VanBanHocBong.class,id);if(row==null||!"HOC_BONG".equals(row.getMaPhanHe()))throw new HocBongFailure(404,"NOT_FOUND");return row;}

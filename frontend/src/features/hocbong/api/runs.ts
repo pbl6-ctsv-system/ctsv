@@ -3,7 +3,7 @@ import {isTuitionEvidence,nonPositiveTuition} from './tuition-evidence.mjs';
 import type {AuthClient} from '../../../shared/types/api';
 import type {Page} from '../types/grouped-round';
 import type {RunContext,RunCommand,RunAck,Run,RunResult,ResultPage,ResultDetail,ResultFilter} from '../types/run';
-import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
+import {id,integer,invalid,nullableText,record,requestSignal,pageParams} from './validation.mjs';
 import {GROUP_MEDIA,isGroup,groupKey} from './group-contract.mjs';
 const BASE='/api/ctsv/hoc-bong/kkht/dot-xet',headers={Accept:GROUP_MEDIA};
 export const runRevision=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(x);
@@ -15,7 +15,7 @@ const status=(x:unknown)=>typeof x==='string'&&['queued','running','retry_wait',
 export const activeRun=(x:Pick<Run,'status'>)=>['queued','running','retry_wait'].includes(x.status);
 function root(round:string){if(!id(round))throw invalid();return BASE+'/'+round;}
 function path(round:string,run:string){if(!id(run))throw invalid();return root(round)+'/lan-xet/'+run;}
-function paging(p:number){if(!integer(p,0,5000))throw invalid();return new URLSearchParams({page:String(p),size:'20'});}
+
 function page(x:Record<string,unknown>,p:number,rows:unknown){return x.page===p&&x.size===20&&integer(x.totalElements,0,Number.MAX_SAFE_INTEGER)&&Array.isArray(rows)&&rows.length===Math.min(20,Math.max(0,x.totalElements-p*20));}
 export async function readRunContext(client:AuthClient,round:string,signal?:AbortSignal):Promise<RunContext>{
  const r=await client.request(root(round)+'/ngu-canh-chay-xet',{headers,signal:requestSignal(signal)}),v=record(await r.json());
@@ -41,13 +41,13 @@ function isRun(value:unknown,round:string):value is Run{
  return v.attempt>=1&&v.startedAt!==null;
 }
 export async function readRun(client:AuthClient,round:string,run:string,signal?:AbortSignal):Promise<Run>{const r=await client.request(path(round,run),{headers,signal:requestSignal(signal)}),v:unknown=await r.json();if(!isRun(v,round)||v.id!==run)throw invalid();return v;}
-export async function listRuns(client:AuthClient,round:string,p=0,signal?:AbortSignal):Promise<Page<Run>>{const q=paging(p),r=await client.request(root(round)+'/lan-xet?'+q,{headers,signal:requestSignal(signal)}),v=record(await r.json());if(!v||!page(v,p,v.items)||!(v.items as unknown[]).every(x=>isRun(x,round))||new Set((v.items as Run[]).map(x=>x.id)).size!==(v.items as Run[]).length)throw invalid();return v as Page<Run>;}
+export async function listRuns(client:AuthClient,round:string,p=0,signal?:AbortSignal):Promise<Page<Run>>{const q=pageParams(p),r=await client.request(root(round)+'/lan-xet?'+q,{headers,signal:requestSignal(signal)}),v=record(await r.json());if(!v||!page(v,p,v.items)||!(v.items as unknown[]).every(x=>isRun(x,round))||new Set((v.items as Run[]).map(x=>x.id)).size!==(v.items as Run[]).length)throw invalid();return v as Page<Run>;}
 function result(value:unknown):value is RunResult{
  const r=record(value);if(!r||!isReviewFields(r)||(r.className!==undefined&&!nullableText(r.className))||!['id','studentId','programmeId','cohortId','groupId'].every(k=>id(r[k]))||!['studentNumber','studentName','reason'].every(k=>nullableText(r[k]))||!['DAT','KHONG_DAT','KHONG_XET'].includes(String(r.status))||!numberOrNull(r.academicAverage)||!numberOrNull(r.conductScore)||!decimal(r.tuition))return false;
  return r.status==='DAT'?['A','B','C'].includes(String(r.level))&&decimal(r.multiplier)&&numberOrNull(r.automaticAmount)&&integer(r.displayOrder,1,2147483647)&&r.academicAverage!==null&&r.conductScore!==null:r.level===null&&r.multiplier===null&&r.automaticAmount===null&&r.displayOrder===null;
 }
 export async function listResults(client:AuthClient,round:string,run:string,filter:ResultFilter={},signal?:AbortSignal):Promise<ResultPage>{
- const p=filter.page??0,q=paging(p);if(filter.needsReview!==undefined){if(typeof filter.needsReview!=='boolean')throw invalid();if(filter.needsReview)q.set('needsReview','true');}if(filter.status){if(!['DAT','KHONG_DAT','KHONG_XET'].includes(filter.status))throw invalid();q.set('status',filter.status);}if((filter.cohortId===undefined)!==(filter.groupId===undefined))throw invalid();if(filter.cohortId){if(!id(filter.cohortId)||!id(filter.groupId))throw invalid();q.set('cohortId',filter.cohortId);q.set('groupId',filter.groupId!);}
+ const p=filter.page??0,q=pageParams(p);if(filter.needsReview!==undefined){if(typeof filter.needsReview!=='boolean')throw invalid();if(filter.needsReview)q.set('needsReview','true');}if(filter.status){if(!['DAT','KHONG_DAT','KHONG_XET'].includes(filter.status))throw invalid();q.set('status',filter.status);}if((filter.cohortId===undefined)!==(filter.groupId===undefined))throw invalid();if(filter.cohortId){if(!id(filter.cohortId)||!id(filter.groupId))throw invalid();q.set('cohortId',filter.cohortId);q.set('groupId',filter.groupId!);}
  if(filter.q!==undefined){if(typeof filter.q!=='string'||filter.q.length>100||/[\u0000-\u001f\u007f-\u009f]/.test(filter.q))throw invalid();const name=filter.q.trim().normalize('NFC');if(name)q.set('q',name);}
  const response=await client.request(path(round,run)+'/ket-qua?'+q,{headers,signal:requestSignal(signal)}),v=record(await response.json());
  if(!v||v.runId!==run||!runRevision(v.resultHash)||response.headers.get('ETag')!=='"'+v.resultHash+'"'||!page(v,p,v.items)||!Array.isArray(v.groups)||!v.groups.every(x=>{const g=record(x);return g&&isGroup(g.group)&&g.cohortId===g.group.cohortId&&g.groupId===g.group.groupId&&id(g.fundVersionId)&&['studentCount','eligibleCount','failedCount','notAssessedCount','selectedCount'].every(k=>integer(g[k],0,2147483647))&&Number(g.studentCount)===Number(g.eligibleCount)+Number(g.failedCount)+Number(g.notAssessedCount)&&['totalTuition','budget'].every(k=>decimal(g[k]))&&['totalAmount','remaining'].every(k=>numberOrNull(g[k]))&&(g.totalAmount===null)===(g.remaining===null);})||!(v.items as unknown[]).every(result))throw invalid();

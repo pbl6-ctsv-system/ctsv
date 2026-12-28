@@ -20,16 +20,18 @@ public class ReviewService {
   if(sortBy!=null&&!Set.of("average","conduct").contains(sortBy)||sortDirection!=null&&!Set.of("asc","desc").contains(sortDirection)||((sortBy==null)!=(sortDirection==null)))throw HocBongFailure.invalid("sortBy");
   pbl6.ctsv.hocbong.sponsorship.application.SupplementDtos.Page p;
   Map<String,ApplicationContextDtos.Academic> academic;
+  var counts=repo.stageCounts(q,notice);
+  long total=counts.get(stage==null?"ALL":stage);
   if(sortBy!=null){
    var candidates=repo.academicCandidates(q,notice,stage);var ordered=academicReader.page(candidates,sortBy,sortDirection,page,size);
    var selected=repo.academicPage(ordered.stream().map(pbl6.ctsv.foundation.api.StudentAcademicSource.Scores::reference).toList());
    p=supplements.describeManagementRows(selected,page,size,candidates.size(),a);academic=new HashMap<>();ordered.forEach(s->academic.put(Long.toString(s.reference()),SponsoredAcademicReader.map(s)));
   }else{
-   if(stage==null)p=supplements.list(q,notice,page,size,a);
-   else{var selected=repo.select(q,notice,stage,page,size);p=supplements.describeManagementRows(selected.applications(),page,size,selected.total(),a);}
+   if(stage==null)p=supplements.managementPage(q,notice,page,size,total,a);
+   else{var selected=repo.select(q,notice,stage,page,size);p=supplements.describeManagementRows(selected,page,size,total,a);}
    academic=academicReader.readRequests(p.items().stream().map(r->SponsoredAcademicReader.request(Long.parseLong(r.application().id()),Long.parseLong(r.profile().studentId()),OffsetDateTime.parse(r.application().submittedAt()))).toList());
   }
-  var progress=repo.progress(p.items().stream().map(r->r.application().id()).toList());return new Page(p.items().stream().map(r->new ManagedItem(r.application(),r.profile(),progress.get(r.application().id()),academic.get(r.application().id()))).toList(),p.page(),p.size(),p.totalElements(),repo.stageCounts(q,notice));
+  var progress=repo.progress(p.items().stream().map(r->r.application().id()).toList());return new Page(p.items().stream().map(r->new ManagedItem(r.application(),r.profile(),progress.get(r.application().id()),academic.get(r.application().id()))).toList(),p.page(),p.size(),p.totalElements(),counts);
  }
  public Overview overview(Long notice,String year,Actor actor){require(actor,true);return repo.overview(notice,pbl6.ctsv.hocbong.web.HocBongListFilters.year(year));}
  public View get(long id,Actor a){require(a,true);return view(roots.root(id,false));}

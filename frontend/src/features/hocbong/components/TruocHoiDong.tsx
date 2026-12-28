@@ -11,7 +11,8 @@ import {HocBongButton as Button} from './HocBongButton';
 import {HocBongFeedback as Alert} from './HocBongFeedback';
 import {listResults,readRun} from '../api/runs';
 import {previewSelection} from '../api/ban-xuat';
-import {groupPrefix,replaceGroupSelection,selectedInGroup} from '../api/export-selection.mjs';
+import {selectionIds} from '../api/council';
+import {replaceGroupSelection,selectedInGroup} from '../api/export-selection.mjs';
 import {resultGroupKey as groupKey} from '../api/group-contract.mjs';
 import {exactDecimal} from '../api/data-presentation.mjs';
 import {useExportController,exportMessage} from '../hooks/useExportController';
@@ -49,7 +50,13 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
  async function cutAt(row:RunResult,apply:boolean){
   if(locked||!hash||!currentPreview)return;clearTimeout(cutTimer.current);cutAbort.current?.abort();const a=new AbortController();cutAbort.current=a;applyingCut.current=apply;setCutBusy(apply);setCut({row:row.id,value:null,selection:null,error:''});
   try{const k=groupKey(row);let ids=prefixCache.current.get(k);
-   if(!ids||ids.length<row.displayOrder!){ids=await groupPrefix(async(p:number,key:string,signal:AbortSignal)=>{const [cohortId,groupId]=key.split(':');return listResults(client,roundId,runId,{page:p,status:'DAT',cohortId,groupId},signal);},k,row.displayOrder!,hash,a.signal);if(a.signal.aborted)return;prefixCache.current.set(k,ids);}
+   if(!ids||ids.length<row.displayOrder!){
+    ids=await selectionIds(client,roundId,runId,hash,{throughId:row.id},a.signal);
+    if(a.signal.aborted)return;
+    if(ids.length!==row.displayOrder)throw new Error('Thứ tự nhóm đã thay đổi. Hãy mở lại lần xét.');
+    prefixCache.current.set(k,ids);
+   }
+   if(ids[row.displayOrder!-1]!==row.id)throw new Error('Thứ tự nhóm đã thay đổi. Hãy mở lại lần xét.');
    const next=replaceGroupSelection(selectedIds,selectedInGroup(currentPreview,k),ids.slice(0,row.displayOrder!)) as ExportSelection;
    if(apply){applyingCut.current=false;if(!a.signal.aborted)change(next);return;}
    const value=await previewSelection(client,roundId,runId,{resultHash:hash,selection:next},a.signal);if(!a.signal.aborted)setCut({row:row.id,value,selection:next,error:''});

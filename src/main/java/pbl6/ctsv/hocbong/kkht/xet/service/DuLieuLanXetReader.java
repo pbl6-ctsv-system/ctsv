@@ -21,29 +21,22 @@ public final class DuLieuLanXetReader {
  public DuLieuLanXetReader(HocVuHocBongTheoKySource source,ObjectMapper json,boolean split,boolean signedPaid,boolean optionalTuition){this(source,json,split,signedPaid,optionalTuition,false);}
  public DuLieuLanXetReader(HocVuHocBongTheoKySource source,ObjectMapper json,boolean split,boolean signedPaid,boolean optionalTuition,boolean warnings){this.source=source;this.json=json;this.split=split;this.signedPaid=signedPaid;this.optionalTuition=optionalTuition;this.warnings=warnings;}
  public BangKe lap(long term,List<Long> programmes,boolean graduation,boolean courses,String filter){
+  return lap(term,programmes,graduation,courses,filter,page->{});
+ }
+ public BangKe lap(long term,List<Long> programmes,boolean graduation,boolean courses,String filter,
+                   java.util.function.Consumer<HocVuHocBongTheoKySource.DuLieu> checkFunds){
   var pages=new ArrayList<TrangDaDung>();var ids=new ArrayList<Long>();var fees=new ArrayList<CanCuQuyValidator.Dong>();var skipped=new ArrayList<CanCuQuyValidator.BoQua>();long after=0;
   while(true){var page=doc(term,programmes,after);var d=page.duLieu();
    kiemTra(d,graduation,courses,filter);
    pages.add(new TrangDaDung(after,d.phienDuLieu(),page.sinhVienIds(),page.nextAfterStudentId()));ids.addAll(page.sinhVienIds());
-   if(!warnings){var financial=optionalTuition?new CanCuQuyValidator().kiemTraChoLanXet(d,new TreeSet<>(programmes)):new CanCuQuyValidator().kiemTra(d,new TreeSet<>(programmes),signedPaid);
+   if(warnings)checkFunds.accept(d);
+   else{var financial=optionalTuition?new CanCuQuyValidator().kiemTraChoLanXet(d,new TreeSet<>(programmes)):new CanCuQuyValidator().kiemTra(d,new TreeSet<>(programmes),signedPaid);
     fees.addAll(financial.rows());skipped.addAll(financial.excludedStudents());}
    if(page.nextAfterStudentId()==null)break;after=page.nextAfterStudentId();
   }
   return new BangKe(revision(term,programmes,pages),ids.size(),pages,ids,fees,skipped);
  }
- /** Each saved fund has its own programme boundary and exclusion reasons. Never union their bases. */
- public CanCuQuyValidator.KetQua lapTaiChinh(long term,List<Long> programmes){
-   var fees=new ArrayList<CanCuQuyValidator.Dong>();var skipped=new ArrayList<CanCuQuyValidator.BoQua>();
-   var financialReader=new DuLieuLanXetReader(source,json,true,true,true);long cursor=0;
-   while(true){var page=financialReader.doc(term,programmes,cursor);var d=page.duLieu();var checked=new CanCuQuyValidator().kiemTraChoQuy(d,new TreeSet<>(programmes));fees.addAll(checked.rows());skipped.addAll(checked.excludedStudents());
-    for(var exclusion:checked.excludedStudents()){
-     long student=Long.parseLong(exclusion.studentId());var aa=d.hocVu().stream().map(HocVuHocBongTheoKySource.HocVu::hocVu).filter(a->a.sinhVienId()==student&&a.chuongTrinhId()!=null&&programmes.contains(a.chuongTrinhId())).toList();
-     for(long p:aa.stream().map(a->a.chuongTrinhId()).distinct().toList())fees.add(new CanCuQuyValidator.Dong(student,aa.getFirst().id(),p,null,java.math.BigDecimal.ZERO));
-    }
-    if(page.nextAfterStudentId()==null)break;cursor=page.nextAfterStudentId();
-   }
-   return new CanCuQuyValidator.KetQua(fees,fees.stream().map(CanCuQuyValidator.Dong::amount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add),skipped);
- }
+
  public HocVuHocBongTheoKySource.Trang doc(long term,List<Long> programmes,long after){
   final HocVuHocBongTheoKySource.Trang page;
   try{page=warnings?source.docTrangCanhBao(term,programmes,after,200):split?source.docTrangHocPhiTach(term,programmes,after,200):source.docTrang(term,programmes,after,200);}catch(UnsupportedOperationException e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}

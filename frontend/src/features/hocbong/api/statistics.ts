@@ -1,5 +1,5 @@
 import type {AuthClient} from '../../../shared/types/api';
-import type {StatsCatalogue,StatsCounts,StatsFunds,StatsGroup,StatsRound,StatsSemester,StatsReport,StatsFilters} from '../types/statistics';
+import type {StatsCatalogue,StatsCounts,StatsFunds,StatsGroup,StatsRound,StatsSemester,StatsReport,StatsFilters,StatsRanking} from '../types/statistics';
 import {id,record,integer,invalid,requestSignal} from './validation.mjs';
 import {statsDecimal,statsUnits} from './statistics-math.mjs';
 import type {TableOrder} from '../components/table-order.mjs';
@@ -48,7 +48,11 @@ export async function readStatsCatalogue(client:AuthClient,academicYear?:string,
  return v as StatsCatalogue;
 }
 export async function readStats(client:AuthClient,filters:StatsFilters,signal?:AbortSignal):Promise<StatsReport>{
- const params=query(filters),r=await client.request(BASE+'?'+params,{headers,signal:requestSignal(signal)}),v=record(await r.json()),echo=record(v?.filters),p=record(v?.progress);
+ const params=query(filters),r=await client.request(BASE+'?'+params,{headers,signal:requestSignal(signal)}),v=record(await r.json());
+ return parseReport(v,filters);
+}
+function parseReport(input:unknown,filters:StatsFilters):StatsReport{
+ const v=record(input),echo=record(v?.filters),p=record(v?.progress);
  if(!v||!echo||Object.keys(filters).some(k=>echo[k]!==filters[k as keyof StatsFilters])||v.fundScope!=='WHOLE_GROUP'||!p||!['roundCount','assessedRoundCount','confirmedRoundCount','publishedRoundCount','groupCount','programmeCount'].every(k=>integer(p[k],0,Number.MAX_SAFE_INTEGER))||!counts(v.totals)||!(v.funds===null||funds(v.funds))||!Array.isArray(v.semesters)||!Array.isArray(v.rounds)||!Array.isArray(v.groups))throw invalid();
  if(!v.semesters.every(x=>{const n=record(x);return !!n&&semester(n.semester)&&counts(n.counts)&&funds(n.funds);})||!unique(v.semesters.map(s=>s.semester.id))
   ||!v.rounds.every(x=>{const n=record(x);return !!n&&round(n.round)&&(n.round.confirmed?counts(n.counts)&&funds(n.funds):n.counts===null&&n.funds===null);})||!unique(v.rounds.map(x=>x.round.id))
@@ -61,4 +65,30 @@ export async function readStats(client:AuthClient,filters:StatsFilters,signal?:A
  for(const key of ['assessmentCount','eligibleCount','failedCount','notAssessedCount','awardCount','notGrantedCount','levelA','levelB','levelC'] as const){if(report.semesters.reduce((sum,s)=>sum+s.counts[key],0)!==report.totals[key])throw invalid();}
  if(report.semesters.reduce((sum,s)=>sum+BigInt(s.counts.finalAmount),0n)!==BigInt(report.totals.finalAmount))throw invalid();
  return report;
+}
+
+export async function readStatsPage(client:AuthClient,filters:StatsFilters,page:number,order:TableOrder,previous:StatsReport|null,signal?:AbortSignal):Promise<StatsReport>{
+ const params=query(filters);
+ if(!integer(page,0,50000))throw invalid();
+ params.set('page',String(page));
+ if(order){params.set('sort',order.key);params.set('direction',order.direction);}
+ if(previous?.revision)params.set('revision',previous.revision);
+ const response=await client.request(BASE+'/trang?'+params,{headers,signal:requestSignal(signal)});
+ const v=record(await response.json());
+ if(!v||typeof v.revision!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(v.revision)||v.page!==page||!integer(v.total,0,1000000)
+    ||!Array.isArray(v.items)||!Array.isArray(v.ranking)||v.items.length!==Math.min(20,Math.max(0,Number(v.total)-20*page)))throw invalid();
+ if(previous&&(previous.revision!==v.revision||v.report!==null||v.ranking.length!==0))throw invalid();
+ const summary=previous??record(v.report);
+ if(!summary)throw invalid();
+ const report=parseReport({...summary,groups:v.items},filters);
+ const ranking:StatsRanking[]=previous?.ranking??v.ranking;
+ const labels=new Set(report.rounds.filter(r=>r.round.confirmed).flatMap(r=>r.round.groups.map(g=>r.round.id+':'+g.id)));
+ if(ranking.length!==v.total||!ranking.every(x=>x&&id(x.roundId)&&id(x.groupId)&&labels.has(x.roundId+':'+x.groupId)
+    &&integer(x.recipientCount,0,100000)&&typeof x.finalAmount==='string'&&/^(0|[1-9][0-9]{0,79})$/.test(x.finalAmount)))throw invalid();
+ const byKey=new Map(ranking.map(x=>[x.roundId+':'+x.groupId,x]));
+ if(byKey.size!==ranking.length||report.groups.some(g=>{
+  const entry=byKey.get(g.roundId+':'+g.group.id);
+  return !entry||entry.recipientCount!==g.counts.recipientCount||entry.finalAmount!==g.counts.finalAmount;
+ }))throw invalid();
+ return {...report,revision:v.revision,ranking};
 }

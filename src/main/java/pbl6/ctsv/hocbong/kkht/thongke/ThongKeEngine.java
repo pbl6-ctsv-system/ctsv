@@ -8,14 +8,17 @@ import static pbl6.ctsv.hocbong.kkht.thongke.ThongKeDtos.*;
 
 /** Pure aggregation of immutable facts, no SQL, live source or money rounding. */
 public final class ThongKeEngine {
-    public static Report aggregate(Filters q,List<Data> data) {
-        if(q.roundId()!=null&&data.stream().noneMatch(d->d.round().id().equals(q.roundId())&&ThongKeQuery.round(d.round(),q)))throw HocBongFailure.invalid("roundId");
-        var selected=data.stream().filter(d->ThongKeQuery.round(d.round(),q))
-            .filter(d->d.round().groups().stream().anyMatch(g->ThongKeQuery.group(g,q))).toList();
+    public static Report aggregate(Filters q,Iterable<Data> data) {
+        boolean found=q.roundId()==null;
+        var selectedTerms=new HashSet<String>();
         var total=new Counter();var periods=new LinkedHashMap<String,PeriodBucket>();var reports=new ArrayList<RoundReport>();var groups=new ArrayList<GroupReport>();
         var seenRounds=new HashSet<String>();var ownership=new HashSet<String>();var people=new HashSet<String>();
         var groupIds=new HashSet<String>();var programmeIds=new HashSet<String>();long assessed=0,confirmed=0,published=0;
-        for(var d:selected){
+        for(var d:data){
+            if(!ThongKeQuery.round(d.round(),q))continue;
+            if(d.round().id().equals(q.roundId()))found=true;
+            if(d.round().groups().stream().noneMatch(g->ThongKeQuery.group(g,q)))continue;
+            selectedTerms.add(d.round().semester().id());
             var r=d.round();if(!seenRounds.add(r.id()))throw corrupt();
             if(r.assessed())assessed++;if(r.confirmed())confirmed++;if(r.published()){if(!r.confirmed())throw corrupt();published++;}
             for(var g:r.groups())if(ThongKeQuery.group(g,q)){groupIds.add(g.id());for(var p:g.programmes())if(q.programmeId()==null||q.programmeId().equals(p.id()))programmeIds.add(p.id());}
@@ -45,10 +48,11 @@ public final class ThongKeEngine {
             if(d.funds().stream().filter(f->ThongKeQuery.group(f.group(),q)).count()!=expected)throw corrupt();
             reports.add(new RoundReport(r,roundCount.view(),roundMoney.view()));
         }
+        if(!found)throw HocBongFailure.invalid("roundId");
         var periodReports=periods.values().stream().sorted(Comparator.comparing((PeriodBucket b)->b.semester.code()).thenComparing(b->b.semester.id()))
             .map(b->new PeriodReport(b.semester,b.count.view(),b.money.view())).toList();
-        return new Report(q,new Progress(selected.size(),assessed,confirmed,published,groupIds.size(),programmeIds.size()),total.view(),
-            periodReports.size()==1&&selected.stream().map(d->d.round().semester().id()).distinct().count()==1?periodReports.getFirst().funds():null,"WHOLE_GROUP",periodReports,reports,groups);
+        return new Report(q,new Progress(seenRounds.size(),assessed,confirmed,published,groupIds.size(),programmeIds.size()),total.view(),
+            periodReports.size()==1&&selectedTerms.size()==1?periodReports.getFirst().funds():null,"WHOLE_GROUP",periodReports,reports,groups);
     }
     private static void validate(Fund f,List<Student> rows) {
         var expected=new HashSet<>(f.resultIds());var ids=new HashSet<Long>();var students=new HashSet<Long>();long yes=0,no=0,not=0;

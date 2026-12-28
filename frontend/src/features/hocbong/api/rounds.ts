@@ -1,7 +1,7 @@
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import type {CreatedRound,CreationLookup,CreateRoundCommand,DefaultSemester,RoundContext,RoundDetail,RoundFilters,RoundPage,RoundSummary,RoundView,ScholarshipGroups,ScopeCatalogFilters,ScopeCatalogPage,ScopeCatalogSnapshot,Programme,ScopeSelection,ScopeVersion,ScopeView,SourceSemester,SourceSemesterFilters,SourceSemesterPage,UpdateRoundCommand} from '../types/round';
-import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
+import {id,integer,invalid,nullableText,record,requestSignal,pageParams} from './validation.mjs';
 
 const BASE='/api/ctsv/hoc-bong';
 const ROUNDS=BASE+'/kkht/dot-xet';
@@ -32,11 +32,11 @@ export async function readScholarshipGroups(client:AuthClient,signal?:AbortSigna
 
 export async function listRounds(client:AuthClient,filters:RoundFilters={},signal?:AbortSignal):Promise<RoundPage>{
  if(Object.keys(filters).some(k=>!['page','size','semesterId','sourceSemesterId'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');
- const {page=0,size=20,semesterId,sourceSemesterId}=filters;
- if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang dữ liệu không hợp lệ.');
+ const {page=0,size=10,semesterId,sourceSemesterId}=filters;
+
  if(semesterId!==undefined&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');
  if(sourceSemesterId!==undefined&&(!id(sourceSemesterId)||semesterId!==undefined))throw new Error('Chỉ chọn một loại học kỳ để lọc.');
- const query=new URLSearchParams({page:String(page),size:String(size)});
+ const query=pageParams(page,size);
  if(semesterId!==undefined)query.set('semesterId',semesterId);
  if(sourceSemesterId!==undefined)query.set('sourceSemesterId',sourceSemesterId);
  const response=await client.request(ROUNDS+'?'+query,{signal:requestSignal(signal)});
@@ -69,8 +69,7 @@ export async function listSourceSemesters(client:AuthClient,filters:SourceSemest
  const {page=0,size=20}=filters;
  const q=filters.q?.trim()??'';
  if(Array.from(q).length>128)throw new Error('Từ khóa học kỳ tối đa 128 ký tự.');
- if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang học kỳ không hợp lệ.');
- const query=new URLSearchParams({page:String(page),size:String(size)});
+ const query=pageParams(page,size);
  if(q)query.set('q',q);
  const response=await client.request(BASE+'/hoc-ky-nguon?'+query,{signal:requestSignal(signal)});
  const body=record(await response.json());
@@ -148,8 +147,8 @@ export async function listScopeCatalog(client:AuthClient,filters:ScopeCatalogFil
  if(!id(sourceSemesterId)||nationalMajorId!==undefined&&!id(nationalMajorId)||programId!==undefined&&!id(programId))throw new Error('Học kỳ hoặc nhóm phạm vi không hợp lệ.');
  const q=filters.q?.trim()??'';
  if(Array.from(q).length>128)throw new Error('Từ khóa phạm vi tối đa 128 ký tự.');
- if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang phạm vi không hợp lệ.');
- const query=new URLSearchParams({sourceSemesterId,page:String(page),size:String(size)});
+
+ const query=new URLSearchParams({sourceSemesterId,...Object.fromEntries(pageParams(page,size))});
  if(nationalMajorId!==undefined)query.set('nationalMajorId',nationalMajorId);
  if(programId!==undefined)query.set('programId',programId);
  if(q)query.set('q',q);

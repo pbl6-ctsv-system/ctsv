@@ -1,9 +1,10 @@
+import {pageParams} from '../../api/validation.mjs';
 import type {AuthClient} from '../../../../shared/types/api';
 import {APPLICATION_MEDIA,NOTICE_MEDIA,parseApplication,parseStudentPage,parsePublicNotice,parseEvidence,validateCommandResult} from './student-model.mjs';
 import type {StudentPending,ApplicationDetail,Evidence} from './types';
 import {ApiError} from '../../../../shared/auth/auth-client.mjs';
 export const STUDENT_BASE='/api/ctsv/hoc-bong/ca-nhan/tai-tro';
-export async function studentList(client:AuthClient,section:'notices'|'applications',page:number,signal?:AbortSignal,q=''){const query=new URLSearchParams({page:String(page),size:'20'});if(section==='notices'&&q.trim())query.set('q',q.trim());const r=await client.request(`${STUDENT_BASE}/${section==='notices'?'thong-bao':'ho-so'}?${query}`,{headers:{Accept:section==='notices'?NOTICE_MEDIA:APPLICATION_MEDIA},signal});return parseStudentPage(await r.json(),section,page);}
+export async function studentList(client:AuthClient,section:'notices'|'applications',page:number,signal?:AbortSignal,q=''){const query=pageParams(page,20,50);if(section==='notices'&&q.trim())query.set('q',q.trim());const r=await client.request(`${STUDENT_BASE}/${section==='notices'?'thong-bao':'ho-so'}?${query}`,{headers:{Accept:section==='notices'?NOTICE_MEDIA:APPLICATION_MEDIA},signal});return parseStudentPage(await r.json(),section,page);}
 export async function studentNotice(client:AuthClient,id:string,signal?:AbortSignal){const r=await client.request(STUDENT_BASE+'/thong-bao/'+id,{headers:{Accept:NOTICE_MEDIA},signal});return parsePublicNotice(await r.json(),true);}
 export async function studentApplication(client:AuthClient,id:string,signal?:AbortSignal):Promise<ApplicationDetail>{const r=await client.request(STUDENT_BASE+'/ho-so/'+id,{headers:{Accept:APPLICATION_MEDIA},signal});return parseApplication(await r.json(),r.headers.get('ETag'));}
 export async function applicationByNotice(client:AuthClient,id:string,signal?:AbortSignal):Promise<ApplicationDetail|null>{try{const r=await client.request(STUDENT_BASE+'/ho-so/theo-thong-bao/'+id,{headers:{Accept:APPLICATION_MEDIA},signal});return parseApplication(await r.json(),r.headers.get('ETag'));}catch(e){if(e instanceof ApiError&&e.status===404)return null;throw e;}}

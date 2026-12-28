@@ -92,22 +92,24 @@ public class KiemTraRepository {
             if(semesters==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
             var ids=em.createQuery("select distinct d.hocKyFoundationId"+REVIEW_FROM+NEWEST+" and d.hocKyFoundationId is not null",Long.class).setMaxResults(1001).getResultList();
             if(ids.size()>1000)throw HocBongFailure.invalid("academicYear");
-            selected=ids.stream().filter(id->Objects.equals(year,academicYear(id,years))).toList();
+            years.putAll(semesters.academicYears(ids));
+            selected=ids.stream().filter(id->Objects.equals(year,years.get(id))).toList();
             from+=selected.isEmpty()?" and 1=0":" and d.hocKyFoundationId in :semesters";
         }
         var query=em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay,d.hocKyFoundationId"+from+" order by v.id desc",Object[].class);
         var count=em.createQuery("select count(v)"+from,Long.class);
         if(state!=null){query.setParameter("state",state);count.setParameter("state",state);}
         if(selected!=null&&!selected.isEmpty()){query.setParameter("semesters",selected);count.setParameter("semesters",selected);}
-        var rows=query.setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList().stream()
-            .map(r->new VongDoc((KiemTraKetQua)r[0],(Long)r[1],new Nhan((String)r[2],(Integer)r[3],(Integer)r[4],academicYear((Long)r[5],years)))).toList();
+        var slice=query.setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();
+        if(year==null&&semesters!=null&&!slice.isEmpty()){
+            var ids=slice.stream().map(r->(Long)r[5]).filter(Objects::nonNull).distinct().toList();
+            years.putAll(semesters.academicYears(ids));
+        }
+        var rows=slice.stream()
+            .map(r->new VongDoc((KiemTraKetQua)r[0],(Long)r[1],new Nhan((String)r[2],(Integer)r[3],(Integer)r[4],years.get((Long)r[5])))).toList();
         return new TrangMoiNhat(rows,count.getSingleResult());
     }
-    private String academicYear(Long id,Map<Long,String> cache) {
-        if(id==null||semesters==null)return null;
-        if(!cache.containsKey(id))cache.put(id,semesters.doc(id).academicYear());
-        return cache.get(id);
-    }
+
     public List<VongDoc> lichSu(long round,long run,int[] page) {
         tx();return trang(em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay"+REVIEW_FROM+PAIR+" order by v.id desc",Object[].class)
                 .setParameter("round",round).setParameter("run",run),page);

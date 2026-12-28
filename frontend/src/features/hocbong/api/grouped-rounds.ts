@@ -1,6 +1,6 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {Semester,Page,Group,GroupChoice,GroupCatalog,GroupScope,GroupedRound,LegacyRound,RoundView,Summary,UpdateCommand,CreateCommand,DataCheck} from '../types/grouped-round';
-import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
+import {id,integer,invalid,nullableText,record,requestSignal,pageParams} from './validation.mjs';
 import {GROUP_MEDIA,groupKey,isGroup as group} from './group-contract.mjs';
 export {GROUP_MEDIA,groupKey};
 
@@ -20,9 +20,9 @@ function page<T>(v:unknown,p:number,s:number,valid:(x:unknown)=>x is T):v is Pag
  const r=record(v);return !!r&&r.page===p&&r.size===s&&integer(r.totalElements,0,Number.MAX_SAFE_INTEGER)&&Array.isArray(r.items)
   &&r.items.every(valid)&&r.items.length===Math.min(s,Math.max(0,r.totalElements-p*s));
 }
-function queryPage(p=0,s=20){if(!integer(p,0,100000)||!integer(s,1,100)||p*s>100000)throw new Error('Trang dữ liệu không hợp lệ.');return new URLSearchParams({page:String(p),size:String(s)});}
+
 export async function listSemesters(client:AuthClient,{q='',page:p=0,size=20}:{q?:string;page?:number;size?:number}={},signal?:AbortSignal):Promise<Page<Semester>>{
- const qv=q.trim(),query=queryPage(p,size);if(Array.from(qv).length>128)throw new Error('Từ khóa học kỳ tối đa 128 ký tự.');if(qv)query.set('q',qv);
+ const qv=q.trim(),query=pageParams(p,size);if(Array.from(qv).length>128)throw new Error('Từ khóa học kỳ tối đa 128 ký tự.');if(qv)query.set('q',qv);
  const res=await client.request(BASE+'/hoc-ky?'+query,{signal:requestSignal(signal)}),body:unknown=await res.json();
  if(!page(body,p,size,semester))throw invalid();return body;
 }
@@ -38,10 +38,16 @@ function scope(v:unknown):v is GroupScope{
  const r=record(v);return !!r&&!('formatVersion' in r)&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&revision(r.membershipRevision)
   &&Array.isArray(r.groups)&&r.groups.length>0&&r.groups.length<=2000&&r.groups.every(group)&&unique((r.groups as Group[]).map(groupKey));
 }
-export async function loadGroupCatalog(client:AuthClient,semesterId:string,roundId?:string,signal?:AbortSignal):Promise<GroupCatalog>{
+export async function loadGroupCatalog(client:AuthClient,semesterId:string,roundId?:string,signal?:AbortSignal,filter:{cohortId?:string;facultyId?:string;groupIds?:string[];page?:number}={}):Promise<GroupCatalog & {more?:boolean}>{
  if(!id(semesterId)||roundId!==undefined&&!id(roundId))throw invalid();const items:GroupChoice[]=[],seen=new Set<string>();let rev:string|undefined,total:number|undefined;
- for(let p=0;p*100<=100000;p++){
-  const q=queryPage(p,100);q.set('semesterId',semesterId);if(roundId)q.set('roundId',roundId);
+ for(let p=filter.page??0;p*100<=100000;p++){
+  const q=pageParams(p,100);q.set('semesterId',semesterId);if(roundId)q.set('roundId',roundId);
+  if(filter.cohortId){if(!id(filter.cohortId))throw invalid();q.set('cohortId',filter.cohortId);}
+  if(filter.facultyId){if(!id(filter.facultyId))throw invalid();q.set('facultyId',filter.facultyId);}
+  if(filter.groupIds){
+   if(!filter.groupIds.length||filter.groupIds.length>100||!filter.groupIds.every(id))throw invalid();
+   q.set('groupIds',filter.groupIds.join(','));
+  }
   const res=await client.request(BASE+'/kkht/pham-vi-nguon?'+q,{headers,signal:requestSignal(signal)}),b=record(await res.json());
   const choice=(x:unknown):x is GroupChoice=>{const c=record(x);return !!c&&group(c.group)&&typeof c.selectable==='boolean'&&(c.selectable?c.unavailableReason===null&&available(c.group):typeof c.unavailableReason==='string');};
   const catalogRevision=b?.catalogRevision;
@@ -49,6 +55,7 @@ export async function loadGroupCatalog(client:AuthClient,semesterId:string,round
   if(rev===undefined){rev=catalogRevision;total=b.totalElements;}
   if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy tải lại danh mục.');
   for(const c of b.items){const key=groupKey(c.group);if(seen.has(key))throw invalid();seen.add(key);items.push(c);}
+  if(filter.page!==undefined)return{catalogRevision:rev!,items,more:(p+1)*100<Number(total)};
   if(items.length===total)return{catalogRevision:rev!,items};
  }
  throw new Error('Danh mục nhóm vượt giới hạn có thể tải đầy đủ.');
@@ -71,8 +78,8 @@ export async function readGroupedRound(client:AuthClient,key:string,signal?:Abor
  const round=grouped(b)?b:legacy(b);if(!round||round.id!==key||!etag(tag))throw invalid();return{round,etag:tag};
 }
 export async function listGroupedRounds(client:AuthClient,semesterId:string|null,options:{page?:number;size?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
- if(Object.keys(options).some(k=>!['page','size'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0,s=options.size??20;
- if(semesterId!==null&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=queryPage(p,s);if(semesterId!==null)q.set('semesterId',semesterId);
+ if(Object.keys(options).some(k=>!['page','size'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0,s=options.size??10;
+ if(semesterId!==null&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=pageParams(p,s);if(semesterId!==null)q.set('semesterId',semesterId);
  const r=await client.request(ROUNDS+'?'+q,{headers,signal:requestSignal(signal)}),b:unknown=await r.json();
  const summary=(v:unknown):v is Summary=>{const x=record(v);return !!x&&id(x.id)&&id(x.semesterId)&&(semesterId===null||x.semesterId===semesterId)&&integer(x.number,1,2147483647)&&typeof x.name==='string'&&typeof x.status==='string'&&['GROUPED','LEGACY'].includes(String(x.inputModel));};
  if(!page(b,p,s,summary))throw invalid();return b;
@@ -93,7 +100,7 @@ export async function updateGroupedRound(client:AuthClient,key:string,c:UpdateCo
  if(r.status!==200||!grouped(b)||b.id!==key||b.status!=='draft'||!matches(b,payload)||!etag(next))throw invalid();return{round:b,etag:next};
 }
 export async function checkStudentData(client:AuthClient,key:string,tag:string,{page:p=0,notAssessed}:{page?:number;notAssessed?:boolean}={},signal?:AbortSignal):Promise<DataCheck>{
- if(!id(key)||!etag(tag)||notAssessed!==undefined&&typeof notAssessed!=='boolean')throw invalid();const q=queryPage(p,20);if(notAssessed!==undefined)q.set('notAssessed',String(notAssessed));
+ if(!id(key)||!etag(tag)||notAssessed!==undefined&&typeof notAssessed!=='boolean')throw invalid();const q=pageParams(p,20);if(notAssessed!==undefined)q.set('notAssessed',String(notAssessed));
  const r=await client.request(ROUNDS+'/'+key+'/kiem-tra-du-lieu?'+q,{headers:{...headers,'If-Match':tag},signal:requestSignal(signal)}),b=record(await r.json()),ctx=record(b?.context);
  if(!b||!ctx||!grouped(ctx.round)||ctx.round.id!==key||ctx.roundEtag!==tag||!scope(ctx.scope)||JSON.stringify(ctx.scope)!==JSON.stringify(ctx.round.scope)||!revision(b.sourceRevision)||typeof b.canUseData!=='boolean'
   ||!integer(b.studentCount,0,2147483647)||!integer(b.notAssessedCount,0,b.studentCount)||!integer(b.courseCount,0,2147483647)||!integer(b.errorCount,0,2147483647)||!integer(b.totalElements,0,b.studentCount)||!decimal(b.tuitionTotal)

@@ -29,6 +29,15 @@ final class UploadLedger {
         }
     }
 
+    // Only one caller can restart an unresolved attempt. Never take over an active upload.
+    boolean restartMissing(UUID id) {
+        return jdbc.update("""
+            UPDATE dbo.luot_tai_tep SET trang_thai='started',
+                doi_soat_sau=DATEADD(minute,10,TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
+            WHERE id=? AND trang_thai IN ('unknown','not_found') AND tep_id IS NULL AND ma_tai_nguyen IS NULL
+            """, id.toString()) == 1;
+    }
+
     void uncertain(Attempt a) {
         jdbc.update("UPDATE dbo.luot_tai_tep SET trang_thai='unknown' WHERE id=? AND trang_thai='started'", a.id().toString());
     }

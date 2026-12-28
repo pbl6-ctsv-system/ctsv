@@ -27,8 +27,31 @@ public final class KetQuaHoanTatService implements KetQuaXetHoanTatAccess {
  public XepHangKetQua.Manifest manifest(LanXet run){try{
   if(!complete(run))throw new HocBongFailure(409,"RESULT_NOT_AVAILABLE");
   var node=json.readTree(run.getKetQuaCongBoJson());if(!HoanTatLanXetService.hash(json,node).equals(run.getResultHash()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
-  return json.treeToValue(node,XepHangKetQua.Manifest.class);
+  var manifest=json.treeToValue(node,XepHangKetQua.Manifest.class);
+  validateOrder(manifest,run.getTotal());
+  return manifest;
  }catch(HocBongFailure e){throw e;}catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}
+ // Historical display order and eligible rank are independent. Never re-sort a saved run.
+ private static void validateOrder(XepHangKetQua.Manifest manifest,int total){
+  var seen=new HashSet<Long>();
+  var groups=new HashSet<String>();
+  for(var g:manifest.groups()){
+   var fund=g.fund();
+   if(!groups.add(fund.cohortId()+":"+fund.groupId())
+      ||g.studentCount()!=g.resultIds().size()||g.eligibleCount()!=g.eligibleResultIds().size()
+      ||g.failedCount()<0||g.notAssessedCount()<0
+      ||(long)g.eligibleCount()+g.failedCount()+g.notAssessedCount()!=g.studentCount())throw invalidOrder();
+   var ranked=new HashSet<>(g.eligibleResultIds());
+   if(ranked.size()!=g.eligibleCount())throw invalidOrder();
+   for(long id:g.resultIds()){
+    if(id<1||!seen.add(id))throw invalidOrder();
+    ranked.remove(id);
+   }
+   if(!ranked.isEmpty())throw invalidOrder();
+  }
+  if(seen.size()!=total)throw invalidOrder();
+ }
+ private static HocBongFailure invalidOrder(){return new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}
  private static boolean complete(LanXet r){return HoanTatLanXetService.hoTroPhien(r.getPipelineVersion())&&"succeeded".equals(r.getTrangThai())&&r.getPublishedGeneration()!=null&&r.getPublishedGeneration()==r.getGeneration()&&r.getCompletedAt()!=null&&r.getKetQuaCongBoJson()!=null&&r.getResultHash()!=null;}
  @Override public Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long term,Long current){roots.khoaGhi();return Set.copyOf(results.nhomDaXet(term,current));}
  @Override public Set<GroupKey> cacNhomDaXet(long legacyTerm){return Set.of();}

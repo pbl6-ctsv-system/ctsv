@@ -61,7 +61,8 @@ public class PublicationRepository {
    WHERE l.nguon='HBTT_MODULE' AND l.ban_ghi_dieu_chinh_cho_id IS NULL AND l.thong_bao_tt_id=p.thong_bao_tt_id),0) total
   FROM dbo.hb_cong_bo p WITH(HOLDLOCK) JOIN dbo.tep_dinh_kem f ON f.id=p.tep_danh_sach_id
   """;
- private List<Publication> select(String where,Object...args){return jdbc.query(SELECT+where,(r,n)->new Publication(r.getString("id"),r.getString("thong_bao_tt_id"),r.getString("phien_tt_id"),r.getString("tieu_de_tt"),r.getString("nam_hoc_tt"),r.getObject("cong_bo_luc",OffsetDateTime.class).toInstant().toString(),r.getInt("recipients"),r.getBigDecimal("total").toPlainString(),new File(r.getString("file_id"),r.getString("ten_tep"),r.getString("sha256"))),args);}
+ private static Publication publication(java.sql.ResultSet r)throws java.sql.SQLException{return new Publication(r.getString("id"),r.getString("thong_bao_tt_id"),r.getString("phien_tt_id"),r.getString("tieu_de_tt"),r.getString("nam_hoc_tt"),r.getObject("cong_bo_luc",OffsetDateTime.class).toInstant().toString(),r.getInt("recipients"),r.getBigDecimal("total").toPlainString(),new File(r.getString("file_id"),r.getString("ten_tep"),r.getString("sha256")));}
+ private List<Publication> select(String where,Object...args){return jdbc.query(SELECT+where,(r,n)->publication(r),args);}
  public Publication byNotice(long notice){var rows=select(" WHERE p.thong_bao_tt_id=?",notice);return rows.isEmpty()?null:rows.getFirst();}
  public Publication get(long id){return select(" WHERE p.id=? AND p.thong_bao_tt_id IS NOT NULL",id).stream().findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
  public record Receipt(long notice,String hash){}
@@ -85,10 +86,35 @@ public class PublicationRepository {
   return new Report(select(where+" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",paged.toArray()),page,size,count,new Summary(count,((Number)all.get("recipients")).longValue(),((BigDecimal)all.get("total")).toPlainString()));
  }
  public OwnPage own(long student,int page,int size){
-  String from=" FROM dbo.hb_cong_bo p JOIN dbo.hb_ket_qua_cuoi k ON k.phien_id=p.phien_tt_id JOIN dbo.hbtt_ho_so a ON a.id=k.ho_so_tt_id WHERE p.thong_bao_tt_id IS NOT NULL AND k.sinh_vien_id=?";
-  long count=jdbc.queryForObject("SELECT COUNT_BIG(*)"+from,Long.class,student);
-  var items=jdbc.query("SELECT p.id,k.ho_so_tt_id,k.quyet_dinh,k.muc_hb_cuoi,COALESCE((SELECT SUM(CONVERT(decimal(38,0),l.so_tien_da_nhan)) FROM dbo.hbtt_hoc_bong_da_nhan l WHERE l.ma_sv=a.ma_sv COLLATE Latin1_General_100_BIN2 AND l.nam_hoc=p.nam_hoc_tt AND l.trang_thai_xac_nhan='DA_XAC_NHAN' AND l.ghi_nhan_luc<=SYSDATETIMEOFFSET() AND l.xac_nhan_luc<=SYSDATETIMEOFFSET()),0) total"+from+" ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->new OwnResult(r.getString(2),r.getString(3),r.getBigDecimal(4).toPlainString(),r.getBigDecimal(5).toPlainString(),get(r.getLong(1))),student,Math.multiplyExact(page,size),size);
+  String from="""
+   FROM dbo.hb_cong_bo p JOIN dbo.hb_ket_qua_cuoi k ON k.phien_id=p.phien_tt_id
+   JOIN dbo.hbtt_ho_so a ON a.id=k.ho_so_tt_id AND a.sinh_vien_id=k.sinh_vien_id AND a.thong_bao_tt_id=p.thong_bao_tt_id
+   WHERE p.thong_bao_tt_id IS NOT NULL AND k.sinh_vien_id=?
+   """;
+  long count=jdbc.queryForObject("SELECT COUNT_BIG(*) "+from,Long.class,student);
+  String sql="""
+   DECLARE @asOf datetimeoffset(7)=SYSDATETIMEOFFSET();
+   WITH mine AS (
+    SELECT p.id,p.nam_hoc_tt,k.ho_so_tt_id,k.quyet_dinh,k.muc_hb_cuoi,a.ma_sv
+    %s
+    ORDER BY p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+   ), years AS (
+    SELECT DISTINCT ma_sv COLLATE Latin1_General_100_BIN2 code,nam_hoc_tt FROM mine
+   ), annual AS (
+    SELECT y.code,y.nam_hoc_tt,SUM(CONVERT(decimal(38,0),l.so_tien_da_nhan)) received
+    FROM years y JOIN dbo.hbtt_hoc_bong_da_nhan l ON l.ma_sv=y.code AND l.nam_hoc=y.nam_hoc_tt
+    WHERE l.trang_thai_xac_nhan='DA_XAC_NHAN' AND l.ghi_nhan_luc<=@asOf AND l.xac_nhan_luc<=@asOf
+    GROUP BY y.code,y.nam_hoc_tt
+   ), published AS (%s)
+   SELECT pub.*,m.ho_so_tt_id,m.quyet_dinh,m.muc_hb_cuoi,COALESCE(t.received,0) annual_total
+   FROM mine m JOIN published pub ON pub.id=m.id
+   LEFT JOIN annual t ON t.code=m.ma_sv COLLATE Latin1_General_100_BIN2 AND t.nam_hoc_tt=m.nam_hoc_tt
+   ORDER BY m.id DESC
+   """.formatted(from,SELECT);
+  var items=jdbc.query(sql,(r,n)->new OwnResult(r.getString("ho_so_tt_id"),r.getString("quyet_dinh"),
+   r.getBigDecimal("muc_hb_cuoi").toPlainString(),r.getBigDecimal("annual_total").toPlainString(),publication(r)),
+   student,Math.multiplyExact(page,size),size);
   return new OwnPage(items,page,size,count);
  }
- public Publication ownPublication(long id,long student){if(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_cong_bo p JOIN dbo.hb_ket_qua_cuoi k ON k.phien_id=p.phien_tt_id WHERE p.id=? AND k.sinh_vien_id=?",Integer.class,id,student)!=1)throw new HocBongFailure(404,"NOT_FOUND");return get(id);}
+ public Publication ownPublication(long id,long student){if(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_cong_bo p JOIN dbo.hb_ket_qua_cuoi k ON k.phien_id=p.phien_tt_id JOIN dbo.hbtt_ho_so a ON a.id=k.ho_so_tt_id AND a.sinh_vien_id=k.sinh_vien_id AND a.thong_bao_tt_id=p.thong_bao_tt_id WHERE p.id=? AND k.sinh_vien_id=?",Integer.class,id,student)!=1)throw new HocBongFailure(404,"NOT_FOUND");return get(id);}
 }

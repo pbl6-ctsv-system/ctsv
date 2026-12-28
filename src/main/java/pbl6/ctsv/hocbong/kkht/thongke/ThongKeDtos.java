@@ -27,6 +27,8 @@ public final class ThongKeDtos {
         public Report {semesters=List.copyOf(semesters);rounds=List.copyOf(rounds);groups=List.copyOf(groups);}
     }
     // Internal detached facts. Never serialize student IDs into report DTOs.
+    public record Ranking(String roundId,String groupId,long recipientCount,String finalAmount){}
+    public record ReportPage(String revision,int page,int total,List<GroupReport> items,Report report,List<Ranking> ranking){}
     public record Student(long resultId,long studentId,long groupId,long programmeId,String status,String level,String decision,BigDecimal amount) {}
     public record Fund(Group group,String versionId,Funds value,List<Long> resultIds,int eligibleCount,int failedCount,int notAssessedCount) {
         public Fund {resultIds=List.copyOf(resultIds);}

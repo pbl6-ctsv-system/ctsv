@@ -13,8 +13,8 @@ public final class ThongKeService {
     private final ThongKeRepository repo;private final HocKyHeThongService semesters;private final ObjectMapper json;
     public ThongKeService(ThongKeRepository repo,HocKyHeThongService semesters,ObjectMapper json){this.repo=repo;this.semesters=semesters;this.json=json;}
     private Map<Long,Semester> periods(){
-        var values=new LinkedHashMap<Long,Semester>();for(long id:repo.semesterIds()){
-            var s=semesters.doc(id);var period=MaHocKyValidator.period(s.code()).orElse(null);if(period==null||period.summer())continue;
+        var values=new LinkedHashMap<Long,Semester>();for(var entry:semesters.docNhieu(repo.semesterIds()).entrySet()){
+            long id=entry.getKey();var s=entry.getValue();var period=MaHocKyValidator.period(s.code()).orElse(null);if(period==null||period.summer())continue;
             values.put(id,new Semester(s.id(),s.code(),s.name(),period.academicYear(),period.semesterOrder()));
         }return values;
     }
@@ -33,27 +33,84 @@ public final class ThongKeService {
         String selected=year==null?(years.isEmpty()?null:years.getFirst()):year;
         return new Catalogue(years,selected,selected==null?List.of():load(selected,periods).rounds());
     }
-    public Report report(Filters q){
+    public Report report(Filters q){return report(q,scope(q));}
+    public ReportPage page(Filters q,int page,ThongKeExcel.Order order,String expected){
+        var loaded=scope(q);
+        var stamp=HoanTatLanXetService.hash(json,List.of(q,loaded.roots()));
+        if(expected!=null&&!stamp.equals(expected))throw new HocBongFailure(409,"VERSION_CONFLICT");
+        var report=expected==null?report(q,loaded):null;
+        var ranking=report==null?List.<Ranking>of():report.groups().stream()
+            .map(g->new Ranking(g.roundId(),g.group().id(),g.counts().recipientCount(),g.counts().finalAmount())).toList();
+        var selected=new ArrayList<ThongKeRepository.Selection>();
+        for(int i=0;i<loaded.roots().size();i++){
+            var round=loaded.rounds().get(i);var root=loaded.roots().get(i);
+            if(!round.confirmed()||!ThongKeQuery.round(round,q))continue;
+            for(var group:round.groups())if(ThongKeQuery.group(group,q))
+                selected.add(new ThongKeRepository.Selection(root,round,group));
+        }
+        if(report!=null&&ranking.size()!=selected.size())throw corrupt();
+        var rows=page==0&&order.column()==null&&report!=null?report.groups().stream().limit(20).toList()
+            :repo.details(selected,q.programmeId(),page,order);
+        if(rows.size()!=Math.min(20,Math.max(0,selected.size()-page*20)))throw corrupt();
+        var summary=report==null?null:new Report(q,report.progress(),report.totals(),report.funds(),report.fundScope(),report.semesters(),report.rounds(),List.of());
+        return new ReportPage(stamp,page,selected.size(),rows,summary,ranking);
+    }
+    private Loaded scope(Filters q){
         var periods=periods();
         if(q.semesterId()!=null){var period=periods.get(Long.valueOf(q.semesterId()));if(period==null||!period.academicYear().equals(q.academicYear()))throw HocBongFailure.invalid("semesterId");}
         var scope=q.semesterId()==null?periods:Map.of(Long.valueOf(q.semesterId()),periods.get(Long.valueOf(q.semesterId())));
-        var loaded=load(q.academicYear(),scope,q.roundId()==null?null:Long.valueOf(q.roundId()));var data=new ArrayList<Data>();int count=0;
-        for(int i=0;i<loaded.roots().size();i++){
+        return load(q.academicYear(),scope,q.roundId()==null?null:Long.valueOf(q.roundId()));
+    }
+    private Report report(Filters q,Loaded loaded){
+        return ThongKeEngine.aggregate(q,()->new Iterator<Data>(){
+            int offset,remaining=100000;
+            Iterator<Data> current=Collections.emptyIterator();
+            public boolean hasNext(){
+                while(!current.hasNext()&&offset<loaded.roots().size()){
+                    int end=Math.min(offset+20,loaded.roots().size());
+                    var batch=readBatch(loaded,q,offset,end,remaining);
+                    for(var row:batch)remaining-=row.students().size();
+                    current=batch.iterator();offset=end;
+                }
+                return current.hasNext();
+            }
+            public Data next(){if(!hasNext())throw new NoSuchElementException();return current.next();}
+        });
+    }
+    private List<Data> readBatch(Loaded loaded,Filters q,int start,int end,int remaining){
+        var ids=new ArrayList<Long>();
+        for(int i=start;i<end;i++){
+            var round=loaded.rounds().get(i);
+            if(round.confirmed()&&ThongKeQuery.round(round,q)&&round.groups().stream().anyMatch(g->ThongKeQuery.group(g,q)))
+                ids.add(loaded.roots().get(i).runId());
+        }
+        var runs=repo.runs(ids);var slices=new ArrayList<ThongKeRepository.Slice>();
+        var byRound=new HashMap<Integer,List<Fund>>();
+        for(int i=start;i<end;i++){
             var root=loaded.roots().get(i);var round=loaded.rounds().get(i);
-            if(!ThongKeQuery.round(round,q))continue;
-            if(round.groups().stream().noneMatch(g->ThongKeQuery.group(g,q))){data.add(new Data(round,List.of(),List.of()));continue;}
-            if(!round.confirmed()){data.add(new Data(round,List.of(),List.of()));continue;}
-            var run=repo.run(root.runId());var manifest=manifest(root,run);
+            if(!round.confirmed()||!ThongKeQuery.round(round,q)||round.groups().stream().noneMatch(g->ThongKeQuery.group(g,q)))continue;
+            var run=runs.remove(root.runId());if(run==null)throw corrupt();
+            var manifest=manifest(root,run);
             if(manifest.groups().stream().mapToLong(XepHangKetQua.Nhom::eligibleCount).sum()!=root.eligibleCount())throw corrupt();
             var funds=new ArrayList<Fund>();for(var g:manifest.groups()){
                 var f=g.fund();var group=group(f.group());if(!ThongKeQuery.group(group,q))continue;
                 funds.add(new Fund(group,f.versionId(),new Funds(f.openingBalance(),f.totalTuition(),f.generatedFund(),f.budget(),"0",f.budget()),g.resultIds(),g.eligibleCount(),g.failedCount(),g.notAssessedCount()));
             }
-            var rows=new ArrayList<Student>();var groupIds=funds.stream().map(f->Long.valueOf(f.group().id())).toList();
-            for(int start=0;start<groupIds.size();start+=200){var batch=repo.students(root.revisionId(),run.id(),run.generation(),groupIds.subList(start,Math.min(start+200,groupIds.size())),100000-count);count+=batch.size();if(count>100000)throw HocBongFailure.invalid("semesterId");rows.addAll(batch);}
-            data.add(new Data(round,funds,rows));
+            byRound.put(i,funds);
+            for(var f:funds)slices.add(new ThongKeRepository.Slice(root.revisionId(),run.id(),run.generation(),Long.parseLong(f.group().id())));
         }
-        return ThongKeEngine.aggregate(q,data);
+        var rows=new HashMap<Long,List<Student>>();
+        for(int i=0;i<slices.size();i+=200){
+            var batch=repo.students(slices.subList(i,Math.min(i+200,slices.size())),remaining);
+            for(var e:batch.entrySet()){
+                remaining-=e.getValue().size();if(remaining<0)throw HocBongFailure.invalid("semesterId");
+                rows.computeIfAbsent(e.getKey(),x->new ArrayList<>()).addAll(e.getValue());
+            }
+        }
+        var result=new ArrayList<Data>();
+        for(int i=start;i<end;i++)result.add(new Data(loaded.rounds().get(i),byRound.getOrDefault(i,List.of()),
+            rows.getOrDefault(loaded.roots().get(i).revisionId(),List.of())));
+        return result;
     }
     private XepHangKetQua.Manifest manifest(ThongKeRepository.Root root,ThongKeRepository.Run run){try{
         if(run.roundId()!=root.id()||run.semesterId()!=root.semesterId()||run.scopeId()!=root.scopeId()||!Objects.equals(root.generation(),run.generation())||!Objects.equals(root.resultHash(),run.hash())||!HoanTatLanXetService.hoTroPhien(run.pipeline())||!"succeeded".equals(run.status())||run.publishedGeneration()==null||run.publishedGeneration()!=run.generation()||!run.completed())throw corrupt();

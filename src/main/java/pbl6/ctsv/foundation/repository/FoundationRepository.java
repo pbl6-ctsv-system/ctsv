@@ -147,12 +147,20 @@ public final class FoundationRepository implements AcademicSemesterSource {
     @Override
     public Optional<Semester> findById(long id) {
         requireSemesterSourceTransaction();
+        return Optional.ofNullable(findByIds(java.util.List.of(id)).get(id));
+    }
+
+    @Override
+    public java.util.Map<Long,Semester> findByIds(java.util.List<Long> ids) {
+        requireSemesterSourceTransaction();
+        if(ids.size()>1000)throw new IllegalArgumentException("Semester batch too large");
+        if(ids.isEmpty())return java.util.Map.of();
         em.flush();
-        // Read the projected values and rowversion under the same source lock.
-        return jdbc.query("""
+        var rows=jdbc.query("""
             SELECT id,ma,ten,nam_hoc_nguon,ngay_bat_dau,ngay_ket_thuc,
                    trang_thai_xac_minh_moc,dang_hien_dien_nguon,phien_ban
-            FROM dbo.hoc_ky WITH(UPDLOCK,HOLDLOCK) WHERE id=?
+            FROM dbo.hoc_ky WITH(UPDLOCK,HOLDLOCK)
+            WHERE id IN (SELECT id FROM OPENJSON(?) WITH(id bigint '$')) ORDER BY id
             """, (row, index) -> {
                 var start = row.getDate("ngay_bat_dau");
                 var end = row.getDate("ngay_ket_thuc");
@@ -160,7 +168,26 @@ public final class FoundationRepository implements AcademicSemesterSource {
                     row.getString("nam_hoc_nguon"), start == null ? null : start.toLocalDate(),
                     end == null ? null : end.toLocalDate(), row.getString("trang_thai_xac_minh_moc"),
                     row.getBoolean("dang_hien_dien_nguon"), row.getBytes("phien_ban"));
-            }, id).stream().findFirst();
+            },java.util.List.copyOf(ids).toString());
+        var result=new java.util.HashMap<Long,Semester>();
+        for(var row:rows)result.put(row.id(),row);
+        return result;
+    }
+
+    @Override
+    public java.util.Map<Long,String> codesById(java.util.List<Long> ids) {
+        requireSemesterSourceTransaction();
+        if (ids.size() > 1000) throw new IllegalArgumentException("Semester batch too large");
+        var result = new java.util.HashMap<Long,String>();
+        if (ids.isEmpty()) return result;
+        em.flush();
+        jdbc.query("""
+            SELECT h.id,h.ma FROM dbo.hoc_ky h WITH(HOLDLOCK)
+            JOIN OPENJSON(?) WITH(id bigint '$') requested ON requested.id=h.id
+            """, (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                result.put(row.getLong(1),row.getString(2));
+            }, ids.toString());
+        return result;
     }
 
     private static void requireSemesterSourceTransaction() {

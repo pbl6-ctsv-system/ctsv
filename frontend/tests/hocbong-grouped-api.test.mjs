@@ -22,6 +22,20 @@ test('HSI07-API02 complete catalogue carries whole groups, unavailable entries a
  assert.equal(new URL(f.calls[0].path,'https://fixture.invalid').searchParams.get('semesterId'),semester.id);
  const bad=fixture({formatVersion:3,catalogRevision:rev,items:[],page:0,size:100,totalElements:0});await assert.rejects(()=>api.loadGroupCatalog(bad.client,semester.id));
 });
+test('HB-PERF-06 restricts scope requests to saved IDs or the chosen cohort and faculty',async()=>{
+ for(const [filter,expected] of [[{groupIds:['401','9007199254740993']},{groupIds:'401,9007199254740993'}],[{cohortId:'11',facultyId:'12'},{cohortId:'11',facultyId:'12'}]]){
+  const f=fixture({catalogRevision:rev,items:[],page:0,size:100,totalElements:0});
+  await api.loadGroupCatalog(f.client,semester.id,undefined,undefined,filter);
+  const query=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
+  for(const [key,value] of Object.entries(expected))assert.equal(query.get(key),value);
+ }
+});
+test('HB-PERF-13 requests only the next group page when the user asks for more',async()=>{
+ const f=fixture({catalogRevision:rev,items:[{group,selectable:true,unavailableReason:null}],page:1,size:100,totalElements:101});
+ const result=await api.loadGroupCatalog(f.client,semester.id,undefined,undefined,{cohortId:'11',facultyId:'12',page:1});
+ assert.equal(result.more,false);assert.equal(f.calls.length,1);
+ assert.equal(new URL(f.calls[0].path,'https://fixture.invalid').searchParams.get('page'),'1');
+});
 test('HSI07-API03 create whitelist, explicit options and all-programme group identity',async()=>{
  const f=fixture(round,201,{ETag:tag,'Idempotency-Replayed':'false'});await api.createGroupedRound(f.client,command,'a6700000-1202-4200-8200-000000000001');
  assert.deepEqual(JSON.parse(f.calls[0].options.body),command);
@@ -78,7 +92,7 @@ test('HSI07-API11 a rejected or unknown response never triggers an automatic sec
 
 test('HB-LIST-API12 list accepts semester/paging and rejects removed options before issuing HTTP',async()=>{
  const f=fixture({items:[{id:round.id,semesterId:semester.id,number:round.number,name:round.name,status:round.status,inputModel:'GROUPED'}],page:1,size:20,totalElements:21});
- await api.listGroupedRounds(f.client,semester.id,{page:1});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
+ await api.listGroupedRounds(f.client,semester.id,{page:1,size:20});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;
  assert.equal(q.get('semesterId'),semester.id);assert.equal(q.get('page'),'1');assert.equal(q.get('size'),'20');assert(!q.has('number'));
  await assert.rejects(()=>api.listGroupedRounds(f.client,semester.id,{number:1}));assert.equal(f.calls.length,1);
 });

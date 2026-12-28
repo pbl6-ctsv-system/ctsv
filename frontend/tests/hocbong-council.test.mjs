@@ -13,3 +13,14 @@ test('HB083-A04 save exact tag/key and no implicit retry',async()=>{const f=fake
 test('HB083-A05 pending receipt is account/context-bound and rejects injected fields',()=>{const storage={v:null,setItem(_k,v){this.v=v;},getItem(){return this.v;}};const intent={accountId:'a',roundId:round.id,runId:run.id,key,etag:tag,input};storeIntent(storage,intent);assert.deepEqual(restoreIntent(storage,'a',round.id,run.id),intent);assert.throws(()=>restoreIntent(storage,'b',round.id,run.id));storage.v=JSON.stringify({...intent,input:{...input,studentId:'99'}});assert.throws(()=>restoreIntent(storage,'a',round.id,run.id));});
 test('HB083-A06 collect IDs across bounded pages only on demand; duplicates fail',async()=>{assert.deepEqual(await collectIds(async p=>({items:[{id:String(p+1)}],page:p,size:1,totalElements:2}),r=>r.id),['1','2']);await assert.rejects(()=>collectIds(async p=>({items:[{id:'1'}],page:p,size:1,totalElements:2}),r=>r.id));});
 test('HB083-A07 exact revision exposes document IDs and server rows preserve auto',async()=>{assert.deepEqual((await api.readCouncilRevision(fake({...revision,documentIds:['71']},{ETag:tag}).client,round.id,run.id,'51')).documentIds,['71']);const row={resultId:'41',studentId:result.studentId,semesterId:'7',decision:'CAP',finalAmount:'999',reason:'x',autoResult:result};assert.equal((await api.listCouncilRows(fake({items:[row],page:0,size:20,totalElements:1}).client,round.id,run.id,'51',{})).items[0].autoResult.level,'B');});
+
+test('HB-PERF-08/09 gets only verified IDs in one request and rejects stale selection',async()=>{
+ const body={resultHash:rev,throughId:'112',revisionId:null,resultIds:['81','112']};
+ const f=fake(body);
+ assert.deepEqual(await api.selectionIds(f.client,round.id,run.id,rev,{throughId:'112'}),body.resultIds);
+ assert.equal(f.calls.length,1);
+ assert.match(f.calls[0].p,/ma-ket-qua[?]throughId=112$/);
+ for(const bad of [{resultHash:'stale'},{resultIds:['81']},{resultIds:['112','112']},{revisionId:'3'}]){
+  await assert.rejects(()=>api.selectionIds(fake({...body,...bad}).client,round.id,run.id,rev,{throughId:'112'}));
+ }
+});

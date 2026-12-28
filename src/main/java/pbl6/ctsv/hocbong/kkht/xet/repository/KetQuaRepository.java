@@ -32,14 +32,94 @@ public final class KetQuaRepository {
   var projected=rows.stream().map(r->new Dong(r.getId(),r.getSinhVienId(),r.getHocKyId(),r.getKhoaHocId(),r.getNhomCtdtId(),r.getChuongTrinhId(),r.getPhienQuyId(),r.getDiemTrungBinh(),r.getDiemRenLuyen(),r.getHocPhi(),r.getTrangThai(),r.getLyDo(),r.getDinhDangKetQua(),r.getKetQuaDieuKien(),r.getLoaiHocBong(),r.getHeSoHocPhi(),r.getSoTienChuaLamTron(),r.getSoTienTuDong(),r.getCanCuJson(),r.getPhanLoaiJson(),r.getCanCuTienJson(),List.copyOf(grouped.getOrDefault(r.getId(),List.of())),r.getHocPhiPhaiNop())).toList();
   checks.forEach(c->em.detach(c[1]));rows.forEach(em::detach);return projected;
  }
- /** Search metadata only; do not load each student's courses or condition entities. */
- public record TenSinhVien(long id,String ten,String trangThai,boolean needsReview) {
-  public TenSinhVien(long id,String ten,String trangThai){this(id,ten,trangThai,false);}
+ /** Only the list projection crosses JDBC. Full evidence stays on the detail path. */
+ public record Row(long id,long studentId,String number,String name,long programme,long cohort,long group,
+   String status,String reason,BigDecimal average,BigDecimal conduct,BigDecimal paid,String level,
+   BigDecimal multiplier,BigDecimal amount,String issues){}
+ public List<Row> listRows(long run,long generation,List<Long> ids){
+  if(ids.isEmpty())return List.of();
+  if(ids.size()>200)throw new IllegalArgumentException("Bounded result page required");
+  var rows=jdbc.query("""
+   SELECT k.id,k.sinh_vien_id,JSON_VALUE(k.can_cu_json,'$.studentNumber'),JSON_VALUE(k.can_cu_json,'$.studentName'),
+     k.chuong_trinh_id,k.khoa_hoc_id,k.nhom_ctdt_id,k.trang_thai,k.ly_do,k.diem_tb_hoc_bong,k.diem_ren_luyen,
+     k.hoc_phi_da_nop,k.loai_hoc_bong,k.he_so_hoc_phi,k.so_tien_tu_dong,JSON_QUERY(k.can_cu_json,'$.academic.issues')
+   FROM OPENJSON(?) p JOIN dbo.kkht_ket_qua_xet k ON k.id=CONVERT(bigint,p.value)
+   WHERE k.lan_xet_id=? AND k.generation=? ORDER BY CONVERT(int,p.[key])
+   """,(r,n)->new Row(r.getLong(1),r.getLong(2),r.getString(3),r.getString(4),r.getLong(5),r.getLong(6),
+     r.getLong(7),r.getString(8),r.getString(9),r.getBigDecimal(10),r.getBigDecimal(11),r.getBigDecimal(12),
+     r.getString(13),r.getBigDecimal(14),r.getBigDecimal(15),r.getString(16)),ids.toString(),run,generation);
+  if(!rows.stream().map(Row::id).toList().equals(ids))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  return rows;
  }
- public List<TenSinhVien> tenSinhVien(long run,long generation,List<Long> ids){
-  if(ids.isEmpty())return List.of();if(ids.size()>200)throw new IllegalArgumentException("Bounded search batch required");
-  String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));var args=new ArrayList<Object>();args.add(run);args.add(generation);args.addAll(ids);
-  return jdbc.query("SELECT id,JSON_VALUE(can_cu_json,'$.studentName'),trang_thai,CASE WHEN EXISTS(SELECT 1 FROM OPENJSON(can_cu_json,'$.academic.issues')) THEN 1 ELSE 0 END FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND generation=? AND id IN ("+placeholders+")",(r,n)->new TenSinhVien(r.getLong(1),r.getString(2),r.getString(3),r.getBoolean(4)),args.toArray());
+ public static String namePredicate(){
+  String name="JSON_VALUE(k.can_cu_json,'$.studentName')";
+  for(int c=9;c<=13;c++)name="REPLACE("+name+",NCHAR("+c+"),N' ')";
+  // JSON_VALUE returns at most 4000 characters. Twelve passes collapse any run of spaces.
+  for(int i=0;i<12;i++)name="REPLACE("+name+",N'  ',N' ')";
+  return " AND CHARINDEX(?,REPLACE(REPLACE("+name+",N'Đ',N'D'),N'đ',N'd') COLLATE Latin1_General_100_CI_AI)>0";
+ }
+ public static boolean coThuTu(JdbcTemplate jdbc,long run,long generation){
+  return Boolean.TRUE.equals(jdbc.queryForObject("""
+   SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.kkht_ket_qua_xet
+    WHERE lan_xet_id=? AND generation=? AND thu_tu_hien_thi IS NOT NULL) THEN 1 ELSE 0 END
+   """,Boolean.class,run,generation));
+ }
+ public record TrangThuTu(List<Long> ids,Map<Long,Integer> ranks,long total){}
+ public TrangThuTu trangThuTu(long run,long generation,int[] page,String status,Long cohort,Long group,boolean review,String term){
+  boolean stored=coThuTu(jdbc,run,generation);
+  boolean eligible="DAT".equals(status);
+  String order=eligible?"thu_hang":"thu_tu_hien_thi";
+  String rank="k.thu_hang";
+  String filter;
+  if(stored){
+   filter=" FROM dbo.kkht_ket_qua_xet k WHERE k.lan_xet_id=? AND k.generation=? AND k."+order+" IS NOT NULL";
+   order="khoa_hoc_id,nhom_ctdt_id,"+order;
+  }else{
+   // Preserve both historical arrays. Rank on an unfiltered page comes from the verified manifest.
+   String array=eligible?"eligibleResultIds":"resultIds";
+   rank=eligible?"CONVERT(int,p.[key])+1":"CAST(NULL AS int)";
+   order="CONVERT(int,g.[key]),CONVERT(int,p.[key])";
+   filter=" FROM dbo.kkht_lan_xet l CROSS APPLY OPENJSON(l.ket_qua_cong_bo_json,'$.groups') g"+
+    " CROSS APPLY OPENJSON(g.value,'$."+array+"') p JOIN dbo.kkht_ket_qua_xet k ON k.id=CONVERT(bigint,p.value)"+
+    " AND k.lan_xet_id=l.id AND k.generation=l.published_generation WHERE l.id=? AND l.published_generation=? AND l.generation=l.published_generation";
+   if(eligible)filter+=" AND k.trang_thai='DAT'";
+  }
+  var args=new ArrayList<Object>(List.of(run,generation));
+  if(!eligible&&status!=null){filter+=" AND k.trang_thai=?";args.add(status);}
+  if(cohort!=null){filter+=" AND k.khoa_hoc_id=? AND k.nhom_ctdt_id=?";args.add(cohort);args.add(group);}
+  if(term!=null){filter+=namePredicate();args.add(term);}
+  if(review)filter+=" AND EXISTS(SELECT 1 FROM OPENJSON(k.can_cu_json,'$.academic.issues'))";
+  long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+filter,Long.class,args.toArray());
+  args.add(Math.multiplyExact(page[0],page[1]));
+  args.add(page[1]);
+  var ranks=new HashMap<Long,Integer>();
+  var ids=jdbc.query("SELECT k.id,"+rank+filter+" ORDER BY "+order+
+    " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(rs,n)->{
+     long id=rs.getLong(1);
+     int position=rs.getInt(2);
+     if(!rs.wasNull())ranks.put(id,position);
+     return id;
+    },args.toArray());
+  return new TrangThuTu(ids,stored||eligible?ranks:null,total);
+ }
+ public Map<Long,BigDecimal> selectedAmounts(long run,long generation,List<Long> ids){
+  var amounts=new HashMap<Long,BigDecimal>();
+  if(ids.isEmpty())return amounts;
+  jdbc.query("""
+   SELECT k.id,k.so_tien_tu_dong FROM OPENJSON(?) WITH(id bigint '$') s
+   JOIN dbo.kkht_ket_qua_xet k ON k.id=s.id
+   WHERE k.lan_xet_id=? AND k.generation=? AND k.trang_thai='DAT'
+   """,(org.springframework.jdbc.core.RowCallbackHandler)r->{amounts.put(r.getLong(1),r.getBigDecimal(2));},ids.toString(),run,generation);
+  if(amounts.size()!=ids.size())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  return amounts;
+ }
+ public int ghiThuTu(long run,long generation,String positions){
+  return jdbc.update("""
+   UPDATE k SET thu_tu_hien_thi=p.pos,thu_hang=NULLIF(p.rank_no,0)
+   FROM dbo.kkht_ket_qua_xet k
+   JOIN OPENJSON(?) WITH (result_id bigint '$[0]',pos int '$[1]',rank_no int '$[2]') p ON p.result_id=k.id
+   WHERE k.lan_xet_id=? AND k.generation=? AND k.thu_tu_hien_thi IS NULL
+   """,positions,run,generation);
  }
  public long dem(long run,long generation){return em.createQuery("select count(k) from KetQuaXet k where lanXetId=:run and generation=:gen",Long.class).setParameter("run",run).setParameter("gen",generation).getSingleResult();}
  /** Called after the round fence, before fund locks. Keep membership stable through selection/export COMMIT. */
