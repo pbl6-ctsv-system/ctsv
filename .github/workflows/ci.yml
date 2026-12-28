@@ -1,0 +1,55 @@
+name: ctsv verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Backend default suite
+        run: bash mvnw -B -ntp test -DfailIfNoTests=true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - name: Web tests and production assets
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          node ../deploy/scripts/test-d5-build.mjs
+      - name: Mobile tests and types
+        working-directory: mobile
+        env:
+          EXPO_NO_DOTENV: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run typecheck
+      - name: Deployment configuration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./deploy/scripts/test-contexts.ps1 -CtsvOnly
+          # The last fixture expects Docker to reject missing configuration.
+          ./deploy/scripts/test-compose.ps1
+          exit 0
+      - run: bash deploy/scripts/test-runtime.sh
+      - name: Local Linux images only
+        run: |
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t ctsv-ci:verify .
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t web-ci:verify frontend

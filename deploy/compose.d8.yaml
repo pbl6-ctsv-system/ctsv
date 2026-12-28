@@ -1,0 +1,6 @@
+# Last overlay on an already restored D7 solo project. Never apply to Integration.
+services:
+  ctsv-api:
+    image: ${D8_API:?pinned local API reference required}
+  ctsv-web:
+    image: ${D8_WEB:?pinned local Web reference required}

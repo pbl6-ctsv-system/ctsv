@@ -4,6 +4,7 @@ Chạy từ `ctsv/deploy/` trên nhánh `feature/deployment`. D1 kiểm cấu h�
 
 [D6 kiểm nghiệp vụ, PDF và APK Deploy](D6.md).
 [D7 phục hồi cặp DB và diễn tập Standalone trên volume mới](D7.md).
+[D8 kiểm CI, đóng gói và quay lui trên Standalone](D8.md).
 
 ## Kiểm tra không cần bí mật
 
