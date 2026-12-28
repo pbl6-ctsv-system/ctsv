@@ -79,6 +79,7 @@ class DeployWorkerPolicyTest {
                 "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(900));
         d6.run(context -> assertThat(context).hasNotFailed());
         for (var unsafe : new String[]{"ctsv.shcn.secretary.dev.enabled=true",
+                "ctsv.deploy.project=ctsv-d2-d7solo", "ctsv.deploy.project=ctsv-d2-d7pair",
                 "ctsv.shcn.signing.enabled=true", "ctsv.deploy.shcnsecretaryuntil=",
                 "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().minusSeconds(1),
                 "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(7200),
@@ -97,8 +98,15 @@ class DeployWorkerPolicyTest {
     }
 
     @Test
-    void demoAcceptsMarkedIntegrationOnly() {
+    void demoAcceptsOnlyApprovedMarkedProjects() {
         demo(1).run(context -> assertThat(context).hasSingleBean(PrivateFileStorage.class));
+        for (String project : java.util.List.of("ctsv-d2-d7solo", "ctsv-d2-d7pair")) {
+            String property = "ctsv.deploy.project=" + project;
+            demo(1).withPropertyValues(property)
+                    .run(context -> assertThat(context).hasSingleBean(PrivateFileStorage.class));
+            demo(0).withPropertyValues(property).run(context -> assertThat(context).hasFailed());
+            demo(1).withPropertyValues(property + "-other").run(context -> assertThat(context).hasFailed());
+        }
     }
 
     private static String[] reviewWorkers(Map<String, Object> overrides) {

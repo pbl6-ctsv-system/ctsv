@@ -30,11 +30,18 @@ public final class CheckAccess {
                             """)) {
                         if (!ct.next() || ct.getInt(1) != 27) throw new IllegalStateException("Missing CT permission");
                     }
-                    try (var rows = s.executeQuery("""
+                    // The D4 retention exercise expired version 0. D7 must see the real v6 delta.
+                    String sample = action.equals("access-v6") ? """
+                            SELECT COUNT(*) FROM CHANGETABLE(CHANGES dbo.Nganh, 5) AS changes
+                            JOIN dbo.Nganh n ON n.ID=changes.ID
+                            WHERE n.ID=4101 AND n.MaNganh=N'D4N01' AND n.BatDau=N'2026'
+                              AND changes.SYS_CHANGE_VERSION=6 AND CHANGE_TRACKING_CURRENT_VERSION()=6
+                            """ : """
                             SELECT COUNT(*) FROM CHANGETABLE(CHANGES dbo.DanToc, 0) AS changes
                             JOIN dbo.DanToc d ON d.DanTocID=changes.DanTocID
                             WHERE d.MaDanToc=N'D2-SIMULATED-001'
-                            """)) {
+                            """;
+                    try (var rows = s.executeQuery(sample)) {
                         if (!rows.next() || rows.getInt(1) != 1) throw new IllegalStateException("CT sample missing");
                     }
                     System.out.println("SIS runtime CT 27/27, synthetic delta found");

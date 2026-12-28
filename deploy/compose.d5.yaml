@@ -19,7 +19,10 @@ services:
           create_host_path: false
   ctsv-api:
     image: ctsv-d5/ctsv:local
-    networks: !override [proxy, data]
+    networks: !override
+      proxy:
+        ipv4_address: 172.30.55.3
+      data: {}
     environment:
       CTSV_DEPLOY_PROXY_IP: 172.30.55.2
       CTSV_DEPLOY_PROJECT: ${DEPLOY_PROJECT:?D2 Integration required}

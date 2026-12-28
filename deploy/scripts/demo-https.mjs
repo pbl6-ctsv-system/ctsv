@@ -1,12 +1,14 @@
-// D2 Integration only. Use a process-local CA and refuse any external destination.
+// D2 synthetic data only. Each local restore has its own Caddy root.
 import {request} from 'node:https'
 import {readFileSync} from 'node:fs'
 import {parseEnv} from 'node:util'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 
-const dir = 'D:/PBL6-Deployment/d2/integration/'
-const ca = readFileSync(dir + 'caddy-d5-root.crt')
+const target=process.env.D7_TARGET ?? 'integration'
+assert(['integration','d7pair','d7solo'].includes(target))
+const dir = (process.env.D7_ROOT ?? 'D:/PBL6-Deployment/d2')+'/integration/'
+const ca = readFileSync(target==='integration' ? dir+'caddy-d5-root.crt' : dir+'../'+target+'-root.crt')
 const host = 'ctsv.home.arpa', origin = 'https://' + host
 const csrf = {origin, 'x-csrf-protection':'1'}
 const auth = '/api/xac-thuc/'

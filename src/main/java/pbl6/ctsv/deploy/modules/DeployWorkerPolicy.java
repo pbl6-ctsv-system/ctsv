@@ -12,6 +12,8 @@ import java.util.List;
 @Configuration(proxyBeanMethods = false)
 @Profile("deploy")
 public class DeployWorkerPolicy {
+    private static final List<String> FILE_DEMOS = List.of(
+            "ctsv-d2-integration", "ctsv-d2-d7pair", "ctsv-d2-d7solo");
     private static final List<String> DISABLED = List.of(
             "ctsv.hocbong.run.worker.enabled", "ctsv.hocbong.signing.worker.enabled",
             "ctsv.files.cloudinary.enabled", "ctsv.files.reconciliation.enabled",
@@ -27,14 +29,15 @@ public class DeployWorkerPolicy {
             if (!("false".equalsIgnoreCase(demo) || "true".equalsIgnoreCase(demo))
                     || !demo.equalsIgnoreCase(environment.getProperty("ctsv.files.enabled"))
                     || ("true".equalsIgnoreCase(demo)
-                        && (!"ctsv-d2-integration".equals(environment.getProperty("ctsv.deploy.project"))
+                        && (!FILE_DEMOS.contains(environment.getProperty("ctsv.deploy.project", ""))
                         || !environment.getProperty("spring.datasource.url", "")
                                 .startsWith("jdbc:sqlserver://sqlserver:1433;")))) {
-                throw new IllegalStateException("ctsv.files.enabled requires explicit D2 Integration demo storage");
+                throw new IllegalStateException("ctsv.files.enabled requires an approved D2 demo project");
             }
             String persistence = environment.getProperty("ctsv.shcn.persistence.enabled");
             if (!"false".equalsIgnoreCase(persistence)) {
                 if (!"true".equalsIgnoreCase(persistence) || !"true".equalsIgnoreCase(demo)
+                        || !"ctsv-d2-integration".equals(environment.getProperty("ctsv.deploy.project"))
                         || !"SIMULATED".equals(environment.getProperty("ctsv.shcn.phan-cong-khoa.source-code"))
                         || !"https://issuer.ctsv.home.arpa".equals(environment.getProperty("ctsv.auth.issuer"))
                         || environment.getProperty("ctsv.shcn.secretary.dev.enabled", Boolean.class, false)) {

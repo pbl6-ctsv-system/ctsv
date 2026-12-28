@@ -1,0 +1,31 @@
+# D2 restore rehearsal only. Apply after D5. Each project has its own networks.
+services:
+  ctsv-api:
+    restart: "no"
+    image: ctsv-d7/ctsv:local
+    cpus: 1.5
+    networks: !override
+      proxy:
+        ipv4_address: ${D7_PREFIX:?isolated D7 subnet}.3
+      data: {}
+    environment:
+      CTSV_DEPLOY_PROXY_IP: ${D7_PREFIX}.2
+      CTSV_MGHP_CONFIGURATION_ENABLED: "true"
+      CTSV_MGHP_APPLICATIONS_ENABLED: "true"
+  ctsv-web:
+    restart: "no"
+    networks: !override
+      proxy:
+        ipv4_address: ${D7_PREFIX}.2
+      clients:
+        aliases: [ctsv.home.arpa]
+  sqlserver:
+    restart: "no"
+networks:
+  proxy:
+    internal: true
+    ipam:
+      config: !override
+        - subnet: ${D7_PREFIX}.0/28
+  data:
+    internal: true

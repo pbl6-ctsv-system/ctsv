@@ -1,5 +1,6 @@
 #requires -Version 7.4
 param(
+    [switch]$Restored,
     [Parameter(Mandatory)][ValidateSet('integration','standalone')][string]$Mode,
     [Parameter(Mandatory)][string]$Root,
     [Parameter(Mandatory)][ValidateSet('ctsv_demo','sis_demo')][string]$Database,
@@ -14,6 +15,10 @@ $base = (Resolve-Path "$PSScriptRoot/../../../$repo").Path
 $lib = "$base/target/d2-lib"
 $probe = "$base/target/d2-probe"
 $project = "ctsv-d2-$Mode"
+if ($Restored) {
+    if ($Task -notin 'validate','hibernate','access') { throw 'Validation only on restored D2' }
+    $project = if ($Mode -eq 'integration') {'ctsv-d2-d7pair'} else {'ctsv-d2-d7solo'}
+}
 $network = "$($project)_data"
 $docker = @('--context','desktop-linux')
 $members = docker @docker network inspect --format '{{range .Containers}}{{.Name}} {{end}}' $network
@@ -45,6 +50,7 @@ if ($Task -eq 'wrong-ca') {
 }
 $opts += $java,'java','-cp','/probe:/classes:/lib-d2/*'
 if ($Task -eq 'hibernate') { $opts += 'ValidateMappings',$Database }
+elseif ($Restored -and $Database -eq 'sis_demo' -and $Task -eq 'access') { $opts += 'CheckAccess',$Database,'access-v6',$Mode }
 elseif ($Task -in 'access','wrong-ca','wrong-name') { $opts += 'CheckAccess',$Database,$Task,$Mode }
 else { $opts += 'Migrate',$Database,'/migration',$Task }
 try { docker @docker @opts } finally { if ($Task -eq 'wrong-ca') { Remove-Item Env:D2_TRUST_PASSWORD } }

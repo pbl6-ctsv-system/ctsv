@@ -3,6 +3,7 @@
 Chạy từ `ctsv/deploy/` trên nhánh `feature/deployment`. D1 kiểm cấu hình với Docker Compose 5.8.1. [D2 chạy riêng SQL Linux với dữ liệu giả](D2.md). [D3 chạy hai Backend theo profile deploy](D3.md). [D4 đồng bộ dữ liệu giả tại Integration](D4.md). [D5 chạy Web HTTPS trên loopback và mạng máy khách Docker](D5.md).
 
 [D6 kiểm nghiệp vụ, PDF và APK Deploy](D6.md).
+[D7 phục hồi cặp DB và diễn tập Standalone trên volume mới](D7.md).
 
 ## Kiểm tra không cần bí mật
 
