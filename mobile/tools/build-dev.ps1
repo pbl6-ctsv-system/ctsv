@@ -8,8 +8,12 @@ $source = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $target = [IO.Path]::GetFullPath($BuildRoot)
 if (Test-Path -LiteralPath $target) { throw 'Choose a new, empty build path.' }
 if (!(Test-Path "$env:ANDROID_HOME\platform-tools\adb.exe")) { throw 'ANDROID_HOME is missing.' }
-if (!(Select-String -LiteralPath "$env:JAVA_HOME\release" -Pattern '^JAVA_VERSION="17\.')) {
-    throw 'Use the Android JDK 17 shell.'
+if (!$env:JAVA_HOME -or
+    !(Test-Path -LiteralPath "$env:JAVA_HOME\bin\java.exe" -PathType Leaf) -or
+    !(Test-Path -LiteralPath "$env:JAVA_HOME\bin\javac.exe" -PathType Leaf) -or
+    !(Test-Path -LiteralPath "$env:JAVA_HOME\release" -PathType Leaf) -or
+    !(Select-String -LiteralPath "$env:JAVA_HOME\release" -Pattern '^JAVA_VERSION="21[."]')) {
+    throw 'Set JAVA_HOME to a JDK 21 installation (including javac).'
 }
 New-Item -ItemType Directory -Path $target | Out-Null
 foreach ($item in 'app.json','package.json','package-lock.json','assets','src','index.ts','App.tsx','tsconfig.json','tools') {
@@ -38,7 +42,11 @@ try {
     }
     Set-Location android
     $task = if ($Demo) { ':app:assembleDemo' } else { ':app:assembleDebug' }
-    .\gradlew.bat $task "-PreactNativeArchitectures=$Abi" --max-workers=3 --console plain
+    .\gradlew.bat --init-script "$target\tools\jdk21.gradle" `
+        '-Porg.gradle.java.installations.auto-download=false' `
+        '-Porg.gradle.java.installations.auto-detect=false' `
+        "-Porg.gradle.java.installations.paths=$env:JAVA_HOME" `
+        "-PreactNativeArchitectures=$Abi" --max-workers=3 --console plain $task
     if ($LASTEXITCODE) { throw 'Gradle failed' }
     (Resolve-Path "app/build/outputs/apk/$variant/app-$variant.apk").Path
 } finally {
