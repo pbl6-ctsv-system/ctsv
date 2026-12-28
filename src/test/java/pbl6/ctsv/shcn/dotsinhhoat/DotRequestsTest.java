@@ -1,6 +1,7 @@
 package pbl6.ctsv.shcn.dotsinhhoat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -9,6 +10,46 @@ import pbl6.ctsv.shcn.dotsinhhoat.validation.DotRequests;
 import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import static org.assertj.core.api.Assertions.*;
 class DotRequestsTest {
+    @Test
+    void acceptsOneThousandAudiencesAndChecksLimitBeforeDuplicates() throws Exception {
+        var request = body();
+        var rows = request.withArray("doiTuongApDung");
+        var first = (ObjectNode) rows.get(0);
+        for (int index = 1; index < 1000; index++) {
+            rows.add(first.deepCopy().put("maDoiTuong", "K" + index));
+        }
+        assertThat(parser.create(request).doiTuongApDung()).hasSize(1000);
+        rows.add(first.deepCopy());
+        assertInvalidField(() -> parser.create(request), "doiTuongApDung");
+    }
+
+    @Test
+    void duplicateAudiencePrecedesInvalidModeAndDate() throws Exception {
+        var request = body();
+        var rows = request.withArray("doiTuongApDung");
+        var second = ((ObjectNode) rows.get(0)).deepCopy().put("hinhThuc", "OTHER").put("tuNgay", "bad");
+        rows.add(second);
+        assertInvalidField(() -> parser.create(request), "doiTuongApDung[1].maDoiTuong");
+        second.put("maDoiTuong", "2024");
+        assertInvalidField(() -> parser.create(request), "doiTuongApDung[1].hinhThuc");
+        second.put("hinhThuc", "ONLINE");
+        assertInvalidField(() -> parser.create(request), "doiTuongApDung[1].tuNgay");
+    }
+
+    @Test
+    void offsetLimitIsInclusiveAndPrecedesSortValidation() {
+        assertThat(DotRequests.query("1000", "100", null, null, null, null, null).offset()).isEqualTo(100000);
+        assertInvalidField(() -> DotRequests.query("1001", "100", "bad", null, null, null, null), "page");
+        assertInvalidField(() -> DotRequests.query("2147483647", "100", null, null, null, null, null), "page");
+    }
+
+    private static void assertInvalidField(ThrowableAssert.ThrowingCallable action, String field) {
+        var failure = catchThrowableOfType(action, DotFailure.class);
+        assertThat(failure.status()).isEqualTo(400);
+        assertThat(failure.code()).isEqualTo("VALIDATION_ERROR");
+        assertThat(failure.errors()).extracting(DotFailure.FieldError::field).containsExactly(field);
+    }
+
  final ObjectMapper json=new ObjectMapper();final DotRequests parser=new DotRequests(json);
  ObjectNode body()throws Exception{return (ObjectNode)json.readTree("""
  {"maHocKy":"0010","tenDot":"Sinh hoạt đầu kỳ","doiTuongApDung":[{"loaiDoiTuong":"KHOA_HOC","maDoiTuong":"2023","hinhThuc":"OFFLINE","tuNgay":"2026-12-01","denNgay":"2026-12-07"}]}

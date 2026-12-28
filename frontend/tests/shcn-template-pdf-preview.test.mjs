@@ -19,12 +19,40 @@ test('MAUPDF-FE05 dispose aborts an in-flight read and releases its URL',async()
  const f=fixture({previewStored:async()=>new Blob(['%PDF-'],{type:'application/pdf'})});await f.session.load(undefined,'stored');f.session.dispose();assert.deepEqual(f.revoked,['blob:synthetic-preview']);
 });
 
+function loadTemplateApi() {
+  const source = readFileSync(new URL('../src/features/shcn/api/minutes-templates.ts', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', compiled)(createRequire(import.meta.url), module, module.exports);
+  return module.exports.minutesTemplatesApi;
+}
+
+test('template preview and save enforce the same UTF-8 byte limit before sending', async () => {
+  const calls = [];
+  const api = loadTemplateApi()({
+    request: async (url, options) => {
+      calls.push([url, options.method, Buffer.byteLength(options.body)]);
+      return new Response('{}');
+    },
+  });
+  const draft = { tenMau: 'Đợt' };
+  const limit = 1024 * 1024;
+  draft.tenMau += 'a'.repeat(limit - Buffer.byteLength(JSON.stringify(draft)));
+  for (const send of [api.previewDraft, api.save]) {
+    await send('8', draft);
+    await assert.rejects(send('8', { tenMau: draft.tenMau + 'a' }), /Cấu hình vượt giới hạn 1 MiB/);
+  }
+  assert.deepEqual(calls, [
+    ['/api/shcn/dot-sinh-hoat/8/mau-bien-ban/xem-truoc-pdf?bieuMau=BM_CNL_01', 'POST', limit],
+    ['/api/shcn/dot-sinh-hoat/8/mau-bien-ban', 'PUT', limit],
+  ]);
+});
+
 test('MAUPDF-FE06 adapter reads PDF bytes, preserves unsaved JSON and abort signal without saving',async()=>{
- const source=readFileSync(new URL('../src/features/shcn/api/minutes-templates.ts',import.meta.url),'utf8');
- const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const module={exports:{}};new Function('require','module','exports',compiled)(createRequire(import.meta.url),module,module.exports);
  const calls=[],signal=new AbortController().signal,pdf=new Blob(['%PDF-test'],{type:'application/pdf'});
- const api=module.exports.minutesTemplatesApi({request:async(path,options)=>{calls.push({path,options});return new Response(pdf);}});
+ const api=loadTemplateApi()({request:async(path,options)=>{calls.push({path,options});return new Response(pdf);}});
  assert.equal((await api.previewStored('68',signal)).type,'application/pdf');
  const draft={expectedVersion:'V',tenMau:'Bản chưa lưu',muc:[],cauHinhHanhChinh:{canCuThongBao:'123/TB-ĐHBK'}};
  await api.previewDraft('68',draft,signal);
