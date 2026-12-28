@@ -28,6 +28,7 @@ class ToHopDaNgungTest {
         context=new AnnotationConfigApplicationContext();context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true","ctsv.auth.origins[0]","https://ctsv.example.test")));
         context.registerBean(jakarta.persistence.EntityManager.class,()->mock(jakarta.persistence.EntityManager.class));context.registerBean(JdbcTemplate.class,()->mock(JdbcTemplate.class));
         context.registerBean(ObjectMapper.class,()->new ObjectMapper());context.registerBean(PlatformTransactionManager.class,()->mock(PlatformTransactionManager.class));
+        context.registerBean(pbl6.ctsv.foundation.api.SigningIdentityPort.class,()->mock(pbl6.ctsv.foundation.api.SigningIdentityPort.class));
         context.registerBean(AuthAccess.class,()->mock(AuthAccess.class));context.registerBean(FoundationAccess.class,()->mock(FoundationAccess.class));context.registerBean(FoundationRoleAccess.class,()->mock(FoundationRoleAccess.class));
         context.registerBean(AcademicSemesterSource.class,()->mock(AcademicSemesterSource.class));context.registerBean(ScholarshipScopeSource.class,()->mock(ScholarshipScopeSource.class));
         context.registerBean(NhomCtdtDanhMucSource.class,()->mock(NhomCtdtDanhMucSource.class));

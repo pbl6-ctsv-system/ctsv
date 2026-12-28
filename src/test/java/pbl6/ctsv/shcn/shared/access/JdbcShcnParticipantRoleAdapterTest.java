@@ -77,6 +77,6 @@ class JdbcShcnParticipantRoleAdapterTest {
             .withBean(pbl6.ctsv.foundation.api.StaffReferenceSource.class,()->mock(pbl6.ctsv.foundation.api.StaffReferenceSource.class))
             .withBean(JdbcTemplate.class,()->jdbc).withBean(ObjectMapper.class,ObjectMapper::new);
         runner.withPropertyValues("ctsv.shcn.persistence.enabled=false").run(c->assertThat(c).doesNotHaveBean(ShcnParticipantRolePort.class));
-        runner.withPropertyValues("ctsv.shcn.persistence.enabled=true").run(c->assertThat(c).hasSingleBean(ShcnParticipantRolePort.class));
+        runner.withPropertyValues("ctsv.shcn.phan-cong-khoa.source-code=TEST-SIS","ctsv.auth.issuer=https://issuer.test","ctsv.shcn.persistence.enabled=true").run(c->assertThat(c).hasSingleBean(ShcnParticipantRolePort.class));
     }
 }

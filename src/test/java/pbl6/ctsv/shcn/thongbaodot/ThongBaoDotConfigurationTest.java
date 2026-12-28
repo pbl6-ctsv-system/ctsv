@@ -29,6 +29,7 @@ class ThongBaoDotConfigurationTest {
    .withBean(EntityManager.class,()->mock(EntityManager.class))
    .withBean(PlatformTransactionManager.class,ThongBaoDotServiceTest.Tx::new)
    .withBean(AuthAccess.class,()->mock(AuthAccess.class))
+   .withBean(pbl6.ctsv.foundation.api.SigningIdentityPort.class,()->mock(pbl6.ctsv.foundation.api.SigningIdentityPort.class))
    .withBean(FoundationAccess.class,()->mock(FoundationAccess.class))
    .withBean(FoundationAuthzPort.class,()->mock(FoundationAuthzPort.class))
    .withBean(PhanCongSigningGateway.class,()->mock(PhanCongSigningGateway.class))
