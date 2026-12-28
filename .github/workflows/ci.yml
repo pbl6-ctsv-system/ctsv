@@ -49,7 +49,13 @@ jobs:
           ./deploy/scripts/test-compose.ps1
           exit 0
       - run: bash deploy/scripts/test-runtime.sh
+      - name: Synthetic demo configuration only
+        run: |
+          bash deploy/scripts/test-d9.sh
+          pwsh -NoProfile -File deploy/scripts/test-d9-compose.ps1
+          node --test deploy/scripts/test-d9-mobile.test.mjs
       - name: Local Linux images only
         run: |
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t ctsv-ci:verify .
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t web-ci:verify frontend
+          docker run --rm --pull never --network none --entrypoint caddy -e WEB_HOST=demo.example.org -v "$PWD/deploy/caddy/Caddyfile.aws:/etc/caddy/Caddyfile:ro" web-ci:verify validate --config /etc/caddy/Caddyfile

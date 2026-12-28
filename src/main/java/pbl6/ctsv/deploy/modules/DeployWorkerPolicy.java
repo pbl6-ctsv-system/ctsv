@@ -26,10 +26,20 @@ public class DeployWorkerPolicy {
     static BeanFactoryPostProcessor deployWorkerGuard(Environment environment) {
         return factory -> {
             String demo = environment.getProperty("ctsv.deploy.demofiles", "false");
+            String project = environment.getProperty("ctsv.deploy.project", "");
+            boolean awsDemo = "ctsv-aws-demo".equals(project);
+            if (awsDemo && (!"true".equalsIgnoreCase(demo)
+                    || !"false".equalsIgnoreCase(environment.getProperty("ctsv.sync.enabled"))
+                    || !"SIMULATED".equals(environment.getProperty("ctsv.sync.authoritative-source-code"))
+                    || !"SIMULATED".equals(environment.getProperty("ctsv.auth.trusted-sources"))
+                    || environment.containsProperty("ctsv.sync.base-url")
+                    || environment.containsProperty("ctsv.sync.service-key"))) {
+                throw new IllegalStateException("AWS demo requires the isolated synthetic CTSV snapshot");
+            }
             if (!("false".equalsIgnoreCase(demo) || "true".equalsIgnoreCase(demo))
                     || !demo.equalsIgnoreCase(environment.getProperty("ctsv.files.enabled"))
                     || ("true".equalsIgnoreCase(demo)
-                        && (!FILE_DEMOS.contains(environment.getProperty("ctsv.deploy.project", ""))
+                        && ((!awsDemo && !FILE_DEMOS.contains(project))
                         || !environment.getProperty("spring.datasource.url", "")
                                 .startsWith("jdbc:sqlserver://sqlserver:1433;")))) {
                 throw new IllegalStateException("ctsv.files.enabled requires an approved D2 demo project");

@@ -1,0 +1,42 @@
+#requires -Version 7.4
+# Render only. Use no service credentials or real domain.
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+Set-Location "$PSScriptRoot/.."
+$env:DEPLOY_PROJECT='ctsv-aws-demo'
+$env:RUNTIME_ROOT='/srv/ctsv/fixture'
+$env:DB_PRIVATE_IP='10.20.1.7'
+$env:SQL_HOST='sqlserver'
+$env:WEB_HOST='demo.example.org'
+$env:WEB_IMAGE='ghcr.io/fixture/web@sha256:'+('1'*64)
+$env:CTSV_IMAGE='ghcr.io/fixture/api@sha256:'+('2'*64)
+$env:AUTH_ISSUER='https://issuer.ctsv.home.arpa'
+$env:SOURCE_CODE='SIMULATED'
+$env:SQL_IMAGE=((Get-Content .env.example | Where-Object {$_ -match '^SQL_IMAGE='}) -split '=',2)[1]
+function Read-Topology($role){
+    docker compose --env-file .env.example -f "compose.$role.yaml" -f "compose.aws-$role.yaml" config --no-env-resolution --format json | ConvertFrom-Json
+}
+$app=Read-Topology app
+$api=$app.services.'ctsv-api'
+$web=$app.services.'ctsv-web'
+if($app.name -ne 'ctsv-aws-demo' -or @($app.services.psobject.Properties).Count -ne 2 -or
+   $api.ports -or $api.environment.CTSV_DEPLOY_PROJECT -ne $app.name -or
+   $web.depends_on.'ctsv-api'.condition -ne 'service_healthy' -or
+   $api.healthcheck.test[-1] -notmatch '/internal/ready' -or
+   $api.environment.CTSV_DEPLOY_PROXY_IP -ne $web.networks.web.ipv4_address -or
+   $api.extra_hosts -notcontains 'sqlserver=10.20.1.7' -or
+   $api.environment.SPRING_DATASOURCE_URL -notlike 'jdbc:sqlserver://sqlserver:1433;databaseName=ctsv_demo;encrypt=true;trustServerCertificate=false;*' -or
+   $api.environment.CTSV_SYNC_ENABLED -ne 'false' -or $api.environment.CTSV_SYNC_BASEURL -or
+   $api.environment.CTSV_DEPLOY_DEMOFILES -ne 'true' -or $api.volumes.target -notcontains '/state/demo-files' -or
+   ($web.ports.published -join ',') -ne '80,443' -or
+   !($web.volumes|Where-Object {$_.target -eq '/etc/caddy/Caddyfile' -and $_.read_only -and $_.source.EndsWith('Caddyfile.aws')})){
+    throw 'Unexpected app topology'
+}
+$db=Read-Topology db
+$sql=$db.services.sqlserver
+if($db.name -ne 'ctsv-aws-db' -or @($db.services.psobject.Properties).Count -ne 1 -or
+   $sql.ports.Count -ne 1 -or $sql.ports.host_ip -ne $env:DB_PRIVATE_IP -or
+   $sql.ports.published -ne '1433' -or $sql.ports.target -ne 1433 -or $sql.image -ne $env:SQL_IMAGE){
+    throw 'Unexpected DB topology'
+}
+'App and private DB models OK'

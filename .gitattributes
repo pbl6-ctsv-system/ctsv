@@ -1,4 +1,6 @@
 /mvnw text eol=lf
 /deploy/scripts/d8-packages.sh text eol=lf
+/deploy/scripts/d9.sh text eol=lf
+/deploy/scripts/test-d9.sh text eol=lf
 *.cmd text eol=crlf
 /tools/dev/drl/templates/RL2120-v1.json text eol=lf

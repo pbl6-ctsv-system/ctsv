@@ -1,0 +1,9 @@
+# Apply only after checking DB_PRIVATE_IP with scripts/ec2-db-port.sh.
+name: ctsv-aws-db
+services:
+  sqlserver:
+    ports:
+      - target: 1433
+        published: "1433"
+        host_ip: ${DB_PRIVATE_IP:?private SQL IP required}
+        protocol: tcp

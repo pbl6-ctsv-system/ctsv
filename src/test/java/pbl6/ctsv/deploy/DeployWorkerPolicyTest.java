@@ -73,6 +73,26 @@ class DeployWorkerPolicyTest {
     }
 
     @Test
+    void awsDemoRequiresSyntheticStandaloneAndVerifiedSqlTls() {
+        var url = "spring.datasource.url=jdbc:sqlserver://sqlserver:1433;databaseName=ctsv_demo;"
+                + "encrypt=true;trustServerCertificate=false;trustStore=/run/ctsv/sql-trust.p12;trustStoreType=PKCS12";
+        String[] aws = {"ctsv.deploy.project=ctsv-aws-demo", "ctsv.sync.enabled=false",
+                "ctsv.sync.authoritative-source-code=SIMULATED", "ctsv.auth.trusted-sources=SIMULATED", url,
+                "spring.datasource.username=ctsv_runtime", "spring.datasource.password=fixture",
+                "CTSV_SQL_TRUST_PASSWORD=fixture"};
+        var candidate = demo(1).withUserConfiguration(DeployDatabase.class).withPropertyValues(aws);
+        candidate.run(context -> assertThat(context).hasSingleBean(PrivateFileStorage.class));
+        demo(0).withPropertyValues(aws).run(context -> assertThat(context).hasFailed());
+        for (String override : java.util.List.of("ctsv.sync.enabled=true", "ctsv.sync.authoritative-source-code=OTHER",
+                "ctsv.sync.base-url=https://example.invalid", "ctsv.deploy.project=ctsv-aws-demo-copy",
+                "ctsv.auth.trusted-sources=OTHER", "ctsv.sync.service-key=fixture",
+                url.replace("ctsv_demo", "other"), url.replace("encrypt=true", "encrypt=false"),
+                url + ";trustServerCertificate=true", "ctsv.shcn.persistence.enabled=true")) {
+            candidate.withPropertyValues(override).run(context -> assertThat(context).hasFailed());
+        }
+    }
+
+    @Test
     void onlyExplicitD6DemoCanRunShcnWithoutSigning() {
         var d6 = demo(1).withPropertyValues("ctsv.shcn.persistence.enabled=true",
                 "ctsv.shcn.phan-cong-khoa.source-code=SIMULATED", "ctsv.auth.issuer=https://issuer.ctsv.home.arpa",

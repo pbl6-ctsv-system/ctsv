@@ -26,7 +26,7 @@ class DeployDemoFiles {
                     THEN 1 ELSE 0 END
                 """, Integer.class);
         if (!Integer.valueOf(1).equals(marker)) {
-            throw new IllegalStateException("Demo files require D2 Integration synthetic data");
+            throw new IllegalStateException("Demo files require the marked D2 synthetic snapshot");
         }
         return new DemoFileStorage(Path.of("/state/demo-files"));
     }
