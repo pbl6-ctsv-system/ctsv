@@ -39,5 +39,7 @@ public class LanXetConfiguration {
   QuyTacApDungAccess rules,QuyService funds,AuthAccess auth,FoundationAccess identities,FoundationAuthzPort authz,HocVuHocBongTheoKySource source,ObjectMapper json,NhatKyHocBongWriter audit,List<HoanTatQuyTrinh> pipelines){
   return new ThucThiLanXet(manager,repo,roots,rounds,service,rules,funds,auth,identities,authz,source,json,audit,pipelines);
  }
- @Bean public LanXetWorker lanXetWorker(ThucThiLanXet work){return new LanXetWorker(work);}
+ @Bean
+ @ConditionalOnProperty(name = "ctsv.hocbong.run.worker.enabled", havingValue = "true", matchIfMissing = true)
+ public LanXetWorker lanXetWorker(ThucThiLanXet work){return new LanXetWorker(work);}
 }

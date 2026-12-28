@@ -27,6 +27,16 @@ class MghpPersonalResourceChecksTest {
     MockHttpServletRequest request(Map<String,String> variables) {
         var r = new MockHttpServletRequest(); r.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, variables); return r;
     }
+    @Test void disabledFileServiceDeniesFileRoutes() {
+        var service = new MghpPersonalResourceChecks(repository, null);
+        for (String route : java.util.List.of("download", "operation", "evidence")) {
+            var request = new pbl6.ctsv.mghp.dto.authz.OwnershipRequest("MghpFileController." + route,
+                    Map.of("idTep", "5", "operation", java.util.UUID.randomUUID().toString()), null);
+            assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
+                    () -> service.requireOwnership(request, identity));
+        }
+        verifyNoInteractions(repository);
+    }
     @Test void rootSeekIsAlwaysIntersectedWithAuthenticatedStudent() throws Exception {
         when(repository.application(50L,11L)).thenReturn(new pbl6.ctsv.mghp.dto.authz.ResourceAccess(true));
         assertTrue(checks.requireOwnership(request(Map.of("idHoSo","50")),identity,method(new ApplicationController(),"detail")).readOnly());

@@ -263,7 +263,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
 
     public SyncReconciler.ReconcileSummary reconcileStaleRuns(long sourceId, String trigger) {
         try {
-            return reconciler.reconcileStandalone(primaryDataSource, sourceId, trigger);
+            return reconciler.reconcileStandalone(primaryDataSource, sourceId, trigger, properties);
         } catch (SQLException e) {
             throw SyncErrors.providerUnavailable("Không thể đối soát các lượt đồng bộ gián đoạn.", e);
         }
@@ -295,6 +295,9 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             DispatchOutcome<T> outcome = txTemplate.execute(status -> {
                 Connection txConn = DataSourceUtils.getConnection(primaryDataSource);
                 try {
+                    if ("default@sqlserver".equals(properties.expectedInstance())) {
+                        SyncLockProtocol.verifyDedicatedTarget(txConn, properties.expectedDatabase(), properties.expectedInstance());
+                    }
                     // Tier 1: serialize dispatches & duplicate Idempotency-Key lookups BEFORE checking slots,
                     // so concurrent identical requests or retries at maxConcurrentGroups=1 always replay cleanly.
                     SyncLockProtocol.acquireDispatchLock(txConn, sourceId);

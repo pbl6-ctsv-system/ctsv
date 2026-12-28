@@ -31,10 +31,20 @@ public final class SyncDedicatedDataSource implements AutoCloseable {
             String password,
             int maxConcurrentGroups,
             int socketTimeoutMs) {
+        return createOwnedPool(baseJdbcUrl, username, password, maxConcurrentGroups, socketTimeoutMs, null);
+    }
+
+    static SyncDedicatedDataSource createOwnedPool(
+            String baseJdbcUrl, String username, String password, int maxConcurrentGroups,
+            int socketTimeoutMs, String trustStorePassword) {
         String normalizedUrl = normalizeJdbcUrl(baseJdbcUrl, socketTimeoutMs);
         var config = new HikariConfig();
         config.setPoolName("ctsv-sync-dedicated");
         config.setJdbcUrl(normalizedUrl);
+        if (trustStorePassword != null) {
+            config.addDataSourceProperty("trustStorePassword", trustStorePassword);
+            config.addDataSourceProperty("loginTimeout", "5");
+        }
         if (username != null && !username.isBlank()) {
             config.setUsername(username);
             config.setPassword(password);

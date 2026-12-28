@@ -20,8 +20,8 @@ class HocVuHocBongTheoKyRepositoryTest {
     final HocVuHocBongTheoKySource source = new HocVuHocBongTheoKyRepository(jdbc, new ObjectMapper());
     final List<String> queries = new ArrayList<>();
     final List<Map<String, Object>> students = List.of(
-        row("id", 7L, "mssv", "SYN-7", "ho_ten", "SYN A", "dang_hien_dien_nguon", true),
-        row("id", 8L, "mssv", "SYN-8", "ho_ten", "SYN B", "dang_hien_dien_nguon", true));
+        row("candidate_id", 7L, "id", 7L, "mssv", "SYN-7", "ho_ten", "SYN A", "dang_hien_dien_nguon", true),
+        row("candidate_id", 8L, "id", 8L, "mssv", "SYN-8", "ho_ten", "SYN B", "dang_hien_dien_nguon", true));
     final List<Map<String, Object>> academic = List.of(
         row("id", 30L, "sinh_vien_id", 7L, "chuong_trinh_dao_tao_id", 10L,
             "diem_tb_hoc_bong", new BigDecimal("8.5"), "diem_ren_luyen_nguon", "80"),
@@ -31,6 +31,7 @@ class HocVuHocBongTheoKyRepositoryTest {
         row("id", 40L, "sinh_vien_id", 7L, "hoc_phi_da_nop", new BigDecimal("10000000.1234567890")),
         row("id", 41L, "sinh_vien_id", 8L, "hoc_phi_da_nop", new BigDecimal("20000000")));
     long orphanCount;
+    boolean assessmentPage;
 
     @BeforeEach @SuppressWarnings("unchecked") void configureJdbc() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
@@ -47,7 +48,10 @@ class HocVuHocBongTheoKyRepositoryTest {
             String sql = call.getArgument(0); Object[] args = (Object[]) call.getRawArguments()[2];
             recordQuery(sql, args);
             List<Map<String, Object>> rows;
-            if (sql.contains("FROM dbo.sinh_vien s")) rows = students;
+            if (sql.contains("FROM selected x LEFT JOIN dbo.sinh_vien s")) {
+                assertThat(sql).contains("x.sinh_vien_id AS candidate_id", "ON x.sinh_vien_id=s.id");
+                rows = students;
+            }
             else if (sql.contains("FROM dbo.du_lieu_hoc_vu_dong_bo h")) rows = academic;
             else if (sql.contains("FROM dbo.hoc_phi_sinh_vien_ky f")) rows = fees;
             else if (sql.contains("FROM dbo.diem_ky_hoc d")) rows = List.of();
@@ -64,7 +68,11 @@ class HocVuHocBongTheoKyRepositoryTest {
     @Test void readsAcademicMembershipWithoutProgressAndRetainsNullAverageTuition() {
         var data = source.doc(21, List.of(10L));
         assertThat(data.sinhVien()).extracting(HocVuHocBongTheoKySource.SinhVien::id).containsExactly(7L, 8L);
-        assertThat(data.thanhVien()).isEmpty();
+        assertThat(data.thanhVien()).extracting(
+            HocVuHocBongTheoKySource.ThanhVien::id,
+            HocVuHocBongTheoKySource.ThanhVien::sinhVienId,
+            HocVuHocBongTheoKySource.ThanhVien::chuongTrinhId)
+            .containsExactly(tuple(30L, 7L, 10L), tuple(31L, 8L, 10L));
         assertThat(data.hocVu()).allSatisfy(h -> assertThat(h.hocVu().chuongTrinhId()).isEqualTo(10L));
         assertThat(data.hocVu().getLast().hocVu().diemTrungBinhHocBong()).isNull();
         assertThat(data.hocPhi()).extracting(HocVuHocBongTheoKySource.HocPhi::sinhVienId).containsExactly(7L, 8L);
@@ -90,6 +98,20 @@ class HocVuHocBongTheoKyRepositoryTest {
         assertThat(source.doc(21, List.of(10L)).phienDuLieu()).isNotEqualTo(before);
     }
 
+    @Test void assessmentPageRoutesMissingPeriodProgrammeUsingCurrentProgramme() {
+        assessmentPage = true;
+        academic.getLast().put("chuong_trinh_dao_tao_id", null);
+        students.getLast().put("chuong_trinh_hien_tai_id", 10L);
+        var data = source.docTrangCanhBao(21, List.of(10L), 7, 200).duLieu();
+        assertThat(data.thanhVien()).singleElement().satisfies(member -> {
+            assertThat(member.sinhVienId()).isEqualTo(8L);
+            assertThat(member.chuongTrinhId()).isEqualTo(10L);
+        });
+        assertThat(data.hocVu()).singleElement().satisfies(h -> assertThat(h.hocVu().chuongTrinhId()).isNull());
+        assertThat(queries).anySatisfy(sql -> assertThat(sql).contains(
+            "UNION SELECT id AS sinh_vien_id FROM dbo.sinh_vien", "s.chuong_trinh_hien_tai_id"));
+    }
+
     @Test void orphanAcademicIdentityIsStillRejected() {
         orphanCount = 1;
         assertThatThrownBy(() -> source.doc(21, List.of(10L))).hasMessage("SCOPE_SOURCE_UNAVAILABLE");
@@ -102,7 +124,8 @@ class HocVuHocBongTheoKyRepositoryTest {
 
     private void recordQuery(String sql, Object[] args) {
         queries.add(sql);
-        assertThat(sql).doesNotContain("tien_do_sinh_vien", "chuong_trinh_hien_tai_id");
+        assertThat(sql).doesNotContain("tien_do_sinh_vien");
+        if (!assessmentPage) assertThat(sql).doesNotContain("chuong_trinh_hien_tai_id");
         assertThat(sql.chars().filter(c -> c == '?').count()).isEqualTo(args.length);
     }
 

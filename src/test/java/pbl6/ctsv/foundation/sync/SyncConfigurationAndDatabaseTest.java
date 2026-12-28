@@ -124,6 +124,19 @@ class SyncConfigurationAndDatabaseTest {
     }
 
     @Test
+    void dedicatedPoolReceivesDeployTlsSecretOutsideJdbcUrl() {
+        standaloneRunner.withPropertyValues("foundation.resources.resource=ethnicities",
+                        "spring.profiles.active=deploy", "CTSV_SQL_TRUST_PASSWORD=fixture-p12")
+                .run(context -> {
+                    var pool = (HikariDataSource) context.getBean(SyncDedicatedDataSource.class).dataSource();
+                    assertThat(pool.getJdbcUrl()).doesNotContain("fixture-p12")
+                            .contains("connectRetryCount=0", "socketTimeout=120000");
+                    assertThat(pool.getDataSourceProperties().getProperty("trustStorePassword"))
+                            .isEqualTo("fixture-p12");
+                });
+    }
+
+    @Test
     void standaloneFallsBackToSpringDatasourceUrlWhenSyncJdbcUrlIsBlank() {
         standaloneRunner.withPropertyValues("foundation.resources.resource=ethnicities",
                         "ctsv.sync.jdbc-url=   ",

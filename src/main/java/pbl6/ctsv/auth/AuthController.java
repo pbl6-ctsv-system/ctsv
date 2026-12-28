@@ -4,12 +4,17 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.*;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import static pbl6.ctsv.auth.AuthViews.*;
@@ -21,6 +26,9 @@ final class AuthController {
     static final String BASE="/api/xac-thuc";
     private static final String COOKIE="ctsv_refresh";
     private static final int MAX_JSON_BYTES=1024*1024;
+    private static final String OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+    private static final Pattern IPV4 = Pattern.compile(OCTET + "(?:\\." + OCTET + "){3}");
+    private String trustedLoginProxy;
     private final ObjectMapper input;
     private final AuthService service;
     private final AuthAdministration admin;
@@ -34,10 +42,36 @@ final class AuthController {
         this.settings=settings;
     }
 
+    @Autowired
+    void configureLoginProxy(Environment environment) {
+        String proxy = environment.getProperty("CTSV_DEPLOY_PROXY_IP", "");
+        if (environment.matchesProfiles("deploy") && IPV4.matcher(proxy).matches())
+            trustedLoginProxy = proxy;
+    }
+
+    // Caddy overwrites X-Real-IP. Never interpret a forwarding chain or resolve hostnames.
+    private String loginAddress(HttpServletRequest request) {
+        String peer = request.getRemoteAddr();
+        if (trustedLoginProxy == null || !trustedLoginProxy.equals(peer)) return peer;
+        var headers = request.getHeaders("X-Real-IP");
+        if (!headers.hasMoreElements()) return peer;
+        String value = headers.nextElement();
+        if (headers.hasMoreElements()) return peer;
+        if (IPV4.matcher(value).matches()) return value;
+        if (value.contains(":") && value.matches("[a-fA-F0-9:]{2,39}")) {
+            try {
+                return InetAddress.getByName(value).getHostAddress();
+            } catch (UnknownHostException invalidLiteral) {
+                return peer;
+            }
+        }
+        return peer;
+    }
+
     @PostMapping("/dang-nhap") ResponseEntity<TokenResponse> login(HttpServletRequest request) throws IOException {
         csrf(request);
         var body=body(request,"username","password");
-        return token(service.login(text(body,"username",0),text(body,"password",0),request.getRemoteAddr()));
+        return token(service.login(text(body,"username",0),text(body,"password",0),loginAddress(request)));
     }
 
     @PostMapping("/lam-moi-token") ResponseEntity<TokenResponse> refresh(HttpServletRequest request) throws IOException {

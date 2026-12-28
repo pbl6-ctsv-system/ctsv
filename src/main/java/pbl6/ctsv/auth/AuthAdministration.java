@@ -30,9 +30,14 @@ final class AuthAdministration implements AuthDirectoryAccess {
     }
 
     boolean bootstrap(String username,String password){
+        return bootstrap(username,password,null);
+    }
+
+    boolean bootstrap(String username,String password,Consumer<UUID> onCreated){
         var login=AuthCredentials.username(username);
         String hash=auth.credentials.hash(password);
         return auth.transaction(()->{
+            if(onCreated!=null) acquireAdminGuardLock();
             // SQL Server starts the JDBC transaction on the first table read.
             long role=db.jdbc.queryForObject("SELECT ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN' AND TrangThai=1",Long.class);
             Integer result=db.jdbc.queryForObject("""
@@ -50,6 +55,7 @@ final class AuthAdministration implements AuthDirectoryAccess {
             db.create(id,login,hash,now);
             db.jdbc.update("INSERT dbo.TaiKhoan_VaiTro(TaiKhoanID,VaiTroID) VALUES(?,?)",id.toString(),role);
             db.audit(new Audit(null,"bootstrap",id,"BOOTSTRAP_ADMIN",null,role,null,null,null,null,null),now,UUID.randomUUID());
+            if(onCreated!=null) onCreated.accept(id);
             return true;
         });
     }

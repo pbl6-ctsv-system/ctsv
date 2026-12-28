@@ -177,7 +177,8 @@ public class SyncOrchestratorConfiguration {
                 env.getProperty("spring.datasource.username"),
                 env.getProperty("spring.datasource.password"),
                 maxConcurrentGroups,
-                props.socketTimeoutMs());
+                props.socketTimeoutMs(),
+                env.matchesProfiles("deploy") ? env.getRequiredProperty("CTSV_SQL_TRUST_PASSWORD") : null);
     }
 
     static ApplicationListener<ApplicationReadyEvent> startupReconciler(

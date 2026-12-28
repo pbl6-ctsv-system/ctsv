@@ -14,11 +14,10 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HocBongPersistenceMappingTest {
-    private static final java.util.Map<String,String> MAPPINGS = java.util.Map.of("DotXet","pbl6.ctsv.hocbong.kkht.dotxet.entity.DotXet","AnhXaHocKyNguon","pbl6.ctsv.hocbong.kkht.hocky.entity.AnhXaHocKyNguon","HocKyHocBong","pbl6.ctsv.hocbong.kkht.hocky.entity.HocKyHocBong","NhatKyHocBong","pbl6.ctsv.hocbong.nhatky.entity.NhatKyHocBong");
 
     @Test
     void mapsCanonicalPeriodWithLocalIdentityAndSmallintOrder() {
-        withMapping("HocKyHocBong", "hb_hoc_ky", (metadata, entity) -> {
+        withMapping(HocKyHocBong.class, "hb_hoc_ky", (metadata, entity) -> {
             assertColumn(metadata, entity, "academicYear", "nam_hoc", "nvarchar(9)", false);
             assertColumn(metadata, entity, "semesterOrder", "thu_tu_ky", "smallint", false);
             assertColumn(metadata, entity, "startDate", "ngay_bat_dau", "date", false);
@@ -29,7 +28,7 @@ class HocBongPersistenceMappingTest {
 
     @Test
     void mapsFullSourceContextAndLocalConfirmation() {
-        withMapping("AnhXaHocKyNguon", "hb_anh_xa_ky_nguon", (metadata, entity) -> {
+        withMapping(AnhXaHocKyNguon.class, "hb_anh_xa_ky_nguon", (metadata, entity) -> {
             assertColumn(metadata, entity, "sourceSystem", "he_thong_nguon", "nvarchar(128)", false);
             assertColumn(metadata, entity, "sourceKind", "loai_ma", "nvarchar(128)", false);
             assertColumn(metadata, entity, "sourceSemesterCode", "ma_ky_nguon", "nvarchar(128)", false);
@@ -42,9 +41,11 @@ class HocBongPersistenceMappingTest {
 
     @Test
     void mapsDraftColumnsAndLeavesRowversionOwnedBySqlServer() {
-        withMapping("DotXet", "kkht_dot_xet", (metadata, entity) -> {
-            assertColumn(metadata, entity, "hocKyId", "hoc_ky_id", "bigint", false);
-            assertColumn(metadata, entity, "sourceMappingId", "anh_xa_ky_nguon_id", "bigint", false);
+        withMapping(DotXet.class, "kkht_dot_xet", (metadata, entity) -> {
+            // V64 enforces the choice of a Foundation term or a legacy pair with a SQL CHECK.
+            assertColumn(metadata, entity, "hocKyId", "hoc_ky_id", "bigint", true);
+            assertColumn(metadata, entity, "sourceMappingId", "anh_xa_ky_nguon_id", "bigint", true);
+            assertColumn(metadata, entity, "hocKyFoundationId", "hoc_ky_foundation_id", "bigint", true);
             assertColumn(metadata, entity, "number", "so_dot", "int", false);
             assertColumn(metadata, entity, "name", "ten_dot", "nvarchar(512)", false);
             assertColumn(metadata, entity, "opensAt", "mo_luc", "datetimeoffset(7)", true);
@@ -63,51 +64,54 @@ class HocBongPersistenceMappingTest {
         });
     }
 
-    @Test void mapsAppendOnlyScopeVersionsAndNullableGroupLabels() {
-        withMapping("pbl6.ctsv.hocbong.kkht.phamvi.entity.PhienPhamViDotXet","kkht_pham_vi_dot",(metadata,entity)->{
-            assertColumn(metadata,entity,"dotXetId","dot_xet_id","bigint",false);
-            assertColumn(metadata,entity,"revision","phien_ban","int",false);
-            assertColumn(metadata,entity,"mode","cach_chon","nvarchar(16)",false);
-            assertColumn(metadata,entity,"catalogRevision","phien_nguon","varchar(43)",false);
-            assertColumn(metadata,entity,"createdBy","tao_boi","bigint",false);
-            assertColumn(metadata,entity,"createdAt","tao_luc","datetimeoffset(7)",false);
-        });
-        withMapping("pbl6.ctsv.hocbong.kkht.phamvi.entity.NhomPhamVi","kkht_nhom_pham_vi",(metadata,entity)->{
-            assertColumn(metadata,entity,"phamViId","pham_vi_id","bigint",false);
-            assertColumn(metadata,entity,"cohortId","khoa_hoc_id","bigint",true);
-            // T03.3a §4: SQL requires this FK only for format1; format2 leaves it NULL.
-            assertColumn(metadata,entity,"majorId","nganh_noi_bo_id","bigint",true);
-            assertColumn(metadata,entity,"cohortCode","ma_khoa_snapshot","nvarchar(128)",true);
-            assertColumn(metadata,entity,"majorCode","ma_nganh_snapshot","nvarchar(128)",true);
-            assertColumn(metadata,entity,"majorName","ten_nganh_snapshot","nvarchar(512)",true);
-            assertColumn(metadata,entity,"studentCount","so_sv_nguon","int",false);
+    @Test
+    void mapsRequiredGroupIdentityAndSavedMembershipRevision() {
+        withMapping(NhomPhamVi.class, "kkht_nhom_pham_vi", (metadata, entity) -> {
+            assertColumn(metadata, entity, "phamViId", "pham_vi_id", "bigint", false);
+            assertColumn(metadata, entity, "groupId", "nhom_ctdt_id", "bigint", false);
+            assertColumn(metadata, entity, "membershipRevision", "phien_thanh_vien", "int", false);
+            assertColumn(metadata, entity, "groupName", "ten_nhom_snapshot", "nvarchar(256)", false);
+            assertColumn(metadata, entity, "cohortId", "khoa_hoc_id", "bigint", true);
+            assertColumn(metadata, entity, "cohortCode", "ma_khoa_snapshot", "nvarchar(128)", true);
+            assertColumn(metadata, entity, "admissionYear", "nam_tuyen_sinh_snapshot", "int", true);
         });
     }
 
-    @Test void HB04_057_mapsScopeFormatWithoutChangingTheLegacyRevision() {
-        withMapping("pbl6.ctsv.hocbong.kkht.phamvi.entity.PhienPhamViDotXet","kkht_pham_vi_dot",(metadata,entity)->{
-            assertThat(entity.getProperties()).extracting(org.hibernate.mapping.Property::getName)
-                    .contains("formatVersion");
-            assertColumn(metadata,entity,"formatVersion","dinh_dang_pham_vi","tinyint",false);
-            assertColumn(metadata,entity,"revision","phien_ban","int",false);
+    @Test
+    void HB04_057_mapsScopeRevisionAndBothSourceFingerprints() {
+        withMapping(PhienPhamViDotXet.class, "kkht_pham_vi_dot", (metadata, entity) -> {
+            assertColumn(metadata, entity, "dotXetId", "dot_xet_id", "bigint", false);
+            assertColumn(metadata, entity, "revision", "phien_ban", "int", false);
+            assertColumn(metadata, entity, "mode", "cach_chon", "nvarchar(16)", false);
+            assertColumn(metadata, entity, "catalogRevision", "phien_nguon", "varchar(43)", false);
+            assertColumn(metadata, entity, "membershipRevision", "phien_thanh_vien_nguon", "varchar(43)", true);
+            assertColumn(metadata, entity, "createdBy", "tao_boi", "bigint", false);
+            assertColumn(metadata, entity, "createdAt", "tao_luc", "datetimeoffset(7)", false);
+            assertThat(entity.getTable().getColumns()).extracting(org.hibernate.mapping.Column::getName)
+                    .doesNotContain("dinh_dang_pham_vi");
         });
     }
 
-    @Test void HB04_058_mapsNationalMajorProgramAndUnicodeLabelsAsScalarFields() {
-        withMapping("pbl6.ctsv.hocbong.kkht.phamvi.entity.NhomPhamVi","kkht_nhom_pham_vi",(metadata,entity)->{
-            assertThat(entity.getProperties()).extracting(org.hibernate.mapping.Property::getName)
-                    .contains("formatVersion","nationalMajorId","programId","programCode","programName");
-            assertColumn(metadata,entity,"formatVersion","dinh_dang_pham_vi","tinyint",false);
-            assertColumn(metadata,entity,"nationalMajorId","nganh_quoc_gia_id","bigint",true);
-            assertColumn(metadata,entity,"programId","chuong_trinh_dao_tao_id","bigint",true);
-            assertColumn(metadata,entity,"programCode","ma_ctdt_snapshot","nvarchar(128)",true);
-            assertColumn(metadata,entity,"programName","ten_ctdt_snapshot","nvarchar(512)",true);
+    @Test
+    void HB04_058_mapsNationalMajorFacultyAndProgrammeSnapshotAfterV93() {
+        withMapping(NhomPhamVi.class, "kkht_nhom_pham_vi", (metadata, entity) -> {
+            assertColumn(metadata, entity, "nationalMajorId", "nganh_quoc_gia_id", "bigint", true);
+            assertColumn(metadata, entity, "nationalMajorCode", "ma_nganh_quoc_gia_snapshot", "nvarchar(128)", true);
+            assertColumn(metadata, entity, "nationalMajorName", "ten_nganh_quoc_gia_snapshot", "nvarchar(512)", true);
+            assertColumn(metadata, entity, "facultyId", "don_vi_id", "bigint", true);
+            assertColumn(metadata, entity, "facultyCode", "ma_don_vi_snapshot", "nvarchar(128)", true);
+            assertColumn(metadata, entity, "facultyName", "ten_don_vi_snapshot", "nvarchar(512)", true);
+            assertColumn(metadata, entity, "programmesJson", "ctdt_json", "nvarchar(max)", true);
+            assertThat(entity.getTable().getColumns()).extracting(org.hibernate.mapping.Column::getName)
+                    .doesNotContain("dinh_dang_pham_vi", "nganh_noi_bo_id", "chuong_trinh_dao_tao_id",
+                            "ma_nganh_snapshot", "ten_nganh_snapshot", "ma_ctdt_snapshot", "ten_ctdt_snapshot",
+                            "loai_ctdt_snapshot", "hoc_ky_bat_dau_ctdt_id", "ma_ky_bat_dau_ctdt_snapshot", "so_sv_nguon");
         });
     }
 
     @Test
     void mapsAuditActorAndRoleWithUnicodeSnapshotsAndNativeCorrelation() {
-        withMapping("NhatKyHocBong", "hb_nhat_ky", (metadata, entity) -> {
+        withMapping(NhatKyHocBong.class, "hb_nhat_ky", (metadata, entity) -> {
             assertColumn(metadata, entity, "userId", "nguoi_dung_id", "bigint", false);
             assertColumn(metadata, entity, "roleId", "vai_tro_id", "bigint", false);
             assertColumn(metadata, entity, "objectType", "loai_doi_tuong", "nvarchar(128)", false);
@@ -122,14 +126,7 @@ class HocBongPersistenceMappingTest {
         });
     }
 
-    private static void withMapping(String className, String tableName, MappingAssertions assertions) {
-        Class<?> type;
-        try {
-            type = Class.forName(className.contains(".")?className:MAPPINGS.get(className));
-        } catch (ClassNotFoundException e) {
-            throw new AssertionError("Missing T01 mapping for dbo." + tableName, e);
-        }
-
+    private static void withMapping(Class<?> type, String tableName, MappingAssertions assertions) {
         var registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.dialect", "org.hibernate.dialect.SQLServerDialect")
                 .applySetting("hibernate.boot.allow_jdbc_metadata_access", false)

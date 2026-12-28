@@ -111,3 +111,17 @@ adb -s $serial reverse --remove "tcp:$bePort"
 ```
 
 Khi bàn giao, giữ `package-lock.json`, mã nguồn, tài nguyên, công cụ và test trong Git. Không đưa APK, thư mục build, `node_modules`, cấu hình cá nhân, chứng thư hoặc khóa ký vào Git.
+
+## APK Deploy D6 cho Android ARM64
+
+Chạy PowerShell 7.4+ từ thư mục mobile trên máy D5 đã có JDK 21, Android SDK, cache npm và Gradle 9.4.1. Quy trình dùng thư mục mới ngoài Git. Chọn tên khác theo mẫu dưới đây khi build lại.
+
+```powershell
+$build='D:\ctsv-d6-build'
+./tools/build-deploy.ps1 -BuildRoot $build
+./tools/sign-deploy.ps1 -BuildRoot $build
+```
+
+Lần đầu khi đã có phê duyệt tạo khóa riêng, thêm `-CreateSigningKey` vào lệnh ký. Giữ thư mục `D:\PBL6-Deployment\d6-signing` ngoài Git, giới hạn quyền đọc cho tài khoản tạo khóa. Các lần sau dùng lại khóa. Chỉ chuyển tệp `ctsv-d6-arm64.apk` trong thư mục build khi có quyền.
+
+Biến thể `vn.dut.ctsv.mobile.deploy` đóng gói bundle và chứng thư CA công khai từ D5. API và Origin cùng dùng `https://ctsv.home.arpa`. Khi thay CA cần build lại. Tên này hiện chỉ phân giải trong mạng máy khách Docker. Kiểm trên điện thoại thật cần DNS, truy cập HTTPS từ LAN và phê duyệt riêng. Không dùng Metro hay ADB reverse cho phép kiểm đó.

@@ -1,0 +1,95 @@
+name: ${DEPLOY_PROJECT:?distinct project required}
+services:
+  ctsv-web:
+    image: ${WEB_IMAGE:?web image required}
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 256m
+    environment:
+      WEB_HOST: ${WEB_HOST:?HTTPS hostname required}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [web]
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ctsv-api:
+    image: ${CTSV_IMAGE:?CTSV image required}
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 2560m
+    env_file:
+      - path: ${RUNTIME_ROOT:?runtime directory required}/ctsv.env
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: deploy
+      SERVER_PORT: "8080"
+      SPRING_DATASOURCE_URL: "jdbc:sqlserver://${SQL_HOST:?SQL hostname required}:1433;databaseName=ctsv_demo;encrypt=true;trustServerCertificate=false;trustStore=/run/ctsv/sql-trust.p12;trustStoreType=PKCS12"
+      CTSV_AUTH_ENABLED: "true"
+      CTSV_AUTH_LOGINRATELIMITENABLED: "true"
+      CTSV_AUTH_AUDIENCE: ctsv
+      CTSV_AUTH_TRUSTEDSOURCES: ${SOURCE_CODE:?logical source required}
+      CTSV_AUTH_SIGNINGKID: demo
+      CTSV_AUTH_PRIVATEKEY: /run/ctsv/jwt-private.pem
+      CTSV_AUTH_PUBLICKEYS_DEMO: /run/ctsv/jwt-public.pem
+      CTSV_AUTH_ISSUER: ${AUTH_ISSUER:?issuer required}
+      CTSV_AUTH_ORIGINS: https://${WEB_HOST:?HTTPS hostname required}
+      CTSV_AUTH_BOOTSTRAPENABLED: "false"
+      CTSV_FOUNDATION_ENABLED: "true"
+      FOUNDATION_RESOURCES_ENABLED: "false"
+      CTSV_SYNC_ENABLED: "false"
+      CTSV_SYNC_AUTHORITATIVESOURCECODE: ${SOURCE_CODE:?logical source required}
+      CTSV_FILES_RECONCILIATION_ENABLED: "false"
+      CTSV_HOCBONG_SIGNING_WORKER_ENABLED: "false"
+      CTSV_MGHP_PUBLICATION_WORKER_ENABLED: "false"
+      CTSV_MGHP_SIGNING_WORKER_ENABLED: "false"
+      CTSV_MGHP_SIGNING_SUPPORT_MONITOR_ENABLED: "false"
+      CTSV_SHCN_SIGNING_ENABLED: "false"
+      CTSV_DRL_SIGNING_CHECKPOINTDIRECTORY: /state/drl
+      CTSV_HOCBONG_SIGNING_CHECKPOINTDIRECTORY: /state/hocbong
+      CTSV_MGHP_SIGNING_RESULTSPOOLDIR: /state/mghp
+    networks: [web, data]
+    volumes:
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sql-trust.p12
+        target: /run/ctsv/sql-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/jwt-private.pem
+        target: /run/ctsv/jwt-private.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/jwt-public.pem
+        target: /run/ctsv/jwt-public.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - drl-state:/state/drl
+      - hocbong-state:/state/hocbong
+      - mghp-state:/state/mghp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  web: {}
+  data: {}
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  drl-state: {}
+  hocbong-state: {}
+  mghp-state: {}

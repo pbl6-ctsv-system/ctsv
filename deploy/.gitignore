@@ -1,0 +1,8 @@
+*.env
+*.env.*
+!.env.example
+*.crt
+*.p12
+*.pem
+*.key
+runtime/

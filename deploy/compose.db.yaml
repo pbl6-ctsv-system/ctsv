@@ -1,0 +1,64 @@
+name: ${DEPLOY_PROJECT:?distinct project required}
+services:
+  sqlserver:
+    image: ${SQL_IMAGE:?SQL image required}
+    platform: linux/amd64
+    hostname: sqlserver
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 4g
+    env_file:
+      - path: ${RUNTIME_ROOT:?runtime directory required}/sqlserver.env
+        format: raw
+    environment:
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: "3072"
+      MSSQL_COLLATION: ${SQL_INSTANCE_COLLATION:-Vietnamese_100_CI_AS_SC}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          SSL_CERT_FILE=/run/ctsv/sql-ca.crt SQLCMDPASSWORD="$${MSSQL_SA_PASSWORD}"
+          /opt/mssql-tools18/bin/sqlcmd -S tcp:sqlserver,1433 -U sa
+          -N -b -l 3 -t 3 -Q "SET NOCOUNT ON; SELECT 1" >/dev/null 2>&1
+      timeout: 8s
+      start_period: 45s
+      interval: 10s
+      retries: 12
+    networks: [data]
+    volumes:
+      - sql-data:/var/opt/mssql
+      - type: bind
+        source: ./sql/mssql.conf
+        target: /var/opt/mssql/mssql.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sql-ca.crt
+        target: /run/ctsv/sql-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sqlserver.crt
+        target: /run/ctsv/sqlserver.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sqlserver.key
+        target: /run/ctsv/sqlserver.key
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  data: {}
+volumes:
+  sql-data: {}

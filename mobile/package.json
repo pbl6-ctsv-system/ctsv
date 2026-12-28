@@ -23,5 +23,10 @@
     "ios": "expo run:ios",
     "web": "expo start --web"
   },
+  "overrides": {
+    "@expo/fingerprint@0.22.0": {
+      "minimatch": "11.0.28"
+    }
+  },
   "private": true
 }

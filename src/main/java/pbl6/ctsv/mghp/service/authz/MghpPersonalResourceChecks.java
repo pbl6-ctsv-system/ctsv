@@ -18,7 +18,7 @@ public final class MghpPersonalResourceChecks {
 
     private final MghpFiles files;
 
-    public MghpPersonalResourceChecks(MghpOwnershipRepository mghpOwnershipRepository, MghpFiles files) {
+    public MghpPersonalResourceChecks(MghpOwnershipRepository mghpOwnershipRepository, @org.springframework.lang.Nullable MghpFiles files) {
         this.mghpOwnershipRepository = mghpOwnershipRepository;
         this.files = files;
     }
@@ -26,6 +26,9 @@ public final class MghpPersonalResourceChecks {
     public ResourceAccess requireOwnership(OwnershipRequest request, UserIdentity actor) {
         long student = actor.studentId();
         String key = request.handlerKey();
+        if (files == null && key.startsWith("MghpFileController.")) {
+            throw new AuthorizationFailure(403, "PERMISSION_DENIED", "NONE");
+        }
         return switch (key) {
             case "ApplicationController.detail", "ApplicationController.resubmit", "ApplicationController.withdraw" ->
                 mghpOwnershipRepository.application(id(request, "idHoSo"), student);

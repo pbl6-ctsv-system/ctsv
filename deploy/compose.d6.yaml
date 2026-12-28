@@ -1,0 +1,17 @@
+# Add only after compose.d5.yaml on D2 Integration with the provider stopped.
+services:
+  ctsv-api:
+    image: ctsv-d6/ctsv:local
+    restart: "no"
+    environment:
+      CTSV_SHCN_PERSISTENCE_ENABLED: "true"
+      CTSV_SHCN_PHANCONGKHOA_SOURCECODE: SIMULATED
+      CTSV_SHCN_PHAN_CONG_KHOA_SOURCE_CODE: SIMULATED
+      CTSV_SHCN_PHANCONGKHOA_STAFFMAPPINGVERIFIED: "true"
+      CTSV_DEPLOY_SHCNSECRETARYUNTIL: ${D6_SECRETARY_UNTIL:?Temporary D6 duty expiry required}
+      CTSV_MGHP_CONFIGURATION_ENABLED: "true"
+      CTSV_MGHP_APPLICATIONS_ENABLED: "true"
+      CTSV_MGHP_SIGNING_ENABLED: "false"
+      CTSV_MGHP_PUBLICATION_WORKER_ENABLED: "false"
+      CTSV_MGHP_SIGNING_WORKER_ENABLED: "false"
+      CTSV_MGHP_SIGNING_SUPPORT_MONITOR_ENABLED: "false"

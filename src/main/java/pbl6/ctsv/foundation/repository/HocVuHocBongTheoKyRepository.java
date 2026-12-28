@@ -70,8 +70,13 @@ public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
         var args = new ArrayList<Object>(selected);
         args.add(hocKyId);
         var currentProgrammes=new HashMap<Long,Long>();
-        var students=jdbc.query(cte+"SELECT x.sinh_vien_id AS candidate_id,s.chuong_trinh_hien_tai_id,s.id,s.mssv,s.ho_ten,s.dang_hien_dien_nguon"+metadataColumns("s")+" FROM selected x LEFT JOIN dbo.sinh_vien s WITH(HOLDLOCK) ON x.sinh_vien_id=s.id ORDER BY x.sinh_vien_id",
-            (r,n)->{long candidate=r.getLong("candidate_id");currentProgrammes.put(candidate,(Long)r.getObject("chuong_trinh_hien_tai_id"));return new SinhVien(candidate,r.getString("mssv"),r.getString("ho_ten"),r.getBoolean("dang_hien_dien_nguon"),r.getObject("id")==null?null:metadata(r,"sinh_vien"));},selected.toArray());
+        String currentColumn = warnings ? ",s.chuong_trinh_hien_tai_id" : "";
+        var students=jdbc.query(cte+"SELECT x.sinh_vien_id AS candidate_id"+currentColumn+",s.id,s.mssv,s.ho_ten,s.dang_hien_dien_nguon"+metadataColumns("s")+" FROM selected x LEFT JOIN dbo.sinh_vien s WITH(HOLDLOCK) ON x.sinh_vien_id=s.id ORDER BY x.sinh_vien_id",
+            (r,n)->{
+                long candidate = r.getLong("candidate_id");
+                if (warnings) currentProgrammes.put(candidate, (Long) r.getObject("chuong_trinh_hien_tai_id"));
+                return new SinhVien(candidate,r.getString("mssv"),r.getString("ho_ten"),r.getBoolean("dang_hien_dien_nguon"),r.getObject("id")==null?null:metadata(r,"sinh_vien"));
+            },selected.toArray());
         var academic=jdbc.query(cte+"SELECT h.id,h.sinh_vien_id,h.chuong_trinh_dao_tao_id,h.diem_tb_hoc_bong,h.diem_ren_luyen_nguon,h.dot_dong_bo_id,h.du_dieu_kien_tot_nghiep"+metadataColumns("h")+" FROM dbo.du_lieu_hoc_vu_dong_bo h WITH(HOLDLOCK) JOIN selected x ON x.sinh_vien_id=h.sinh_vien_id WHERE h.hoc_ky_id=? AND h.dang_hien_dien_nguon=1 ORDER BY h.id",
             (r,n)->new HocVu(new HocVuHocBongSource.HocVu(r.getLong("id"),r.getLong("sinh_vien_id"),(Long)r.getObject("chuong_trinh_dao_tao_id"),r.getBigDecimal("diem_tb_hoc_bong"),r.getString("diem_ren_luyen_nguon"),(Long)r.getObject("dot_dong_bo_id"),metadata(r,"du_lieu_hoc_vu_dong_bo")),(Boolean)r.getObject("du_dieu_kien_tot_nghiep")),args.toArray());
         List<ThanhVien> roster = academic.stream()

@@ -1,0 +1,56 @@
+package pbl6.ctsv.deploy.modules;
+
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+
+import java.util.List;
+
+/** Refuse inherited launch flags before any scheduled job or lifecycle bean can start. */
+@Configuration(proxyBeanMethods = false)
+@Profile("deploy")
+public class DeployWorkerPolicy {
+    private static final List<String> DISABLED = List.of(
+            "ctsv.hocbong.run.worker.enabled", "ctsv.hocbong.signing.worker.enabled",
+            "ctsv.files.cloudinary.enabled", "ctsv.files.reconciliation.enabled",
+            "ca-dut.enabled", "ctsv.shcn.signing.enabled",
+            "ctsv.mghp.signing.enabled", "ctsv.mghp.signing.worker.enabled",
+            "ctsv.mghp.publication.worker.enabled"
+    );
+
+    @Bean
+    static BeanFactoryPostProcessor deployWorkerGuard(Environment environment) {
+        return factory -> {
+            String demo = environment.getProperty("ctsv.deploy.demofiles", "false");
+            if (!("false".equalsIgnoreCase(demo) || "true".equalsIgnoreCase(demo))
+                    || !demo.equalsIgnoreCase(environment.getProperty("ctsv.files.enabled"))
+                    || ("true".equalsIgnoreCase(demo)
+                        && (!"ctsv-d2-integration".equals(environment.getProperty("ctsv.deploy.project"))
+                        || !environment.getProperty("spring.datasource.url", "")
+                                .startsWith("jdbc:sqlserver://sqlserver:1433;")))) {
+                throw new IllegalStateException("ctsv.files.enabled requires explicit D2 Integration demo storage");
+            }
+            String persistence = environment.getProperty("ctsv.shcn.persistence.enabled");
+            if (!"false".equalsIgnoreCase(persistence)) {
+                if (!"true".equalsIgnoreCase(persistence) || !"true".equalsIgnoreCase(demo)
+                        || !"SIMULATED".equals(environment.getProperty("ctsv.shcn.phan-cong-khoa.source-code"))
+                        || !"https://issuer.ctsv.home.arpa".equals(environment.getProperty("ctsv.auth.issuer"))
+                        || environment.getProperty("ctsv.shcn.secretary.dev.enabled", Boolean.class, false)) {
+                    throw new IllegalStateException("ctsv.shcn.persistence.enabled requires D2 Integration simulation");
+                }
+                var until = java.time.Instant.parse(environment.getRequiredProperty("ctsv.deploy.shcnsecretaryuntil"));
+                var now = java.time.Instant.now();
+                if (!until.isAfter(now) || until.isAfter(now.plusSeconds(3600))) {
+                    throw new IllegalStateException("D6 secretary duty must expire within one hour");
+                }
+            }
+            for (String key : DISABLED) {
+                if (!"false".equalsIgnoreCase(environment.getProperty(key))) {
+                    throw new IllegalStateException("Deploy requires " + key + "=false");
+                }
+            }
+        };
+    }
+}

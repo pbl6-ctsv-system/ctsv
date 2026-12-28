@@ -31,6 +31,8 @@ class ToHopDaNgungTest {
         context.registerBean(AuthAccess.class,()->mock(AuthAccess.class));context.registerBean(FoundationAccess.class,()->mock(FoundationAccess.class));context.registerBean(FoundationRoleAccess.class,()->mock(FoundationRoleAccess.class));
         context.registerBean(AcademicSemesterSource.class,()->mock(AcademicSemesterSource.class));context.registerBean(ScholarshipScopeSource.class,()->mock(ScholarshipScopeSource.class));
         context.registerBean(NhomCtdtDanhMucSource.class,()->mock(NhomCtdtDanhMucSource.class));
+        context.registerBean(StudentClassSource.class, () -> mock(StudentClassSource.class));
+        context.registerBean(StudentAcademicSource.class, () -> mock(StudentAcademicSource.class));
         context.registerBean(FoundationAuthzPort.class,()->pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port());
         context.registerBean(HocVuHocBongTheoKySource.class,()->mock(HocVuHocBongTheoKySource.class));
         var scanner=new org.springframework.context.annotation.ClassPathBeanDefinitionScanner(context);

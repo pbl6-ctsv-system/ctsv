@@ -26,7 +26,7 @@ class SponsoredApplicationBeanRegistrationTest {
         // The test exercises scan/registration, without boot auto-configuration or test @Configurations.
         scanner.addExcludeFilter(new AssignableTypeFilter(CtsvApplication.class));
         assertThatCode(()->scanner.scan("pbl6.ctsv")).doesNotThrowAnyException();
-        assertThat(registry.getBeanDefinition("applicationController").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.controller.intake.ApplicationController");
+        assertThat(registry.getBeanDefinition("mghpApplicationController").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.controller.intake.ApplicationController");
         assertThat(registry.getBeanDefinition("hbttApplicationController").getBeanClassName()).isEqualTo(ApplicationController.class.getName());
         assertThat(registry.getBeanDefinition("hbttReviewController").getBeanClassName()).isEqualTo(pbl6.ctsv.hocbong.sponsorship.review.ReviewController.class.getName());
     }
@@ -37,7 +37,7 @@ class SponsoredApplicationBeanRegistrationTest {
             var parser=new ConfigurationClassPostProcessor();parser.setEnvironment(environment);
             assertThatCode(()->parser.postProcessBeanDefinitionRegistry(context)).doesNotThrowAnyException();
             for(String name:List.of("hbttApplicationRepository","hbttApplicationService","hbttSupplementRepository","hbttSupplementService","hbttReviewRepository","hbttReviewService"))assertThat(context.containsBeanDefinition(name)).as(name).isTrue();
-            assertThat(context.getBeanDefinition("applicationService").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.service.intake.ApplicationService");
+            assertThat(context.getBeanDefinition("mghpApplicationService").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.service.intake.ApplicationService");
             assertThat(context.getBeanDefinition("supplementService").getBeanClassName()).isEqualTo("pbl6.ctsv.mghp.service.intake.SupplementService");
             assertThat(context.isActive()).isFalse();
         }

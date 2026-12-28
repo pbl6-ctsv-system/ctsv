@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pbl6.ctsv.auth.AuthAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource.Page;
@@ -45,6 +46,7 @@ class FoundationReadPortsTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
         .withUserConfiguration(FoundationConfiguration.class)
         .withBean(AuthAccess.class, () -> mock(AuthAccess.class))
+        .withBean(FoundationAuthzPort.class, () -> mock(FoundationAuthzPort.class))
         .withBean(JdbcTemplate.class, () -> jdbc)
         .withBean(EntityManager.class, () -> em)
         .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
@@ -218,10 +220,11 @@ class FoundationReadPortsTest {
         when(row.getString("trang_thai_xac_minh_moc")).thenReturn("verified");
         when(row.getBoolean("dang_hien_dien_nguon")).thenReturn(true);
         when(row.getBytes("phien_ban")).thenReturn(new byte[] {0, 0, 0, 0, 0, 0, 0, 6});
-        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Semester>>any(), eq(23L)))
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Semester>>any(), eq("[23]")))
             .thenAnswer(invocation -> {
                 assertThat(invocation.<String>getArgument(0))
-                    .contains("dbo.hoc_ky WITH(UPDLOCK,HOLDLOCK)", "WHERE id=?")
+                    .contains("dbo.hoc_ky WITH(UPDLOCK,HOLDLOCK)",
+                        "WHERE id IN (SELECT id FROM OPENJSON(?) WITH(id bigint '$'))")
                     .doesNotContain("so_thu_tu", "*");
                 RowMapper<Semester> mapper = invocation.getArgument(1);
                 return List.of(mapper.mapRow(row, 0));
@@ -244,7 +247,9 @@ class FoundationReadPortsTest {
         });
         var order = inOrder(em, jdbc);
         order.verify(em).flush();
-        order.verify(jdbc).query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Semester>>any(), eq(23L));
+        order.verify(jdbc).query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Semester>>any(), eq("[23]"));
+        order.verify(em).flush();
+        order.verify(jdbc).query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Semester>>any(), eq("[999]"));
     }
 
     @Test

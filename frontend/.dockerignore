@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!tools/pdfjs-assets.mjs
+!src/shared/assets/dut-logo.png
+!src/**/*.ts
+!src/**/*.tsx
+!src/**/*.css
+!src/**/*.mjs
+!src/**/*.mts

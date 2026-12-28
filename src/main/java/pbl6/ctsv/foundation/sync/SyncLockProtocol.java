@@ -72,11 +72,23 @@ public final class SyncLockProtocol {
 
     public static void verifyDedicatedTarget(Connection connection, String expectedDatabase, String expectedInstance)
             throws SQLException {
+        boolean demo = "default@sqlserver".equals(expectedInstance);
+        String sql = demo ? """
+                SELECT DB_NAME(), SERVERPROPERTY('InstanceName'), CONVERT(sysname,SERVERPROPERTY('MachineName')),
+                    CONVERT(sysname,SERVERPROPERTY('ServerName')), @@SERVICENAME,
+                    (SELECT CONVERT(sysname,value) FROM sys.extended_properties WHERE class=0 AND name=N'D2Synthetic'),
+                    ORIGINAL_LOGIN()
+                """ : "SELECT DB_NAME(), CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName'))";
         try (var s = connection.createStatement();
-             var r = s.executeQuery("SELECT DB_NAME(), CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName'))")) {
+             var r = s.executeQuery(sql)) {
             if (!r.next()
                     || !expectedDatabase.equals(r.getString(1))
-                    || !expectedInstance.equalsIgnoreCase(r.getString(2))) {
+                    || expectedInstance == null || expectedInstance.isBlank()
+                    || (demo ? !("ctsv_demo".equals(expectedDatabase) && r.getString(2) == null
+                            && "sqlserver".equals(r.getString(3)) && "sqlserver".equals(r.getString(4))
+                            && "MSSQLSERVER".equals(r.getString(5)) && "ctsv_demo".equals(r.getString(6))
+                            && "ctsv_runtime".equals(r.getString(7)))
+                            : !expectedInstance.equalsIgnoreCase(r.getString(2)))) {
                 throw new IllegalStateException("Unexpected sync database target");
             }
         }

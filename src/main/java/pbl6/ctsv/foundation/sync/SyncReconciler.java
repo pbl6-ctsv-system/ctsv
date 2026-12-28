@@ -33,7 +33,15 @@ public final class SyncReconciler {
     /** Executes reconciliation inside its own dedicated short transaction under Tier 1 dispatch lock. */
     public ReconcileSummary reconcileStandalone(DataSource dataSource, long sourceId, String trigger)
             throws SQLException {
+        return reconcileStandalone(dataSource, sourceId, trigger, null);
+    }
+
+    ReconcileSummary reconcileStandalone(DataSource dataSource, long sourceId, String trigger,
+            SyncOrchestratorProperties properties) throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
+            if (properties != null && "default@sqlserver".equals(properties.expectedInstance())) {
+                SyncLockProtocol.verifyDedicatedTarget(connection, properties.expectedDatabase(), properties.expectedInstance());
+            }
             boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {

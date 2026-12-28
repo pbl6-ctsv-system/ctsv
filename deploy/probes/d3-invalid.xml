@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.1">
+    <!-- Explicitly mismatched mapping for a read-only validation failure. -->
+    <entity class="pbl6.ctsv.hocbong.kkht.phamvi.entity.NhomPhamVi">
+        <table name="d3_missing_table" schema="dbo"/>
+    </entity>
+</entity-mappings>

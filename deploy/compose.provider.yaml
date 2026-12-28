@@ -1,0 +1,49 @@
+services:
+  daotao-api:
+    image: ${DAOTAO_IMAGE:?provider image required}
+    profiles: [sync]
+    restart: "no"
+    cpus: 1.5
+    mem_limit: 1536m
+    env_file:
+      - path: ${RUNTIME_ROOT:?runtime directory required}/daotao.env
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: deploy
+      SPRING_DATASOURCE_URL: "jdbc:sqlserver://sqlserver:1433;databaseName=sis_demo;encrypt=true;trustServerCertificate=false;trustStore=/run/ctsv/sql-trust.p12;trustStoreType=PKCS12"
+      SERVER_PORT: "9443"
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: file:/run/ctsv/daotao-api.crt
+      SERVER_SSL_CERTIFICATEPRIVATEKEY: file:/run/ctsv/daotao-api.key
+      CT26_ENABLED: "true"
+      SIS_SOURCE_EPOCH: ${SIS_SOURCE_EPOCH:?stable source UUID required}
+      SIS_CT26_SPOOLDIRECTORY: /state/spool
+    networks: [data]
+    volumes:
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sql-trust.p12
+        target: /run/ctsv/sql-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/daotao-api.crt
+        target: /run/ctsv/daotao-api.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/daotao-api.key
+        target: /run/ctsv/daotao-api.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - provider-spool:/state/spool
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  provider-spool: {}

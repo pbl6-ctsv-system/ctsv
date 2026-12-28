@@ -1,0 +1,9 @@
+# D3 only. Recreate the service without this overlay immediately after bootstrap.
+services:
+  ctsv-api:
+    restart: "no"
+    environment:
+      CTSV_AUTH_BOOTSTRAPENABLED: "true"
+    env_file:
+      - path: ${RUNTIME_ROOT:?runtime directory required}/admin.env
+        format: raw

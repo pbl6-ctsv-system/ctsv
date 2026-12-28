@@ -82,6 +82,7 @@ class AuthConfiguration {
         return registration;
     }
     @Bean
+    @Profile("!deploy")
     @ConditionalOnProperty(name="ctsv.auth.bootstrap-enabled",havingValue="true")
     ApplicationRunner authBootstrap(AuthAdministration admin,Environment env){
         return args->admin.bootstrap(env.getRequiredProperty("CTSV_AUTH_BOOTSTRAP_USERNAME"),env.getRequiredProperty("CTSV_AUTH_BOOTSTRAP_PASSWORD"));

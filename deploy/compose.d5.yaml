@@ -1,0 +1,37 @@
+# Local D2 Integration only. No LAN listener or public ACME.
+services:
+  ctsv-web:
+    image: ctsv-d5/web:local
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    networks: !override
+      proxy:
+        ipv4_address: 172.30.55.2
+      clients:
+        aliases: [ctsv.home.arpa]
+    volumes:
+      - type: bind
+        source: ./caddy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+  ctsv-api:
+    image: ctsv-d5/ctsv:local
+    networks: !override [proxy, data]
+    environment:
+      CTSV_DEPLOY_PROXY_IP: 172.30.55.2
+      CTSV_DEPLOY_PROJECT: ${DEPLOY_PROJECT:?D2 Integration required}
+      CTSV_DEPLOY_DEMOFILES: "true"
+      CTSV_FILES_ENABLED: "true"
+    volumes:
+      - demo-files:/state/demo-files
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.55.0/28
+  clients: {}
+volumes:
+  demo-files: {}

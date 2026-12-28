@@ -1,0 +1,25 @@
+# Integration only. The provider can stop without restarting CTSV.
+services:
+  ctsv-api:
+    environment:
+      CTSV_SYNC_ENABLED: "true"
+      CTSV_SYNC_BASEURL: https://daotao-api:9443
+      CTSV_SYNC_EXPECTEDDATABASE: ctsv_demo
+    env_file:
+      - path: ${RUNTIME_ROOT:?runtime directory required}/sync.env
+        format: raw
+    volumes:
+      - type: bind
+        source: ${RUNTIME_ROOT:?runtime directory required}/sis-trust.p12
+        target: /run/ctsv/sis-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
+
+  daotao-api:
+    extends:
+      file: compose.provider.yaml
+      service: daotao-api
+
+volumes:
+  provider-spool: {}

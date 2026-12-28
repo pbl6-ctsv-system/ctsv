@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
-/** A bounded process-local limiter for the single CTSV backend. Use socket peer address. */
+/** A bounded process-local limiter for the single CTSV backend. */
 final class AuthLoginLimiter {
     private final boolean enabled;
     AuthLoginLimiter() { this(false); }

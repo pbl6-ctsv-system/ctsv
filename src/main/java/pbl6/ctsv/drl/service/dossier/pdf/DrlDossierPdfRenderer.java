@@ -193,7 +193,7 @@ public final class DrlDossierPdfRenderer {
         layout.paragraph("Mẫu số N = " + students.size() + " (toàn bộ sinh viên được xét trong lớp-đợt).");
         for (String note : input.distribution().stream().map(Distribution::roundingNote)
                 .filter(Objects::nonNull).distinct().toList()) {
-            layout.paragraph(note);
+            layout.paragraph(note, 10);
         }
         layout.heading("4. Nội dung trao đổi:");
         layout.paragraph(input.content());
@@ -210,7 +210,7 @@ public final class DrlDossierPdfRenderer {
         }
         layout.paragraph("Điểm rèn luyện (Điểm RL) và xếp loại theo kết quả lớp đã chốt.");
         layout.table(List.of("TT", "Số thẻ SV", "Họ và tên", "Lớp", "Điểm RL", "Xếp loại"),
-                new float[]{.07f, .15f, .27f, .23f, .14f, .14f}, rows);
+                new float[]{.07f, .15f, .24f, .26f, .14f, .14f}, rows);
         layout.paragraph("Tổng số sinh viên: " + students.size());
     }
 
@@ -332,7 +332,10 @@ public final class DrlDossierPdfRenderer {
 
         private void centeredAt(String value, Metrics font, float size, float x, float width, float baseline)
                 throws IOException {
-            text(value, font, size, x + (width - font.width(value, size)) / 2, baseline);
+            // The Linux fallback font can be wider than the fixed letterhead columns.
+            float measured = font.width(value, size);
+            float fitted = measured > width ? size * width / measured : size;
+            text(value, font, fitted, x + (width - font.width(value, fitted)) / 2, baseline);
         }
 
         private void headerLine(String value) throws IOException {
@@ -362,10 +365,14 @@ public final class DrlDossierPdfRenderer {
         }
 
         private void paragraph(String value) throws IOException {
-            for (var row : wrap(Objects.toString(value, ""), regular, SIZE, span)) {
-                ensure(LINE);
-                text(row, regular, SIZE, LEFT_MARGIN, y);
-                y -= LINE;
+            paragraph(value, SIZE);
+        }
+
+        private void paragraph(String value, float size) throws IOException {
+            for (var row : wrap(Objects.toString(value, ""), regular, size, span)) {
+                ensure(leading(size));
+                text(row, regular, size, LEFT_MARGIN, y);
+                y -= leading(size);
             }
             y -= 2;
         }
@@ -376,7 +383,7 @@ public final class DrlDossierPdfRenderer {
 
         private void attendanceTable(List<List<String>> rows) throws IOException {
             table(List.of("TT", "Họ và tên", "MSSV", "Có phép", "Không phép"),
-                    new float[]{.07f, .43f, .22f, .14f, .14f}, rows, true);
+                    new float[]{.07f, .40f, .20f, .15f, .18f}, rows, true);
         }
 
         private void table(List<String> headings, float[] weights, List<List<String>> rows, boolean attendance)

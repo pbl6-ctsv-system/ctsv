@@ -92,7 +92,26 @@ public class CtHttpClient implements AutoCloseable {
         timeout = Duration.ofSeconds(entry.deadlineSeconds() + 10);
         this.limit = limit;
         schema = CtSchema.forResource(resource);
-        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        var builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5));
+        if (URI.create("https://daotao-api:9443").equals(base)) {
+            builder.sslContext(integrationTls());
+        }
+        client = builder.build();
+    }
+
+    private static javax.net.ssl.SSLContext integrationTls() {
+        try {
+            var trust = java.security.KeyStore.getInstance(new java.io.File("/run/ctsv/sis-trust.p12"),
+                    System.getenv("CTSV_SYNC_TRUSTPASSWORD").toCharArray());
+            var managers = javax.net.ssl.TrustManagerFactory.getInstance(
+                    javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+            managers.init(trust);
+            var context = javax.net.ssl.SSLContext.getInstance("TLS");
+            context.init(null, managers.getTrustManagers(), null);
+            return context;
+        } catch (java.security.GeneralSecurityException | java.io.IOException ex) {
+            throw new IllegalStateException("Cannot load SIS truststore", ex);
+        }
     }
 
     public JsonNode full() {

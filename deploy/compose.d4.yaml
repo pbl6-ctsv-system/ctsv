@@ -1,0 +1,5 @@
+services:
+  daotao-api:
+    env_file: !override
+      - path: ${RUNTIME_ROOT:?runtime directory required}/provider-d4.env
+        format: raw

@@ -39,9 +39,9 @@ public class NhomPhamVi {
     @Nationalized
     @Column(name="ctdt_json",nullable=true,columnDefinition="nvarchar(max)")
     private String programmesJson;
-    @Column(name="nhom_ctdt_id") private Long groupId;
-    @Column(name="phien_thanh_vien") private Integer membershipRevision;
-    @Nationalized @Column(name="ten_nhom_snapshot",length=256) private String groupName;
+    @Column(name="nhom_ctdt_id", nullable=false) private Long groupId;
+    @Column(name="phien_thanh_vien", nullable=false) private Integer membershipRevision;
+    @Nationalized @Column(name="ten_nhom_snapshot", nullable=false, length=256) private String groupName;
     public Long getGroupId(){return groupId;} public void setGroupId(Long value){groupId=value;}
     public Integer getMembershipRevision(){return membershipRevision;} public void setMembershipRevision(Integer value){membershipRevision=value;}
     public String getGroupName(){return groupName;} public void setGroupName(String value){groupName=value;}

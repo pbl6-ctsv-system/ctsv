@@ -23,7 +23,8 @@ class NhomCtdtDanhMucRepositoryTest {
 
  @SuppressWarnings("unchecked")
  void catalogue() {
-  when(jdbc.query(anyString(),any(RowMapper.class))).thenAnswer(call->{
+  when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenAnswer(call->{
+   assertThat((Object[])call.getRawArguments()[2]).isEmpty();
    String sql=call.getArgument(0);
    if(!sql.contains("FROM dbo.don_vi "))return List.of();
    assertThat(sql).contains("dang_hien_dien_nguon=1","WITH(HOLDLOCK)")

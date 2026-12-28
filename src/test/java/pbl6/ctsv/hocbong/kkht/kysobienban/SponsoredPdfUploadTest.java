@@ -19,10 +19,19 @@ class SponsoredPdfUploadTest {
   var original=f.pdfs.get(900L);f.pdfs.put(901L,new ManagedFiles.Pdf(901,"SYN replacement.pdf",original.sha256(),original.bytes()));var info=new ManagedFiles.Info(901,11L,"SYN replacement.pdf",original.bytes().length,original.sha256(),true);
   String etag=service.read(f.caller(11),()->8L).etag();UUID key=UUID.randomUUID();
   when(jdbc.queryForList(startsWith("SELECT doi_tuong_id"),eq(11L),eq(key),eq(plan.event+".upload-intent"))).thenAnswer(i->f.events.stream().anyMatch(e->e.hanhDong().equals(plan.event+".upload-intent"))?List.of(Map.of("doi_tuong_id",8L,"etag",etag)):List.of());
-  when(f.files.upload(eq(KyBienBanService.SCOPE),eq(key),eq(11L),any())).thenAnswer(i->{MinutesSigningFixture.outside();assertThat(f.events).anyMatch(e->e.hanhDong().equals(plan.event+".upload-intent"));return new ManagedFiles.Uploaded(info,false);});
+  when(f.files.uploadOrRetryMissing(eq(KyBienBanService.SCOPE),eq(key),eq(11L),any())).thenAnswer(i->{
+   MinutesSigningFixture.outside();
+   assertThat(f.events).anyMatch(e->e.hanhDong().equals(plan.event+".upload-intent"));
+   return new ManagedFiles.Uploaded(info,false);
+  });
   when(f.files.operation(KyBienBanService.SCOPE,key,11)).thenReturn(new ManagedFiles.Operation(key,"committed",info));
   var command=new SponsoredSigningService.Upload(8,key,etag,mock(jakarta.servlet.http.HttpServletRequest.class));
   var result=service.upload(f.caller(11),()->command);assertThat(result.original().id()).isEqualTo("901");assertThat(result.etag()).isNotEqualTo(etag);
-  assertThat(service.bind(f.caller(11),()->command).original().id()).isEqualTo("901");verify(f.files,times(1)).upload(anyString(),any(),anyLong(),any());verify(repo,times(1)).bind(anyLong(),anyLong(),any(),anyString(),anyLong());verifyNoInteractions(f.ca);
+  assertThat(service.bind(f.caller(11),()->command).original().id()).isEqualTo("901");
+  verify(f.files,times(1)).uploadOrRetryMissing(anyString(),any(),anyLong(),any());
+  verify(f.files).uploadOrRetryMissing(KyBienBanService.SCOPE,key,11L,command.request());
+  verify(f.files,never()).upload(anyString(),any(),anyLong(),any());
+  verify(repo,times(1)).bind(anyLong(),anyLong(),any(),anyString(),anyLong());
+  verifyNoInteractions(f.ca);
  }
 }

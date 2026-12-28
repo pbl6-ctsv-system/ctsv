@@ -1,0 +1,118 @@
+package pbl6.ctsv.deploy;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.ConfigurationClassPostProcessor;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.io.support.ResourcePropertySource;
+import pbl6.ctsv.hocbong.kkht.xet.config.LanXetConfiguration;
+import pbl6.ctsv.hocbong.kkht.xet.service.LanXetWorker;
+
+import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.shared.files.PrivateFileStorage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.contains;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class DeployWorkerPolicyTest {
+    private final ApplicationContextRunner modules = new ApplicationContextRunner()
+            .withInitializer(context -> {
+                try {
+                    context.getEnvironment().getPropertySources().addLast(
+                            new ResourcePropertySource("classpath:application-deploy.properties"));
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+                context.getEnvironment().setActiveProfiles("deploy");
+                ((AnnotationConfigApplicationContext) context).scan("pbl6.ctsv.deploy.modules");
+            });
+
+    @Test
+    void deploymentDefaultsDoNotRequireExternalServices() {
+        modules.run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ctsv.hocbong.run.worker.enabled", "ctsv.hocbong.signing.worker.enabled",
+            "ctsv.files.enabled", "ctsv.files.cloudinary.enabled", "ctsv.files.reconciliation.enabled",
+            "ca-dut.enabled", "ctsv.shcn.persistence.enabled", "ctsv.shcn.signing.enabled",
+            "ctsv.mghp.signing.enabled", "ctsv.mghp.signing.worker.enabled",
+            "ctsv.mghp.publication.worker.enabled"
+    })
+    void deployRejectsInheritedWorkerAndExternalServiceFlags(String key) {
+        modules.withPropertyValues(key + "=true").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining(key);
+        });
+    }
+
+    @Test
+    void disabledReviewWorkerCannotPollRestoredJobs() {
+        assertThat(reviewWorkers(Map.of("ctsv.hocbong.run.worker.enabled", "false"))).isEmpty();
+    }
+
+    @Test
+    void existingNonDeployRunsStillRegisterReviewWorkerByDefault() {
+        assertThat(reviewWorkers(Map.of())).hasSize(1);
+    }
+
+    private ApplicationContextRunner demo(int marker) {
+        var jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(contains("D2Synthetic"), eq(Integer.class))).thenReturn(marker);
+        return modules.withBean(JdbcTemplate.class, () -> jdbc)
+                .withPropertyValues("ctsv.deploy.project=ctsv-d2-integration", "ctsv.deploy.demofiles=true",
+                        "ctsv.files.enabled=true", "spring.datasource.url=jdbc:sqlserver://sqlserver:1433;databaseName=ctsv_demo");
+    }
+
+    @Test
+    void onlyExplicitD6DemoCanRunShcnWithoutSigning() {
+        var d6 = demo(1).withPropertyValues("ctsv.shcn.persistence.enabled=true",
+                "ctsv.shcn.phan-cong-khoa.source-code=SIMULATED", "ctsv.auth.issuer=https://issuer.ctsv.home.arpa",
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(900));
+        d6.run(context -> assertThat(context).hasNotFailed());
+        for (var unsafe : new String[]{"ctsv.shcn.secretary.dev.enabled=true",
+                "ctsv.shcn.signing.enabled=true", "ctsv.deploy.shcnsecretaryuntil=",
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().minusSeconds(1),
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(7200),
+                "ctsv.auth.issuer=https://other.invalid", "ctsv.shcn.phan-cong-khoa.source-code=OTHER"}) {
+            d6.withPropertyValues(unsafe).run(context -> assertThat(context).hasFailed());
+        }
+    }
+
+    @Test
+    void demoRejectsUnmarkedDatabaseAndWrongTarget() {
+        demo(0).run(context -> assertThat(context).hasFailed());
+        demo(1).withPropertyValues("ctsv.deploy.project=standalone")
+                .run(context -> assertThat(context).hasFailed());
+        demo(1).withPropertyValues("spring.datasource.url=jdbc:sqlserver://other:1433;")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void demoAcceptsMarkedIntegrationOnly() {
+        demo(1).run(context -> assertThat(context).hasSingleBean(PrivateFileStorage.class));
+    }
+
+    private static String[] reviewWorkers(Map<String, Object> overrides) {
+        // Resolve conditions only. Refresh would start the very worker under test.
+        try (var context = new AnnotationConfigApplicationContext()) {
+            var env = context.getEnvironment();
+            env.getPropertySources().addFirst(new MapPropertySource("fixture",
+                    Map.of("ctsv.foundation.enabled", "true")));
+            env.getPropertySources().addFirst(new MapPropertySource("overrides", overrides));
+            context.register(LanXetConfiguration.class);
+            var config = new ConfigurationClassPostProcessor();
+            config.setEnvironment(env);
+            config.postProcessBeanDefinitionRegistry(context);
+            return context.getDefaultListableBeanFactory().getBeanNamesForType(LanXetWorker.class);
+        }
+    }
+}
