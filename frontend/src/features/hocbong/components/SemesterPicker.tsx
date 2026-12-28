@@ -40,12 +40,14 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
  },[floatingOptions,open,disabled]);
  const id=useId(),listId=id+'-options',hintId=id+'-hint',errorId=id+'-error';
  const [state,setState]=useState<State|null>(null);
+ const [composing,setComposing]=useState(false);
+ const typed=useRef(false);
  const query=input.trim();
  const key=JSON.stringify([query,page,revision,refresh]);
  const current=state?.key===key?state:null;
  const selectedId=value?.id;
  useEffect(()=>{
-  if(!open||disabled)return;
+  if(!open||disabled||composing)return;
   const abort=new AbortController();
   onBusy(true);setState(null);
   const timer=window.setTimeout(()=>{void listSemesters(client,{q:query,page,size:20},abort.signal).then(data=>{
@@ -55,9 +57,9 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
    if(abort.signal.aborted)return;
    if(error instanceof ApiError&&error.status===403)onForbidden();
    setState({key,data:null,error:error instanceof DOMException&&error.name==='TimeoutError'?'Tải học kỳ quá lâu. Vui lòng thử lại.':errorMessage(error)});
-  }).finally(()=>{if(!abort.signal.aborted)onBusy(false);});},query?300:0);
+  }).finally(()=>{if(!abort.signal.aborted)onBusy(false);});},typed.current&&query?300:0);
   return()=>{window.clearTimeout(timer);abort.abort();onBusy(false);};
- },[client,query,page,revision,refresh,key,onBusy,onForbidden,open,disabled]);
+ },[client,query,page,revision,refresh,key,onBusy,onForbidden,open,disabled,composing]);
  const data=current?.data;
  const pages=data?Math.max(1,Math.ceil(data.totalElements/data.size)):1;
  const active=data?.items.find(item=>item.id===activeId&&item.selectable);
@@ -68,7 +70,7 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
  useEffect(()=>{
   if(open&&activeId)listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({block:'nearest'});
  },[open,activeId]);
- function show(){if(!open){setInput('');setPage(0);setActiveId(null);setOpen(true);}}
+ function show(){if(!open){typed.current=false;setComposing(false);setInput('');setPage(0);setActiveId(null);setOpen(true);}}
  function select(item:Semester){
   if(disabled||!item.selectable)return;
   inputRef.current?.focus();setOpen(false);setInput('');setActiveId(null);onChange(item);
@@ -93,7 +95,7 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
    <input data-hb-search ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open&&!disabled} aria-controls={open&&!disabled?listId:undefined}
     aria-activedescendant={open&&active?optionId(active.id):undefined} aria-describedby={hintId} aria-invalid={!!error}
     autoComplete="off" value={open?input:value?semesterLabel(value):''} maxLength={256} placeholder="Nhập tên học kỳ"
-    onFocus={show} onClick={show} onChange={event=>{setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={navigate}/>
+    onFocus={show} onClick={show} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)} onChange={event=>{typed.current=true;setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&!composing)navigate(e);}}/>
    {open&&!disabled&&<div ref={popupRef} popover={floatingOptions?'manual':undefined} className={combo.dropdown}>
     {!current&&<p role="status" className={combo.message}>Đang tìm học kỳ…</p>}
     {current?.error&&<div className={combo.message}><Alert>{current.error}</Alert><Button icon="reload" variant="secondary" onClick={()=>{inputRef.current?.focus();setActiveId(null);setRevision(value=>value+1);}}>Thử lại tìm học kỳ</Button></div>}
@@ -109,8 +111,8 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
     {data&&pages>1&&<div className={combo.paging}>
      <span>Trang {data.page+1}/{pages}</span>
      <div className={combo.pagingActions}>
-      <Button icon="previous" variant="secondary" aria-label="Trang học kỳ trước" title="Trang học kỳ trước" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}/>
-      <Button icon="next" variant="secondary" aria-label="Trang học kỳ sau" title="Trang học kỳ sau" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}/>
+      <Button icon="previous" variant="secondary" aria-label="Trang học kỳ trước" title="Trang học kỳ trước" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);typed.current=false;setPage(value=>value-1);}}/>
+      <Button icon="next" variant="secondary" aria-label="Trang học kỳ sau" title="Trang học kỳ sau" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);typed.current=false;setPage(value=>value+1);}}/>
      </div>
     </div>}
    </div>}
