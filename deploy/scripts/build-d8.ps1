@@ -22,8 +22,14 @@ if(Test-Path $directory){throw 'Candidate already exists'}
 & "$PSScriptRoot/test-d3-build.ps1"
 function Build-Candidate($Name,$Path,$Revision){
     $tag="ctsv-d8/${Name}:$version"
-    docker @dk build --pull=false --network=none --platform linux/amd64 --label "org.opencontainers.image.revision=$Revision" -t $tag $Path | Out-Host
+    $labels=@('--label',"org.opencontainers.image.revision=$Revision")
+    # Keep private GHCR candidates unlinked until package access is reviewed.
+    if($Name -in 'api','web'){$labels+=@('--label','org.opencontainers.image.source=')}
+    docker @dk build --pull=false --network=none --platform linux/amd64 @labels -t $tag $Path | Out-Host
     $meta=(docker @dk image inspect $tag|ConvertFrom-Json)[0]
+    if($Name -in 'api','web' -and $meta.Config.Labels.'org.opencontainers.image.source'){
+        throw "Unexpected source repository on $Name"
+    }
     $ref=$meta.RepoDigests|Where-Object {$_ -like "ctsv-d8/$Name@sha256:*"}
     if(@($ref).Count -ne 1 -or $meta.Architecture -ne 'amd64' -or $meta.Os -ne 'linux' -or
        $meta.Config.Labels.'org.opencontainers.image.revision' -ne $Revision){throw "Invalid $Name image"}
