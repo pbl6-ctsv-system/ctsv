@@ -27,7 +27,7 @@ function load(relative){
 const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
 
 test('faculty editor renders 25 local classes without programme labels or preloading lecturer candidates',()=>{
- const {IndustryAssignments}=load('components/IndustryAssignments.tsx');let requests=0;
+ const {IndustryAssignments}=load('components/assignments/IndustryAssignments.tsx');let requests=0;
  const activeClasses=Array.from({length:65},(_,i)=>({id:String(i+1),maLop:`L${String(i+1).padStart(3,'0')}`,tenLop:`Lớp ${i+1}`,coTheChon:true}));
  const html=render(IndustryAssignments,{api:{lecturers:async()=>{requests++;throw new Error('must be lazy');}},faculty:'A',rows:[],activeClasses,writable:true,disabled:false,onChange:()=>{},onFailure:()=>{}});
  const body=html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
@@ -59,7 +59,7 @@ test('DUT tabs and table preserve accessible relationships and numeric alignment
  assert.match(table,/<caption/);assert.match(table,/Danh sách phân công/);assert.match(table,/scope="col"/);assert.match(table,/ds-numeric/);
 });
 test('year control offers only configured years and never a free-text input',()=>{
- const {YearCombobox}=load('components/YearCombobox.tsx');const html=render(YearCombobox,{label:'Năm học',value:'',known:['2026-2027'],onChange:()=>{}});
+ const {YearCombobox}=load('components/assignments/YearCombobox.tsx');const html=render(YearCombobox,{label:'Năm học',value:'',known:['2026-2027'],onChange:()=>{}});
  assert.match(html,/<select/);assert.doesNotMatch(html,/<input/);assert.match(html,/2026-2027/);assert.doesNotMatch(html,/2027-2028/);
 });
 test('API adapter uses year lookup, optional cross-year history and token-only submit; no signing API exists',async()=>{

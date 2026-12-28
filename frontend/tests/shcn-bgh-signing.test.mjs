@@ -117,7 +117,7 @@ function load(relative){
 }
 const detail=()=>({id:'7',version:'AAAAAAAAAAE=',namHoc:'2026-2027',phienBan:2,trangThai:'CHO_BGH_KY',canSign:true,tepGoc:file('1'),ngayCoHieuLuc:null});
 function viewProps(d=dossier(),extra={}){return {client:{},signingAccess:true,detail:detail(),state:{dossier:d,reading:false,busy:false,blocked:false,synced:true,error:'',fields:[]},selection:geometry,view:'signed',reason:'',validation:'',externalBusy:false,externalBlocked:false,onSelectionChange(){},onViewChange(){},onReadLatest(){},onOpenSign(){},onReasonChange(){},onReconcile(){},...extra};}
-function renderView(d,extra){const {BghSigningView}=load('components/BghSigningPanel.tsx');return renderToStaticMarkup(React.createElement(BghSigningView,viewProps(d,extra)));}
+function renderView(d,extra){const {BghSigningView}=load('components/consolidated-assignments/BghSigningPanel.tsx');return renderToStaticMarkup(React.createElement(BghSigningView,viewProps(d,extra)));}
 
 test('specialist read-only signed PDFs can scroll continuously while signature placement stays paged',()=>{
  renderView(complete(),{continuousReadOnly:true,signingAccess:false});assert.equal(pdfProps.at(-1).continuous,true);assert.equal(pdfProps.at(-1).selectable,false);
@@ -154,7 +154,7 @@ test('read-only dossier can recover a polling failure without showing signing co
  assert.match(html,/Không đọc được trạng thái/);assert.match(html,/Đọc lại trạng thái/);assert.doesNotMatch(html,/<aside|>Ký số BGH</);
 });
 test('BGH confirmation retains scope and page but omits certificate email',()=>{
- const {BghSigningConfirmDialog}=load('components/BghSigningPanel.tsx');
+ const {BghSigningConfirmDialog}=load('components/consolidated-assignments/BghSigningPanel.tsx');
  const html=renderToStaticMarkup(React.createElement(BghSigningConfirmDialog,{scope:{key:'scope',dossierKey:'dossier',geometry,year:'2026-2027',version:2,email:'hidden@example.invalid'},currentKey:'scope',busy:false,error:'',onClose(){},onConfirm(){},onReadLatest(){}}));
  assert.match(html,/2026-2027|PHÓ HIỆU TRƯỞNG/);assert.match(html,/Trang 2/);assert.doesNotMatch(html,/Email chứng thư|hidden@example.invalid/);
 });

@@ -53,7 +53,7 @@ test('December update role queues use a single server filter including grouped h
  assert.deepEqual(reviewFilters('bgh').map(item=>item.id),['CHO_BGH_KY','CO_HIEU_LUC,DA_THAY_THE']);
 });
 test('December update reviewer lists do not render specialist intake tabs, create buttons or status dropdown',()=>{
- const {ConsolidatedVersionList}=load('components/ConsolidatedVersionList.tsx');
+ const {ConsolidatedVersionList}=load('components/consolidated-assignments/ConsolidatedVersionList.tsx');
  for(const role of ['deputy','bgh']){
   const capabilities={canRead:true,canPrepare:false,canConfirm:role==='deputy',canSign:role==='bgh'};
   const html=render(ConsolidatedVersionList,{capabilities,snapshot:{list:{items:[],totalElements:0,page:0,size:25},coverage:null},years:['2026-2027'],year:'2026-2027',status:role==='bgh'?'CHO_BGH_KY':'CHO_PHO_PHONG_XAC_NHAN'});
@@ -63,13 +63,13 @@ test('December update reviewer lists do not render specialist intake tabs, creat
  }
 });
 test('December update specialist list uses a disabled create tooltip without a redundant pending banner',()=>{
- const {ConsolidatedVersionList}=load('components/ConsolidatedVersionList.tsx');
+ const {ConsolidatedVersionList}=load('components/consolidated-assignments/ConsolidatedVersionList.tsx');
  const html=render(ConsolidatedVersionList,{capabilities:{canRead:true,canPrepare:true},snapshot:{draft:null,list:{items:[],totalElements:0,page:0,size:25},coverage:{namHoc:'2026-2027',cacKhoa:[],soKhoaDaGui:0,tongSoKhoaCoLop:0,duDieuKienTaoMoi:false,banDangXuLy:{id:'8',phienBan:2,trangThai:'CHO_BGH_KY'},lyDoChanTaoMoi:'SHCN_DA_CO_BAN_DANG_XU_LY'}},years:['2026-2027'],year:'2026-2027',status:''});
  assert.equal((html.match(/role="tab"/g)||[]).length,2);assert.doesNotMatch(html,/Mở bản đang xử lý|Phiên bản 2 đang được xử lý/);assert.match(html,/<button[^>]*title="[^"]*đang[^"]*"[^>]*disabled=""[^>]*>[\s\S]*?Tạo bản tổng hợp mới/);
 });
 
 test('intake keeps the submitted badge and marks only a faculty with a new published update',()=>{
- const {FacultyCoverageTable}=load('components/FacultyCoverageTable.tsx');
+ const {FacultyCoverageTable}=load('components/consolidated-assignments/FacultyCoverageTable.tsx');
  const row={maKhoa:'A',tenKhoa:'Khoa A',soLopHoatDong:1,soLopDaPhanCong:1,daGui:true,phienBanHienHanh:2,ngayGuiChuyenVien:null,cacLopThieu:[]};
  const data={namHoc:'2026-2027',tongSoKhoaCoLop:1,soKhoaDaGui:1,tongSoLopToanTruong:1,soLopDaPhanCong:1,cacKhoa:[{...row,coBanCapNhatMoi:true}]};
  const updated=render(FacultyCoverageTable,{data});assert.match(updated,/Đã gửi/);assert.match(updated,/Có bản cập nhật mới/);assert.doesNotMatch(updated,/Cần cập nhật \(có lớp mới\)/);
@@ -122,13 +122,13 @@ function load(relative){
 const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
 
 test('class table keeps code and name in a dedicated identity cell',()=>{
- const {ConsolidatedClassTable}=load('components/ConsolidatedClassBrowser.tsx');
+ const {ConsolidatedClassTable}=load('components/consolidated-assignments/ConsolidatedClassBrowser.tsx');
  assert.equal(typeof ConsolidatedClassTable,'function');
  const html=render(ConsolidatedClassTable,{items:[{id:'1',maKhoa:'102',tenKhoa:'K. Công nghệ Thông tin',maLop:'1022301',tenLop:'23T_DT1',hoTenGvcn:'Nguyễn Văn A',ghiChu:null}]});
  assert.match(html,/class="classIdentity"/);assert.match(html,/<strong>1022301<\/strong>/);assert.match(html,/<small[^>]*>23T_DT1<\/small>/);
 });
 test('long class notes are collapsed without losing content, while short notes remain visible',()=>{
- const {ConsolidatedClassTable}=load('components/ConsolidatedClassBrowser.tsx');
+ const {ConsolidatedClassTable}=load('components/consolidated-assignments/ConsolidatedClassBrowser.tsx');
  assert.equal(typeof ConsolidatedClassTable,'function');
  const note='Thông tin đối chiếu '+ 'nguồn dữ liệu '.repeat(20);
  const base={maKhoa:'102',maLop:'1022301',tenLop:'23T_DT1',hoTenGvcn:'Nguyễn Văn A'};
@@ -136,7 +136,7 @@ test('long class notes are collapsed without losing content, while short notes r
  assert.match(html,/<details[^>]*>/);assert.doesNotMatch(html,/<details[^>]* open/);assert.match(html,/<summary>Xem ghi chú<\/summary>/);assert.ok(html.includes(note));assert.ok(html.includes('GVCN mới nhận lớp'));
 });
 test('specialist summary shows both faculty and class completion',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const props=detailProps();props.coverage=null;
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const props=detailProps();props.coverage=null;
  const html=render(ConsolidatedDetailPanel,props);assert.match(html,/3 \/ 3 lớp đã phân công/);
 });
 test('create and save payloads contain only approved fields and preserve immutable source provenance',()=>{
@@ -184,19 +184,19 @@ test('a partial read-back fails visibly instead of producing a success snapshot'
  await assert.rejects(()=>readConsolidatedSnapshot(api,{id:'7',year:'Y',status:'',page:0}),/coverage unavailable/);
 });
 test('coverage table renders exact school totals, missing classes and accessible filter metrics',()=>{
- const {FacultyCoverageTable}=load('components/FacultyCoverageTable.tsx');const html=render(FacultyCoverageTable,{data:{namHoc:'2026-2027',tongSoKhoaCoLop:2,soKhoaDaGui:1,tongSoLopToanTruong:3,soLopDaPhanCong:2,cacKhoa:[{maKhoa:'A',tenKhoa:'Khoa A',soLopHoatDong:2,soLopDaPhanCong:2,daGui:true,phienBanHienHanh:1,ngayGuiChuyenVien:null,cacLopThieu:[]},{maKhoa:'B',tenKhoa:'Khoa B',soLopHoatDong:1,soLopDaPhanCong:0,daGui:false,phienBanHienHanh:null,ngayGuiChuyenVien:null,cacLopThieu:['RL01']}]}});
+ const {FacultyCoverageTable}=load('components/consolidated-assignments/FacultyCoverageTable.tsx');const html=render(FacultyCoverageTable,{data:{namHoc:'2026-2027',tongSoKhoaCoLop:2,soKhoaDaGui:1,tongSoLopToanTruong:3,soLopDaPhanCong:2,cacKhoa:[{maKhoa:'A',tenKhoa:'Khoa A',soLopHoatDong:2,soLopDaPhanCong:2,daGui:true,phienBanHienHanh:1,ngayGuiChuyenVien:null,cacLopThieu:[]},{maKhoa:'B',tenKhoa:'Khoa B',soLopHoatDong:1,soLopDaPhanCong:0,daGui:false,phienBanHienHanh:null,ngayGuiChuyenVien:null,cacLopThieu:['RL01']}]}});
  assert.match(html,/1\/2 khoa đã gửi/);assert.doesNotMatch(html,/Số lớp phủ/);assert.equal((html.match(/scope="col"/g)||[]).length,4);assert.match(html,/aria-pressed="true"/);assert.doesNotMatch(html,/RL01/);assert.match(html,/Tìm Khoa/);assert.match(html,/ds-badge--danger/);assert.match(html,/ds-badge--success/);assert.match(html,/<caption/);
 });
 function detailProps(patch={}){return {api:{},client:{},detail:{...ready(),id:'7',version:'AAAAAAAAAAA=',namHoc:'2026-2027',phienBan:2,maHocKy:null,ghiChu:null,ngayTao:null,ngayCapNhat:null,ngayCoHieuLuc:null,nguonKhoa:[],tepGoc:null,tepDaKy:null,...patch},coverage:{cacKhoa:[]},busy:false,blocked:false,fields:[],canInherit:false,hasDraft:false,onBack(){},onDirty(){},onSave(){},onSync(){},onSubmit(){},onDelete(){},onInherit(){},onReadLatest(){}};}
 test('detail exposes three tabs and specialist actions without allowing teacher edits',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const html=render(ConsolidatedDetailPanel,detailProps());
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const html=render(ConsolidatedDetailPanel,detailProps());
  // The edit action names both fields shown by its dialog.
  for(const label of ['Tổng quan &amp; Nguồn các Khoa','Toàn bộ lớp–GVCN','Tài liệu PDF','Tạo &amp; Xem trước PDF','Đồng bộ nguồn khoa mới nhất','Chỉnh sửa học kỳ, ghi chú'])assert.ok(html.includes(label),label);
  assert.doesNotMatch(html,/>Trình Phó phòng xác nhận<\/span>/);
  assert.doesNotMatch(html,/name="maGiaoVien"|name="maNguoiTongHop"|Xác nhận trình BGH ký|Ký số BGH/);
 });
 test('a persisted preview keeps submission disabled until the specialist explicitly reviews the PDF',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');
  const props=detailProps({nguonKhoa:ready().nguonKhoa,tepGoc:{id:'90',ready:true,tenTep:'test.pdf'}});
  props.coverage={cacKhoa:[{maKhoa:'A',soLopHoatDong:2,soLopDaPhanCong:2,daGui:true,cacLopThieu:[]},{maKhoa:'B',soLopHoatDong:1,soLopDaPhanCong:1,daGui:true,cacLopThieu:[]}]};
  const html=render(ConsolidatedDetailPanel,props);
@@ -205,11 +205,11 @@ test('a persisted preview keeps submission disabled until the specialist explici
  assert.match(html,/Tạo lại PDF xem trước/);assert.doesNotMatch(html,/PDF được tạo sau khi trình/);
 });
 test('readonly deputy and BGH do not receive create/edit/delete/submit controls',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const props=detailProps({trangThai:'CHO_PHO_PHONG_XAC_NHAN',canEdit:false,canDelete:false,canSubmit:false});props.role='deputy';const html=render(ConsolidatedDetailPanel,props);
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const props=detailProps({trangThai:'CHO_PHO_PHONG_XAC_NHAN',canEdit:false,canDelete:false,canSubmit:false});props.role='deputy';const html=render(ConsolidatedDetailPanel,props);
  assert.doesNotMatch(html,/Trình Phó phòng xác nhận|Lưu học kỳ và ghi chú|Xóa bản nháp|<textarea/);assert.doesNotMatch(html,/Toàn bộ lớp–GVCN|role="tablist"/);
 });
 test('returned history shows reason and a permitted path to create the next version',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const props=detailProps({trangThai:'BI_TRA_LAI',lyDoTraLai:'Cần rà soát Khoa Cơ khí',canEdit:false,canDelete:false,canSubmit:false});props.canInherit=true;const html=render(ConsolidatedDetailPanel,props);
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const props=detailProps({trangThai:'BI_TRA_LAI',lyDoTraLai:'Cần rà soát Khoa Cơ khí',canEdit:false,canDelete:false,canSubmit:false});props.canInherit=true;const html=render(ConsolidatedDetailPanel,props);
  assert.match(html,/Lý do Phó phòng trả lại/);assert.match(html,/Cần rà soát Khoa Cơ khí/);assert.match(html,/Tạo phiên bản mới để trình lại/);assert.doesNotMatch(html,/<textarea/);
 });
 test('forbidden direct route uses the SHCN StateView and does not invite unauthorized creation',()=>{
@@ -224,7 +224,7 @@ const scopedCoverage=()=>({namHoc:'2026-2027',tongSoKhoaCoLop:3,soKhoaDaGui:2,to
 test('owner-selected view shows only classes with a managing faculty and recomputes visible totals',()=>{
  const raw=scopedCoverage(),before=structuredClone(raw);const view=managedFacultyView(raw);
  assert.equal(view.coverage.tongSoKhoaCoLop,2);assert.equal(view.coverage.tongSoLopToanTruong,3);assert.equal(view.coverage.soLopDaPhanCong,3);assert.equal(view.complete,true);assert.equal(view.hasExcludedClasses,true);assert.deepEqual(raw,before);
- const {FacultyCoverageTable}=load('components/FacultyCoverageTable.tsx');const html=render(FacultyCoverageTable,{data:raw});assert.match(html,/2\/2 khoa đã gửi/);assert.doesNotMatch(html,/Số lớp phủ|Chỉ tính lớp có Khoa quản lý/);assert.doesNotMatch(html,/DEV-CV03|Lớp chưa xác định Khoa quản lý/);
+ const {FacultyCoverageTable}=load('components/consolidated-assignments/FacultyCoverageTable.tsx');const html=render(FacultyCoverageTable,{data:raw});assert.match(html,/2\/2 khoa đã gửi/);assert.doesNotMatch(html,/Số lớp phủ|Chỉ tính lớp có Khoa quản lý/);assert.doesNotMatch(html,/DEV-CV03|Lớp chưa xác định Khoa quản lý/);
 });
 test('view filtering preserves backend submit denial and does not hide missing classes of a known faculty',()=>{
  const detail={...ready(),canSubmit:false,duDieuKienTrinh:false,tongSoKhoaCoLop:3,tongSoLopToanTruong:8,cacKhoaThieu:[''],cacLopThieu:scopedCoverage().cacKhoa[0].cacLopThieu};
@@ -232,7 +232,7 @@ test('view filtering preserves backend submit denial and does not hide missing c
  const partial=managedFacultyView(scopedCoverage(),{...detail,cacLopThieu:['DEV-CV03-RL01','L01'],soLopDaPhanCong:2});assert.deepEqual(partial.detail.cacLopThieu,['L01']);assert.equal(partial.complete,false);
 });
 test('detail preview hides orphan class codes, names the persisted semester field and keeps writes guarded',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const props=detailProps({canSubmit:false,duDieuKienTrinh:false,tongSoKhoaCoLop:3,tongSoLopToanTruong:8,cacKhoaThieu:[''],cacLopThieu:scopedCoverage().cacKhoa[0].cacLopThieu,nguonKhoa:ready().nguonKhoa});props.coverage=scopedCoverage();
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const props=detailProps({canSubmit:false,duDieuKienTrinh:false,tongSoKhoaCoLop:3,tongSoLopToanTruong:8,cacKhoaThieu:[''],cacLopThieu:scopedCoverage().cacKhoa[0].cacLopThieu,nguonKhoa:ready().nguonKhoa});props.coverage=scopedCoverage();
  const html=render(ConsolidatedDetailPanel,props);assert.match(html,/Đã tiếp nhận 2 \/ 2 khoa/);assert.match(html,/Đủ các Khoa/);assert.match(html,/Học kỳ ngữ cảnh/);assert.doesNotMatch(html,/Học kỳ \(tùy chọn\)|DEV-CV03/);assert.doesNotMatch(html,/>Trình Phó phòng xác nhận<\/span>/);
 });
 
@@ -286,7 +286,7 @@ test('review adapters send exact CAS payloads to approved endpoints and never re
 });
 const deputyProps=patch=>({detail:{...waiting(),namHoc:'2026-2027',phienBan:2,maNguoiTongHop:'cv-synthetic',...patch},busy:false,blocked:false,error:'',fields:[],onReview:async()=>true,onReadLatest(){},onDialogChange(){}});
 test('deputy panel exposes only permitted review actions and is absent for specialist, BGH or completed states',()=>{
- const {DeputyApprovalActions}=load('components/DeputyApprovalActions.tsx');
+ const {DeputyApprovalActions}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');
  const html=render(DeputyApprovalActions,deputyProps());
  for(const value of ['Xác nhận trình BGH ký','Trả lại Chuyên viên','cv-synthetic','3/3'])assert.ok(html.includes(value),value);
  assert.doesNotMatch(html,/Trình Phó phòng xác nhận|Xóa bản nháp|Lưu học kỳ|Ký số BGH/);
@@ -294,7 +294,7 @@ test('deputy panel exposes only permitted review actions and is absent for speci
  const onlyReturn=render(DeputyApprovalActions,deputyProps({canConfirm:false}));assert.doesNotMatch(onlyReturn,/>Xác nhận trình BGH ký<\/span>/);assert.match(onlyReturn,/Trả lại Chuyên viên/);
 });
 test('deputy detail defaults to the PDF tab and places the real action panel beside it',()=>{
- const {ConsolidatedDetailPanel}=load('components/ConsolidatedDetailPanel.tsx');const {DeputyApprovalActions}=load('components/DeputyApprovalActions.tsx');
+ const {ConsolidatedDetailPanel}=load('components/consolidated-assignments/ConsolidatedDetailPanel.tsx');const {DeputyApprovalActions}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');
  const props=detailProps(waiting());props.actionPanel=React.createElement(DeputyApprovalActions,deputyProps());
  const html=render(ConsolidatedDetailPanel,props);
  assert.match(html,/role="tab"[^>]*id="[^"]*-tab-pdf"[^>]*aria-selected="true"/);
@@ -303,7 +303,7 @@ test('deputy detail defaults to the PDF tab and places the real action panel bes
 });
 const dialogProps=(kind,content)=>{const detail=deputyProps().detail;return {dialog:{kind,detail},current:detail,content,onContent(){},busy:false,blocked:false,error:'',fields:[],validation:'',onClose(){},onSubmit(){},onReadLatest(){}};};
 test('return dialog requires a bounded reason, shows its counter and keeps text on conflict',()=>{
- const {DeputyApprovalDialog}=load('components/DeputyApprovalActions.tsx');
+ const {DeputyApprovalDialog}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');
  const props=dialogProps('return','Cần bổ sung thông tin Khoa A');props.blocked=true;props.error='Dữ liệu đã thay đổi ở phiên khác.';
  const html=render(DeputyApprovalDialog,props);
  assert.match(html,/role="dialog"/);assert.match(html,/required=""/);assert.match(html,/maxLength="4000"/i);assert.match(html,/28\/4000 ký tự/);
@@ -311,19 +311,19 @@ test('return dialog requires a bounded reason, shows its counter and keeps text 
  assert.doesNotMatch(html,/<button[^>]*type="submit"/);
 });
 test('blank and overlong return reasons cannot submit and do not become optional confirmation notes',()=>{
- const {DeputyApprovalDialog}=load('components/DeputyApprovalActions.tsx');
+ const {DeputyApprovalDialog}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');
  for(const value of ['', '\u00a0\u2003', 'x'.repeat(4001)]){
   const html=render(DeputyApprovalDialog,dialogProps('return',value));const button=html.match(/<button\b[^>]*type="submit"[^>]*>/)?.[0];assert.ok(button);assert.match(button,/disabled=""/);
  }
  const confirm=render(DeputyApprovalDialog,dialogProps('confirm',''));assert.match(confirm,/Ghi chú xác nhận/);assert.doesNotMatch(confirm,/required=""/);
 });
 test('signing configuration failure stays visible inside the confirmation dialog without clearing its note',()=>{
- const {DeputyApprovalDialog}=load('components/DeputyApprovalActions.tsx');const {consolidatedError}=load('model/consolidated-assignments.mjs');
+ const {DeputyApprovalDialog}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');const {consolidatedError}=load('model/consolidated-assignments.mjs');
  const props=dialogProps('confirm','Đã kiểm tra PDF');props.blocked=true;props.errorCode='SIGNING_CONFIGURATION_REQUIRED';props.error=consolidatedError({code:props.errorCode});
  const html=render(DeputyApprovalDialog,props);assert.match(html,/ds-banner--danger/);assert.match(html,/chưa được cấu hình/);assert.match(html,/vẫn chờ Phó phòng/);assert.match(html,/Đã kiểm tra PDF<\/textarea>/);assert.match(html,/Đọc lại dữ liệu mới nhất/);
 });
 test('a stale confirmation dialog cannot submit the old version or silently adopt a different PDF',()=>{
- const {DeputyApprovalDialog}=load('components/DeputyApprovalActions.tsx');
+ const {DeputyApprovalDialog}=load('components/consolidated-assignments/DeputyApprovalActions.tsx');
  for(const patch of [{version:'NEXT'},{tepGoc:{id:'91',ready:true}},{id:'8'}]){
   const props=dialogProps('confirm','Đã xem');props.current={...props.current,...patch};const html=render(DeputyApprovalDialog,props);
   assert.match(html,/Bản tổng hợp đã thay đổi/);assert.doesNotMatch(html,/<button[^>]*type="submit"/);assert.match(html,/Đã xem<\/textarea>/);

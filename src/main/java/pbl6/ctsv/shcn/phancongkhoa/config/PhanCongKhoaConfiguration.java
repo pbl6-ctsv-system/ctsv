@@ -19,25 +19,47 @@ import pbl6.ctsv.shcn.phancongkhoa.repository.*;
 import pbl6.ctsv.shcn.phancongkhoa.service.PhanCongKhoaService;
 import pbl6.ctsv.shcn.phancongkhoa.validation.PhanCongKhoaRequests;
 
-@Configuration(proxyBeanMethods=false)
-@ConditionalOnProperty(name="ctsv.shcn.persistence.enabled",havingValue="true")
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "ctsv.shcn.persistence.enabled", havingValue = "true")
 @EnableConfigurationProperties(PhanCongKhoaSettings.class)
 public class PhanCongKhoaConfiguration {
-    @Bean PhanCongKhoaRequests shcnRequests(ObjectMapper json){return new PhanCongKhoaRequests(json);}
-    @Bean PhanCongKhoaFoundationPort shcnFoundationRead(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess access){return new JdbcPhanCongKhoaFoundation(jdbc,settings,access);}
-    @Bean PhanCongKhoaAudit shcnFacultyAudit(JdbcTemplate jdbc){return new PhanCongKhoaAudit(jdbc);}
-    @Bean PhanCongKhoaService shcnFacultyService(PlatformTransactionManager manager,FoundationAccess identity,
-            PhanCongKhoaFoundationPort read,PhanCongKhoaRepository repository,PhanCongKhoaAudit audit){
-        return new PhanCongKhoaService(manager,identity,read,repository,audit,Clock.systemUTC());
+    @Bean
+    PhanCongKhoaRequests shcnRequests(ObjectMapper json) {
+        return new PhanCongKhoaRequests(json);
     }
-    @Bean FilterRegistrationBean<CorsFilter> shcnFacultyCors(Environment env){
-        var origins=Binder.get(env).bind("ctsv.auth.origins",Bindable.listOf(String.class)).orElse(List.of());
-        var policy=new CorsConfiguration();policy.setAllowedOrigins(origins);
-        policy.setAllowedMethods(List.of("GET","POST","PUT","DELETE","OPTIONS"));
-        policy.setAllowedHeaders(List.of("Authorization","Content-Type","If-Match"));
-        policy.setExposedHeaders(List.of("Location","ETag"));
-        policy.setAllowCredentials(true);policy.setMaxAge(600L);
-        var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/api/shcn/khoa/**",policy);
-        var registration=new FilterRegistrationBean<>(new CorsFilter(source));registration.addUrlPatterns("/api/shcn/khoa/*");return registration;
+
+    @Bean
+    PhanCongKhoaFoundationPort shcnFoundationRead(JdbcTemplate jdbc, PhanCongKhoaSettings settings,
+            pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess access) {
+        return new JdbcPhanCongKhoaFoundation(jdbc, settings, access);
+    }
+
+    @Bean
+    PhanCongKhoaAudit shcnFacultyAudit(JdbcTemplate jdbc) {
+        return new PhanCongKhoaAudit(jdbc);
+    }
+
+    @Bean
+    PhanCongKhoaService shcnFacultyService(PlatformTransactionManager manager, FoundationAccess identity,
+            PhanCongKhoaFoundationPort read, PhanCongKhoaRepository repository, PhanCongKhoaAudit audit) {
+        return new PhanCongKhoaService(manager, identity, read, repository, audit, Clock.systemUTC());
+    }
+
+    @Bean
+    FilterRegistrationBean<CorsFilter> shcnFacultyCors(Environment env) {
+        var origins = Binder.get(env).bind("ctsv.auth.origins", Bindable.listOf(String.class))
+                .orElse(List.of());
+        var policy = new CorsConfiguration();
+        policy.setAllowedOrigins(origins);
+        policy.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        policy.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match"));
+        policy.setExposedHeaders(List.of("Location", "ETag"));
+        policy.setAllowCredentials(true);
+        policy.setMaxAge(600L);
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/shcn/khoa/**", policy);
+        var registration = new FilterRegistrationBean<>(new CorsFilter(source));
+        registration.addUrlPatterns("/api/shcn/khoa/*");
+        return registration;
     }
 }

@@ -87,39 +87,39 @@ test('CVPP09-15 transport follows CV08/PP03 URLs, bodies, multipart and If-Match
 function props(extra={}){return {client:{},round,state:{listing:{hienHanh:notice,items:[notice],...caps},dossier:dossier({trangThai:'NHAP'}),reading:false,busy:false,blocked:false,error:'',epoch:0},preview:'',selection:null,page:2,view:'signed',onPreview(){},onUpload(){},onSubmit(){},onDelete(){},onRead(){},onExcel(){},onSelection(){},onPage(){},onView(){},onSign(){},onReturn(){},onReconcile(){},...extra};}
 
 test('PPUI-FE05 Excel is available only with current prepare capability, including combined permissions',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');
  for(const canPrepare of [false,true]){const p=props();p.round={...round,trangThai:'CHO_PHO_PHONG_DUYET_KY'};p.state.dossier=dossier();p.state.listing={...p.state.listing,hienHanh:{...notice,trangThai:'CHO_PHO_PHONG_DUYET_KY'},canPrepare,canSubmit:canPrepare,canApproveSign:true};const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.equal(html.includes('Xuất Excel lịch họp'),canPrepare);assert.doesNotMatch(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/Duyệt &amp; ký số/);}
 });
 test('PPUI-FE06 unsubmitted draft tells readonly reviewer that the specialist is preparing it',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx'),p=props();p.state.listing={hienHanh:null,items:[],canPrepare:false,canSubmit:false,canApproveSign:true};p.state.dossier=null;
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx'),p=props();p.state.listing={hienHanh:null,items:[],canPrepare:false,canSubmit:false,canApproveSign:true};p.state.dossier=null;
  const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/Đợt đang được Chuyên viên chuẩn bị, chưa trình duyệt ký\./);assert.doesNotMatch(html,/Xuất Excel lịch họp|type="file"/);
 });
 test('CVPP09-16 specialist sees full PDF upload and submit without deputy controls',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');const html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/Trình Phó phòng duyệt/);assert.doesNotMatch(html,/Duyệt &amp; ký số|Đối soát phiên ký|TEST|synthetic@example/);
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');const html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/Trình Phó phòng duyệt/);assert.doesNotMatch(html,/Duyệt &amp; ký số|Đối soát phiên ký|TEST|synthetic@example/);
 });
 
 test('CVUI14-FE01 approved, published and pending notices omit upload and administrative cards',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');
  for(const trangThai of ['CHO_PHO_PHONG_DUYET_KY','DA_DUYET_KY','DA_PHAT_HANH']){const p=props({round:{...round,trangThai}});const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.doesNotMatch(html,/Tải PDF &amp; ghép Phụ lục lịch|Thông tin Thông báo|Căn cứ thông báo|Hệ thống tự ghép|Chọn PDF Thông báo →/);assert.match(html,/Xuất Excel lịch họp/);}
 });
 test('CVUI14-FE02 PDF uses continuous compact preview for specialist and signed deputy, paged mode for signing',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');
  const p=props();let html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/data-continuous="true"/);assert.match(html,/data-compact="true"/);assert.match(html,/Thông báo: 2 trang · Phụ lục: 1 trang · Phiên bản 2/);
  p.state.listing={...p.state.listing,canPrepare:false,canSubmit:false,canApproveSign:true};p.state.dossier=dossier();html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/data-continuous="false"/);assert.match(html,/data-initial-page="2"/);
  p.state.dossier=dossier({trangThai:'DA_DUYET_KY',choPhepKy:false,tepDaKy:{...file,id:'23'}});html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/data-continuous="true"/);
 });
 test('CVPP09-17 read-only capability hides all write controls',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');const p=props();p.state.listing={...p.state.listing,canPrepare:false,canSubmit:false};const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.doesNotMatch(html,/Tải lên PDF Thông báo|Trình Phó phòng duyệt|Duyệt &amp; ký số|Xóa nháp|Trả lại kèm lý do/);
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');const p=props();p.state.listing={...p.state.listing,canPrepare:false,canSubmit:false};const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.doesNotMatch(html,/Tải lên PDF Thông báo|Trình Phó phòng duyệt|Duyệt &amp; ký số|Xóa nháp|Trả lại kèm lý do/);
 });
 test('CVPP09-18 deputy viewer starts at notice last page and completed file is fixed',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');const p=props();p.state.listing={...p.state.listing,canPrepare:false,canSubmit:false,canApproveSign:true};p.state.dossier=dossier();const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/data-initial-page="2"/);assert.match(html,/data-max-selection-page="2"/);assert.match(html,/Duyệt &amp; ký số/);assert.match(html,/Trả lại kèm lý do/);
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');const p=props();p.state.listing={...p.state.listing,canPrepare:false,canSubmit:false,canApproveSign:true};p.state.dossier=dossier();const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/data-initial-page="2"/);assert.match(html,/data-max-selection-page="2"/);assert.match(html,/Duyệt &amp; ký số/);assert.match(html,/Trả lại kèm lý do/);
  p.state.dossier=dossier({trangThai:'DA_DUYET_KY',choPhepKy:false,choPhepTraLai:false,tepDaKy:{...file,id:'23'}});const done=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(done,/File PDF đã ký được lưu trữ cố định tại bước Phó phòng/);assert.match(done,/data-pdf="23"/);assert.doesNotMatch(done,/Trả lại kèm lý do|Duyệt &amp; ký số/);
 });
 test('CVUI14-FE05 automatic preview has both form modes without a redundant generation action',()=>{
- const {TemplatePdfPreview}=load('components/TemplatePdfPreview.tsx');const html=renderToStaticMarkup(React.createElement(TemplatePdfPreview,{api:{},dotId:'3',version:'V'}));assert.doesNotMatch(html,/>Xem trước PDF</);assert.match(html,/Biên bản lớp \(BM_CNL_01\)/);assert.match(html,/Báo cáo Khoa \(BM_CNL_02\)/);assert.doesNotMatch(html,/Xem PDF mẫu đã lưu|Xem trước thay đổi bằng PDF|không lưu thay đổi hoặc tạo yêu cầu ký/i);
+ const {TemplatePdfPreview}=load('components/minutes-templates/TemplatePdfPreview.tsx');const html=renderToStaticMarkup(React.createElement(TemplatePdfPreview,{api:{},dotId:'3',version:'V'}));assert.doesNotMatch(html,/>Xem trước PDF</);assert.match(html,/Biên bản lớp \(BM_CNL_01\)/);assert.match(html,/Báo cáo Khoa \(BM_CNL_02\)/);assert.doesNotMatch(html,/Xem PDF mẫu đã lưu|Xem trước thay đổi bằng PDF|không lưu thay đổi hoặc tạo yêu cầu ký/i);
 });
 test('CVUI14-FE06 draft submit and deletion share one horizontal action group after consent',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx');const html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/class="noticeActions"[^>]*>[\s\S]*?Trình Phó phòng duyệt[\s\S]*?Xóa nháp Thông báo/);assert.doesNotMatch(html,/Thông tin Thông báo|Căn cứ thông báo/);
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx');const html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/class="noticeActions"[^>]*>[\s\S]*?Trình Phó phòng duyệt[\s\S]*?Xóa nháp Thông báo/);assert.doesNotMatch(html,/Thông tin Thông báo|Căn cứ thông báo/);
 });
 test('CVPP09-20 basis PATCH whitelists expectedVersion and canCuThongBao',async()=>{
  const {minutesTemplatesApi}=load('api/minutes-templates.ts');let call;const api=minutesTemplatesApi({request:async(url,options)=>{call={url,options};return {json:async()=>({})};}});await api.patchAdministration('3','ROOT','');assert.equal(call.url,'/api/shcn/dot-sinh-hoat/3/mau-bien-ban/hanh-chinh');assert.equal(call.options.method,'PATCH');assert.deepEqual(JSON.parse(call.options.body),{expectedVersion:'ROOT',canCuThongBao:''});
@@ -137,15 +137,15 @@ test('CVPP09-24 PDF extension requires a literal dot',()=>{
  assert.throws(()=>model.validateNoticeFile({name:'noticeXpdf',type:'application/pdf',size:100}));
 });
 test('CVPP09-25 preview acknowledgement and submit remain disabled until PDF bytes are verified',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx'),p=props({verifiedFile:'',preview:model.previewKey(notice,dossier({trangThai:'NHAP'}))});
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx'),p=props({verifiedFile:'',preview:model.previewKey(notice,dossier({trangThai:'NHAP'}))});
  const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/<input[^>]*type="checkbox"[^>]*disabled=""/);assert.match(html,/<button[^>]*disabled=""[^>]*><span>Trình Phó phòng duyệt/);
 });
 test('CVUI14-FE07 approved specialist sees the signed document without an upload restriction card',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx'),p=props({round:{...round,trangThai:'DA_DUYET_KY'}});p.state.dossier=dossier({trangThai:'DA_DUYET_KY',choPhepKy:false,tepDaKy:{...file,id:'23'}});p.state.listing.hienHanh={...notice,trangThai:'DA_DUYET_KY'};
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx'),p=props({round:{...round,trangThai:'DA_DUYET_KY'}});p.state.dossier=dossier({trangThai:'DA_DUYET_KY',choPhepKy:false,tepDaKy:{...file,id:'23'}});p.state.listing.hienHanh={...notice,trangThai:'DA_DUYET_KY'};
  const html=renderToStaticMarkup(React.createElement(RoundNoticeView,p));assert.match(html,/PDF Thông báo đã ký/);assert.doesNotMatch(html,/Tải PDF &amp; ghép Phụ lục lịch|Hệ thống tự ghép|type="file"/);
 });
 test('CVPP09-FIX06 draft has a named upload-and-merge action and selection is explicit',()=>{
- const {RoundNoticeView}=load('components/RoundNoticePanel.tsx'),html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/type="file"/);assert.match(html,/<button[^>]*type="submit"[^>]*disabled=""[^>]*>[\s\S]*?Tải PDF &amp; ghép Phụ lục/);
+ const {RoundNoticeView}=load('components/notices/RoundNoticePanel.tsx'),html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/type="file"/);assert.match(html,/<button[^>]*type="submit"[^>]*disabled=""[^>]*>[\s\S]*?Tải PDF &amp; ghép Phụ lục/);
 });
 
 test('canonical AUTHZ failures explain revocation and disabled features',()=>{

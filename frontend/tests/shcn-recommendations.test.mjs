@@ -68,17 +68,34 @@ test('A specialist with no legacy IAM functions can discover recommendations thr
   assert.equal(result.items.some(item=>item.path==='/shcn/bao-cao-khoa'),allowed);
  }
 });
+test('ten active units remain removable while the eleventh cannot be selected or submitted', () => {
+  const catalog = Array.from({ length: 11 }, (_, index) => ({
+    ma: String(index + 1), ten: 'Khoa ' + (index + 1), nhom: 'KHOA',
+  }));
+  const selected = catalog.slice(0, 10).map(unit => unit.ma);
+  const { UnitMultiSelect } = load('components/recommendations/UnitMultiSelect.tsx');
+  const html = render(UnitMultiSelect, { units: catalog, value: selected, onChange() {} });
+  const boxes = html.match(/<input[^>]*type="checkbox"[^>]*>/g);
+  assert.equal(boxes.length, 11);
+  assert.equal((html.match(/×<\/button>/g) ?? []).length, 10);
+  assert.ok(boxes.slice(0, 10).every(box => box.includes('checked') && !box.includes('disabled')));
+  assert.match(boxes[10], /disabled/);
+  assert.deepEqual(recommendationModel.inlineAssignmentBody(original(), selected, catalog, access).dsMaDonVi, selected);
+  assert.throws(() => recommendationModel.inlineAssignmentBody(original(), [...selected, '11'], catalog, access),
+    error => error.status === 400);
+});
+
 test('KN02-05 grouped multi-select shows multiple removable catalog tags and no free text assignment',()=>{
- const {UnitMultiSelect}=load('components/UnitMultiSelect.tsx'),html=render(UnitMultiSelect,{units,value:['115','105'],onChange(){}});
+ const {UnitMultiSelect}=load('components/recommendations/UnitMultiSelect.tsx'),html=render(UnitMultiSelect,{units,value:['115','105'],onChange(){}});
  assert.match(html,/Phòng \/ Ban \/ Trung tâm ĐHBK/);assert.match(html,/Khoa ĐHBK/);assert.match(html,/Bỏ P\. Đào tạo/);assert.match(html,/Bỏ K\. Điện/);assert.match(html,/type="checkbox"/);
 });
 test('KN02-06 inbox exposes only completed report PDFs, concrete progress and read-only missing faculties',()=>{
- const {FacultyReportInboxTab}=load('components/FacultyReportInboxTab.tsx');
+ const {FacultyReportInboxTab}=load('components/recommendations/FacultyReportInboxTab.tsx');
  const html=render(FacultyReportInboxTab,{progress:{dotId:'7',tongSoKhoa:2,soKhoaDaGui:1,nhanTienDo:'1/2 khoa đã gửi báo cáo',items:[{maKhoa:'CNTT',tenKhoa:'Công nghệ thông tin',trangThai:'HOAN_TAT_DA_GUI_CTSV',ngayGuiCtsv:'2026-12-16T00:00:00Z',soKienNghiGuiCtsv:2,tepPdfDaKyId:'42'},{maKhoa:'DIEN',tenKhoa:'Điện',trangThai:'CHUA_GUI',ngayGuiCtsv:null,soKienNghiGuiCtsv:0,tepPdfDaKyId:null}]},onView(){}});
  assert.match(html,/1\/2 khoa đã gửi báo cáo/);assert.match(html,/Xem \/ Tải PDF/);assert.equal((html.match(/Xem \/ Tải PDF/g)??[]).length,1);assert.match(html,/Chưa gửi/);
 });
 test('KN02-07 table keeps source text read-only and summary provenance expandable',()=>{
- const {RecommendationsTable}=load('components/RecommendationsTable.tsx');const html=render(RecommendationsTable,{rows:[original(),summary()],selected:[],access,onSelect(){},onEdit(){},onUnmerge(){},busy:false,...unitActions});
+ const {RecommendationsTable}=load('components/recommendations/RecommendationsTable.tsx');const html=render(RecommendationsTable,{rows:[original(),summary()],selected:[],access,onSelect(){},onEdit(){},onUnmerge(){},busy:false,...unitActions});
  assert.match(html,/Đã gộp từ 2 kiến nghị/);assert.match(html,/Nguyên văn lớp 1/);assert.match(html,/<details/);assert.match(html,/Tách gộp/);assert.doesNotMatch(html,/<textarea/);
  const read=render(RecommendationsTable,{rows:[summary()],selected:[],access:{read:true,canManage:false,canExport:false},onSelect(){},onEdit(){},onUnmerge(){},busy:false,...unitActions});assert.doesNotMatch(read,/Tách gộp|Sửa tổng hợp|type="checkbox"/);
 });
@@ -103,26 +120,26 @@ test('KN-UI-01 single-row assignment preserves exact codes and empty removal, re
 });
 
 test('KN-UI-02 processing unit cell is editable without selecting a checkbox and frozen originals stay readonly',()=>{
- const {RecommendationsTable}=load('components/RecommendationsTable.tsx');
+ const {RecommendationsTable}=load('components/recommendations/RecommendationsTable.tsx');
  const props={rows:[original(),summary(),original('3',{trangThaiPhanLoai:'DA_GOP',maKienNghiTongHop:'9'})],selected:[],access,busy:false,onSelect(){},onEdit(){},onUnmerge(){},onOpenAssignment(){},onCloseAssignment(){},onAssign:async()=>{},onReadAssignment:async()=>null,units,activeAssignmentId:null};
  const html=render(RecommendationsTable,props);assert.match(html,/>Đơn vị xử lý</);assert.equal((html.match(/aria-label="Chọn đơn vị cho kiến nghị/g)??[]).length,2);assert.match(html,/Chọn đơn vị…/);
  const read=render(RecommendationsTable,{...props,access:{...access,canManage:false}});assert.doesNotMatch(read,/Chọn đơn vị cho kiến nghị|aria-haspopup="dialog"/);
 });
 
 test('KN-UI-03 inline editor exposes draft multi-select, explicit apply/cancel and local recoverable error',()=>{
- const {UnitAssignmentEditor}=load('components/RecommendationUnitCell.tsx');
+ const {UnitAssignmentEditor}=load('components/recommendations/RecommendationUnitCell.tsx');
  const html=render(UnitAssignmentEditor,{units,codes:['115','105'],onChange(){},onApply(){},onCancel(){},onRead(){},busy:false,changed:true,stale:false,error:'Chưa lưu được; giữ nguyên lựa chọn.',blocked:true});
  assert.match(html,/Bỏ P\. Đào tạo/);assert.match(html,/Bỏ K\. Điện/);assert.match(html,/Áp dụng/);assert.match(html,/>Hủy</);assert.match(html,/Chưa lưu được; giữ nguyên lựa chọn/);assert.match(html,/Tải lại để đối chiếu/);
  assert.doesNotMatch(html,/type="submit"/);
 });
 
 test('KN-UI-04 unit filter has one searchable selection trigger, separate from the multi-assignment picker',()=>{
- const {ProcessingUnitFilter}=load('components/ProcessingUnitFilter.tsx');
+ const {ProcessingUnitFilter}=load('components/recommendations/ProcessingUnitFilter.tsx');
  const html=render(ProcessingUnitFilter,{units,value:'115',onChange(){}});assert.match(html,/Đơn vị xử lý/);assert.match(html,/P\. Đào tạo và BĐCL/);assert.match(html,/aria-haspopup="dialog"/);assert.doesNotMatch(html,/<select|Tìm đơn vị để lọc/);
 });
 
 test('KN-UI-05 failed readback keeps cancel/reconcile enabled while preventing another write',()=>{
- const {UnitAssignmentEditor}=load('components/RecommendationUnitCell.tsx');
+ const {UnitAssignmentEditor}=load('components/recommendations/RecommendationUnitCell.tsx');
  const html=render(UnitAssignmentEditor,{units,codes:['115'],onChange(){},onApply(){},onCancel(){},onRead(){},busy:false,changed:true,stale:false,error:'Yêu cầu đã được tiếp nhận nhưng chưa đọc lại được kết quả.',blocked:true});
  const buttons=[...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([,attrs,body])=>({attrs,text:body.replace(/<[^>]+>/g,'')}));
  for(const text of ['Hủy','Tải lại để đối chiếu'])assert.doesNotMatch(buttons.find(button=>button.text===text).attrs,/disabled/);

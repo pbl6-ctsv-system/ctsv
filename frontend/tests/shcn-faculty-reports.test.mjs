@@ -69,12 +69,12 @@ function load(relative){const filename=path.resolve(root,relative);if(cache.has(
 }
 const render=(Component,props)=>renderToStaticMarkup(React.createElement(Component,props));
 test('BCK03-SSR progress renders concrete X/Y, missing classes and locked create button',()=>{
- const {FacultyProgressCard}=load('components/FacultyProgressCard.tsx');const html=render(FacultyProgressCard,{progress:progress(),access,onCreate(){}});
+ const {FacultyProgressCard}=load('components/faculty-reports/FacultyProgressCard.tsx');const html=render(FacultyProgressCard,{progress:progress(),access,onCreate(){}});
  assert.match(html,/38\/41 lớp đã hoàn tất biên bản/);assert.match(html,/<progress[^>]+max="41"/);assert.match(html,/26T1/);assert.match(html,/disabled=""[^>]*>.*?Khởi tạo báo cáo/s);
  assert.doesNotMatch(render(FacultyProgressCard,{progress:progress(41),access:{...access,canPrepare:false},onCreate(){}}),/Khởi tạo báo cáo/);
 });
 test('BCK-UPDATE eight readonly columns, six compact textareas and one shared note',()=>{
- const {FacultyReportEditor}=load('components/FacultyReportEditor.tsx');const html=render(FacultyReportEditor,{detail:detail(),draft:content(),readOnly:false,onChange(){}});
+ const {FacultyReportEditor}=load('components/faculty-reports/FacultyReportEditor.tsx');const html=render(FacultyReportEditor,{detail:detail(),draft:content(),readOnly:false,onChange(){}});
  assert.equal((html.match(/<th /g)??[]).length,8);assert.equal((html.match(/<textarea/g)??[]).length,6);assert.equal((html.match(/required=""/g)??[]).length,2);
  assert.equal((html.match(/Mục có dấu \* là bắt buộc/g)??[]).length,1);assert.doesNotMatch(html,/Bắt buộc trước khi tạo PDF|Để trống sẽ tự in/);
  assert.equal((html.match(/rows="4"/g)??[]).length,2);assert.equal((html.match(/rows="3"/g)??[]).length,4);
@@ -82,7 +82,7 @@ test('BCK-UPDATE eight readonly columns, six compact textareas and one shared no
  const locked=render(FacultyReportEditor,{detail:detail({trangThai:'HOAN_TAT_DA_GUI_CTSV'}),draft:content(),readOnly:true,onChange(){}});assert.doesNotMatch(locked,/<textarea|<input/);
 });
 test('BCK-UPDATE recommendations have no selection controls, retain copy destinations and copied badge',()=>{
- const {FacultyRecommendationsPicker}=load('components/FacultyRecommendationsPicker.tsx');const props={items:[{kienNghiId:'91',maLop:'26T1',tenLop:'26T1',loaiNguoiDeXuat:'SINH_VIEN',noiDung:'Nội dung gốc',duocChonGuiCtsv:false}],readOnly:false,onSelect(){},onCopy(){},onSave(){}};
+ const {FacultyRecommendationsPicker}=load('components/faculty-reports/FacultyRecommendationsPicker.tsx');const props={items:[{kienNghiId:'91',maLop:'26T1',tenLop:'26T1',loaiNguoiDeXuat:'SINH_VIEN',noiDung:'Nội dung gốc',duocChonGuiCtsv:false}],readOnly:false,onSelect(){},onCopy(){},onSave(){}};
  const html=render(FacultyRecommendationsPicker,props);assert.match(html,/Kiến nghị từ các lớp trong Khoa/);assert.match(html,/Toàn bộ kiến nghị được gửi kèm báo cáo lên CTSV/);
  assert.match(html,/Chép vào Mục II/);assert.match(html,/<option value="yKienSvVoiKhoa" selected=""/);assert.equal((html.match(/<th /g)??[]).length,4);
  assert.doesNotMatch(html,/<input|Gửi CTSV|Lưu thay đổi kiến nghị|Bỏ chọn|được chọn gửi CTSV/);
@@ -92,13 +92,13 @@ test('BCK-UPDATE recommendations have no selection controls, retain copy destina
  assert.equal(render(FacultyRecommendationsPicker,{...props,items:[]}), '');
 });
 test('BCK-UPDATE head sees all original recommendations and only forward signing; completed has no commands',()=>{
- const {FacultyReportSigningControls}=load('components/FacultyReportSigningPanel.tsx');const props={dossier:second(),access:{...access,canSignTruongKhoa:true},disabled:false,selection:box,page:2,selectedCount:3,totalCount:5,onSign(){},onReconcile(){}};
+ const {FacultyReportSigningControls}=load('components/faculty-reports/FacultyReportSigningPanel.tsx');const props={dossier:second(),access:{...access,canSignTruongKhoa:true},disabled:false,selection:box,page:2,selectedCount:3,totalCount:5,onSign(){},onReconcile(){}};
  const html=render(FacultyReportSigningControls,props);assert.match(html,/Toàn bộ 5 kiến nghị/);assert.match(html,/Ký số &amp; gửi CTSV/);assert.doesNotMatch(html,/được chọn gửi|Trả lại|TEST|staff\.c|officer\.e|email/);
  assert.equal(render(FacultyReportSigningControls,{...props,dossier:complete()}),'');
  const blocked=render(FacultyReportSigningControls,{...props,blocked:true});assert.match(blocked,/Đối soát phiên ký/);assert.doesNotMatch(blocked,/Ký số &amp; gửi CTSV/);
 });
 test('BCK-RECOVERY failed head attempt exposes reconciliation beside its error without offering another signature',()=>{
- const {FacultyReportSigningFailure,FacultyReportSigningControls}=load('components/FacultyReportSigningPanel.tsx');
+ const {FacultyReportSigningFailure,FacultyReportSigningControls}=load('components/faculty-reports/FacultyReportSigningPanel.tsx');
  const props={dossier:{...second(),trangThaiKy:'failed',maLoi:'SIGNING_INTERNAL_ERROR',choPhepKyTruongKhoa:false,choPhepDoiSoat:true},access:{...access,canSignThuKy:false,canSignTruongKhoa:true},disabled:false,onReconcile(){}};
  const html=render(FacultyReportSigningFailure,props);assert.match(html,/Đối soát phiên ký/);assert.match(html,/<button/);assert.doesNotMatch(html,/Ký số &amp; gửi CTSV|Chưa xác định kết quả thao tác/);
  assert.equal(render(FacultyReportSigningControls,{...props,selection:null,page:1,totalCount:3,onSign(){}}),'');
@@ -107,12 +107,12 @@ test('BCK-RECOVERY failed head attempt exposes reconciliation beside its error w
  assert.match(reportError({code:'SIGNING_INTERNAL_ERROR'}),/Đối soát phiên ký/);
 });
 test('BCK-UPDATE created report progress is a compact badge without a card or progress bar',()=>{
- const {FacultyProgressCard}=load('components/FacultyProgressCard.tsx');
+ const {FacultyProgressCard}=load('components/faculty-reports/FacultyProgressCard.tsx');
  const html=render(FacultyProgressCard,{progress:progress(41),access,hasReport:true,onCreate(){}});
  assert.match(html,/41\/41 lớp hoàn tất/);assert.doesNotMatch(html,/<progress|ds-card|Khởi tạo báo cáo/);
 });
 test('BCK-UPDATE editor places recommendations between Mục I and II and never renders a blank Lần',()=>{
- const {FacultyReportEditor}=load('components/FacultyReportEditor.tsx'),{FacultyRecommendationsPicker}=load('components/FacultyRecommendationsPicker.tsx');
+ const {FacultyReportEditor}=load('components/faculty-reports/FacultyReportEditor.tsx'),{FacultyRecommendationsPicker}=load('components/faculty-reports/FacultyRecommendationsPicker.tsx');
  const recommendations=React.createElement(FacultyRecommendationsPicker,{items:[{kienNghiId:'91',maLop:'26T1',loaiNguoiDeXuat:'SINH_VIEN',noiDung:'Mở thư viện'}],readOnly:false,onCopy(){}});
  const html=render(FacultyReportEditor,{detail:detail(),draft:content(),readOnly:false,recommendations,onChange(){}});
  assert.ok(html.indexOf('I. Thông tin chung')<html.indexOf('Kiến nghị từ các lớp trong Khoa'));
@@ -168,6 +168,38 @@ test('BCK4 class-read permission does not substitute for denied report context s
  const calls=[],api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>{calls.push(url);throw {status:403};}});
  await assert.rejects(()=>api.contexts(),error=>error.status===403);assert.deepEqual(calls,['/api/shcn/bao-cao-khoa/ngu-canh']);
 });
+test('report lookup skips missing contexts in order and stops at the first match', async () => {
+  const contexts = ['A', 'B', 'C', 'D'].map(maKhoa => ({ dotId: '3', maKhoa }));
+  const calls = [];
+  const api = load('api/faculty-reports.ts').facultyReportsApi({
+    async request(url) {
+      calls.push(url);
+      if (url.endsWith('=A')) throw { status: 404 };
+      return { json: async () => ({ id: url.endsWith('=C') ? '7' : '8' }) };
+    },
+  });
+  assert.equal(await api.findContext('7', contexts), contexts[2]);
+  assert.deepEqual(calls, [
+    '/api/shcn/bao-cao-khoa/7/ho-so-ky',
+    ...['A', 'B', 'C'].map(code => '/api/shcn/dot-sinh-hoat/3/bao-cao-khoa?maKhoa=' + code),
+  ]);
+});
+
+test('report lookup propagates a forbidden detail without probing the next context', async () => {
+  const denied = { status: 403 };
+  const calls = [];
+  const api = load('api/faculty-reports.ts').facultyReportsApi({
+    async request(url) {
+      calls.push(url);
+      if (url.endsWith('=A')) throw denied;
+      return { json: async () => dossier() };
+    },
+  });
+  const contexts = ['A', 'B'].map(maKhoa => ({ dotId: '3', maKhoa }));
+  await assert.rejects(api.findContext('7', contexts), error => error === denied);
+  assert.equal(calls.length, 2);
+});
+
 test('BCK03-API deep link resolves an authorized report without adding a detail-by-ID endpoint',async()=>{
  const c={dotId:'3',tenDot:'Đợt',maKhoa:'CNTT',tenKhoa:'CNTT'},calls=[];
  const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>{calls.push(url);return {json:async()=>url.includes('ho-so-ky')?dossier():detail()};}});
@@ -183,7 +215,7 @@ test('BCK03-SESSION late reads after disposal cannot replace the current report'
  const pending=s.start();s.dispose();const before=changes.length;resolve(dossier());assert.equal(await pending,false);assert.equal(changes.length,before);
 });
 test('BCK03-SSR existing academic year is displayed once and report headings keep all six sections',()=>{
- const {FacultyReportEditor}=load('components/FacultyReportEditor.tsx');const html=render(FacultyReportEditor,{detail:detail({tenHocKy:'Học kỳ 1 năm học 2026-2027'}),draft:content(),readOnly:true,onChange(){}});
+ const {FacultyReportEditor}=load('components/faculty-reports/FacultyReportEditor.tsx');const html=render(FacultyReportEditor,{detail:detail({tenHocKy:'Học kỳ 1 năm học 2026-2027'}),draft:content(),readOnly:true,onChange(){}});
  assert.equal((html.match(/2026-2027/g)??[]).length,1);assert.equal((html.match(/<h4>/g)??[]).length,6);
 });
 test('BCK03-RECOVERY external content or state changes preserve unsaved text behind an explicit reload',()=>{

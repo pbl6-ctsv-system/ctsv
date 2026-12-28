@@ -7,6 +7,8 @@ import { resolveRoute } from '../navigation/modules.mjs';
 import { featurePages } from '../navigation/featureRegistry';
 import {
   ConsolidatedAccessState,
+  createShcnInitialAccess,
+  ShcnInitialAccess,
   probeConsolidatedAccess,
   probeFacultyScope,
   probeRoundAccess,
@@ -28,6 +30,7 @@ interface LegacyProbeResult {
   readonly access: Record<string, boolean> | null;
   readonly scholarship: { student: boolean; specialist: boolean } | null;
   readonly failed: boolean;
+  readonly shcnInitial?: ReturnType<typeof createShcnInitialAccess>['take'];
   readonly consolidatedError: boolean;
 }
 
@@ -90,6 +93,7 @@ export function LegacyAdapter({
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]);
 
       const isShcn = path.startsWith('/shcn');
+      const shcnInitial = isShcn ? createShcnInitialAccess(client, signal) : undefined;
       const isMySchedules = path === '/shcn/lich-hop';
       const isClassMinutes = path === '/shcn/bien-ban-lop';
       const isFacultyReports = path === '/shcn/bao-cao-khoa';
@@ -104,13 +108,13 @@ export function LegacyAdapter({
         path === '/shcn/phan-cong-gvcn' ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
         path === '/shcn/dot-sinh-hoat' ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
         path === '/shcn/phan-cong-tong-hop'
-          ? probeConsolidatedAccess(client, signal)
+          ? probeConsolidatedAccess(client, signal, shcnInitial?.data)
           : Promise.resolve({ read: false, error: false, sessionEnded: false }),
         isScholarship ? readScholarshipGroups(client, abort.signal) : Promise.resolve(null),
         isMySchedules ? mySchedulesApi(client).permissions(signal) : Promise.resolve(null),
         isClassMinutes ? probeClassMinutesAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
-        isFacultyReports ? probeFacultyReportAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
-        isRecommendations ? probeRecommendationsAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isFacultyReports ? probeFacultyReportAccess(client, signal, shcnInitial?.data) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isRecommendations ? probeRecommendationsAccess(client, signal, shcnInitial?.data) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
       ]);
 
       if (cancelled || abort.signal.aborted) {
@@ -158,8 +162,14 @@ export function LegacyAdapter({
             (shcnFacultyRes.status === 'rejected' &&
               !(shcnFacultyRes.reason instanceof ApiError && shcnFacultyRes.reason.status === 403))));
 
+      if (shcnInitial) {
+        if (shcnFacultyAllowed && shcnFacultyRes.status === 'fulfilled') shcnInitial.data.faculty = shcnFacultyRes.value;
+        if (shcnScheduleAllowed && shcnScheduleRes.status === 'fulfilled' && shcnScheduleRes.value)
+          shcnInitial.data.schedules = shcnScheduleRes.value;
+      }
       setProbe({
         path,
+        shcnInitial: shcnInitial?.take,
         access:
           validMenu || shcnFacultyAllowed || shcnRoundAllowed || shcnConsAllowed || shcnScheduleAllowed || shcnMinutesAllowed || shcnReportAllowed || shcnRecommendationsAllowed
             ? {
@@ -258,9 +268,12 @@ export function LegacyAdapter({
     );
   }
 
-  return (
+  const page = (
     <div data-workspace={resolved.entry.feature}>
       <ActiveFeature key={resolved.entry.id + ':' + resolved.entry.view} client={client} view={resolved.entry.view} />
     </div>
   );
+  return probe.shcnInitial
+    ? <ShcnInitialAccess.Provider value={probe.shcnInitial}>{page}</ShcnInitialAccess.Provider>
+    : page;
 }

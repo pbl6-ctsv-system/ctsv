@@ -33,8 +33,8 @@ class XemLichControllerTest {
  @Test void LICH01_MVC_12_emptyAndOversizeSemester400()throws Exception{for(String value:List.of("","X".repeat(33),"\uD800"))mvc.perform(get(PATH).header("Authorization","Bearer synthetic").param("maHocKy",value)).andExpect(status().isBadRequest()).andExpect(jsonPath("errors[0].field").value("maHocKy"));}
  @Test void sourceFailureReturnsPartialMenuButCalendarStill503()throws Exception{
   when(f.repo.permissions(f.teacher)).thenThrow(new pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure());
-  when(f.faculty.reportScopes(31)).thenThrow(new pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure());
-  when(f.recommendations.allowed(31)).thenReturn(true);when(f.rounds.canOpen(31)).thenReturn(true);
+  when(f.heads.resolve(31)).thenThrow(new pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure());
+  f.allowMenu("shcn.kienNghi.manage", "shcn.dot.manage");
   mvc.perform(get(PATH+"/quyen").header("Authorization","Bearer synthetic"))
    .andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store"))
    .andExpect(jsonPath("vaiTroDongSanSang").value(false)).andExpect(jsonPath("kienNghi").value(true)).andExpect(jsonPath("baoCaoKhoa").value(true)).andExpect(jsonPath("dotSinhHoat").value(true))
