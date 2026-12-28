@@ -7,7 +7,8 @@ package pbl6.ctsv.shcn.shared.roster;
  * Callers provide bound parameters only. No advisor assignment is a membership test.
  */
 public final class SemesterRosterSql {
-    private SemesterRosterSql() {}
+    private SemesterRosterSql() {
+    }
 
     private static final String TERMS = """
         WITH terms AS (
@@ -62,8 +63,8 @@ public final class SemesterRosterSql {
     private static final String ONE_TERM = TERMS + " AND h.id=? ";
     /** Parameters in order are source id, semester id. */
     public static final String SEMESTER = ONE_TERM + MEMBER_QUERY.formatted("s.mssv,s.ho_ten,");
-    public static final String AUDIENCE = ONE_TERM + MEMBER_QUERY.formatted(
-            "s.mssv,s.ho_ten,l.khoa_hoc_id class_cohort_id,l.chuong_trinh_dao_tao_id program_id,");
+    public static final String AUDIENCE = ONE_TERM + MEMBER_QUERY
+            .formatted("s.mssv,s.ho_ten,l.khoa_hoc_id class_cohort_id,l.chuong_trinh_dao_tao_id program_id,");
     /** Parameters in order are source id, school year, optional semester code twice. */
     public static final String SCOPE = TERMS + " AND h.nam_hoc_nguon=? AND (? IS NULL OR h.ma=?) " + MEMBERS;
     /** Parameter is source id. Used only for the cross-term menu or catalogue. */

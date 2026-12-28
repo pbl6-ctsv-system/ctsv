@@ -13,8 +13,17 @@ import pbl6.ctsv.shcn.kiennghi.exception.KienNghiFailure;
 public class KienNghiRepository {
     private final EntityManager em;
     private final JdbcTemplate jdbc;
-    public KienNghiRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
-    private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Recommendations require transaction");}
+
+    public KienNghiRepository(EntityManager em, JdbcTemplate jdbc) {
+        this.em = em;
+        this.jdbc = jdbc;
+    }
+
+    private static void tx() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Recommendations require transaction");
+    }
+
     // Use the same server-side boundary for the picker and direct requests by ID.
     private static final String PUBLISHED = """
             d.trang_thai='DA_PHAT_HANH' AND EXISTS (
@@ -22,31 +31,52 @@ public class KienNghiRepository {
                 WHERE h.ma=d.ma_hoc_ky COLLATE Latin1_General_100_BIN2
                   AND h.he_thong_nguon_id=? AND h.dang_hien_dien_nguon=1)
             """;
-    public List<PublishedRound> publishedRounds(long source){
+
+    public List<PublishedRound> publishedRounds(long source) {
         tx();
-        return jdbc.query("SELECT d.id,d.ten_dot FROM shcn.shcn_dot_sinh_hoat d WHERE "+PUBLISHED+" ORDER BY d.id DESC",
-            (r,n)->new PublishedRound(Long.toString(r.getLong(1)),r.getString(2)),source);
+        return jdbc.query(
+                "SELECT d.id,d.ten_dot FROM shcn.shcn_dot_sinh_hoat d WHERE " + PUBLISHED
+                        + " ORDER BY d.id DESC",
+                (r, n) -> new PublishedRound(Long.toString(r.getLong(1)), r.getString(2)), source);
     }
+
     /** A single lock order for assign/merge/edit/split; no UPDATE of immutable published round. */
-    public boolean round(long source,long dot,boolean write){
+    public boolean round(long source, long dot, boolean write) {
         tx();
-        String lock=write?"UPDLOCK,HOLDLOCK":"HOLDLOCK";
-        return !jdbc.query("SELECT d.id FROM shcn.shcn_dot_sinh_hoat d WITH("+lock+") WHERE d.id=? AND "+PUBLISHED,
-            (r,n)->r.getLong(1),dot,source).isEmpty();
+        String lock = write ? "UPDLOCK,HOLDLOCK" : "HOLDLOCK";
+        return !jdbc.query(
+                "SELECT d.id FROM shcn.shcn_dot_sinh_hoat d WITH(" + lock + ") WHERE d.id=? AND " + PUBLISHED,
+                (r, n) -> r.getLong(1), dot, source).isEmpty();
     }
-    private static final String RECEIVED="""
+
+    private static final String RECEIVED = """
         FROM shcn.shcn_kien_nghi k
         LEFT JOIN shcn.shcn_bao_cao_khoa b ON b.ma_dot=k.ma_dot AND b.ma_khoa=k.ma_khoa
             AND b.trang_thai='HOAN_TAT_DA_GUI_CTSV' AND k.duoc_chon_gui_ctsv=1
         WHERE k.ma_dot=? AND (k.loai_ban_ghi='TONG_HOP' OR (k.loai_ban_ghi='GOC' AND b.id IS NOT NULL))
         """;
-    private record Filter(String sql,List<Object> args) {}
-    private Filter filter(long dot,Query q){
-        var sql=new StringBuilder(RECEIVED);var args=new ArrayList<Object>();args.add(dot);
-        if(q.trangThaiPhanLoai()!=null){sql.append(" AND k.trang_thai_phan_loai=?");args.add(q.trangThaiPhanLoai());}
-        if(q.loaiBanGhi()!=null){sql.append(" AND k.loai_ban_ghi=?");args.add(q.loaiBanGhi());}
-        if(q.maDonVi()!=null){sql.append(" AND EXISTS(SELECT 1 FROM OPENJSON(k.ds_ma_don_vi_lien_quan) j WHERE j.value COLLATE Latin1_General_100_BIN2=? COLLATE Latin1_General_100_BIN2)");args.add(q.maDonVi());}
-        if(q.maKhoa()!=null){
+
+    private record Filter(String sql, List<Object> args) {
+    }
+
+    private Filter filter(long dot, Query q) {
+        var sql = new StringBuilder(RECEIVED);
+        var args = new ArrayList<Object>();
+        args.add(dot);
+        if (q.trangThaiPhanLoai() != null) {
+            sql.append(" AND k.trang_thai_phan_loai=?");
+            args.add(q.trangThaiPhanLoai());
+        }
+        if (q.loaiBanGhi() != null) {
+            sql.append(" AND k.loai_ban_ghi=?");
+            args.add(q.loaiBanGhi());
+        }
+        if (q.maDonVi() != null) {
+            sql.append(
+                    " AND EXISTS(SELECT 1 FROM OPENJSON(k.ds_ma_don_vi_lien_quan) j WHERE j.value COLLATE Latin1_General_100_BIN2=? COLLATE Latin1_General_100_BIN2)");
+            args.add(q.maDonVi());
+        }
+        if (q.maKhoa() != null) {
             sql.append("""
                  AND (k.ma_khoa=? COLLATE Latin1_General_100_BIN2 OR EXISTS(
                    SELECT 1 FROM shcn.shcn_kien_nghi g
@@ -54,24 +84,54 @@ public class KienNghiRepository {
                      AND r.trang_thai='HOAN_TAT_DA_GUI_CTSV' AND g.duoc_chon_gui_ctsv=1
                    WHERE g.ma_dot=k.ma_dot AND g.ma_kien_nghi_tong_hop=k.id AND g.loai_ban_ghi='GOC'
                      AND g.ma_khoa=? COLLATE Latin1_General_100_BIN2))
-                """);args.add(q.maKhoa());args.add(q.maKhoa());
+                """);
+            args.add(q.maKhoa());
+            args.add(q.maKhoa());
         }
-        if(q.q()!=null){sql.append(" AND k.noi_dung LIKE ? ESCAPE '\\'");args.add("%"+q.q().replace("\\","\\\\").replace("%","\\%").replace("_","\\_").replace("[","\\[")+"%");}
-        return new Filter(sql.toString(),args);
+        if (q.q() != null) {
+            sql.append(" AND k.noi_dung LIKE ? ESCAPE '\\'");
+            args.add("%"
+                    + q.q().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").replace("[", "\\[")
+                    + "%");
+        }
+        return new Filter(sql.toString(), args);
     }
-    public long count(long dot,Query query){tx();var f=filter(dot,query);return Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT_BIG(*) "+f.sql(),Long.class,f.args().toArray()));}
+
+    public long count(long dot, Query query) {
+        tx();
+        var f = filter(dot, query);
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT COUNT_BIG(*) " + f.sql(), Long.class, f.args().toArray()));
+    }
+
     @SuppressWarnings("unchecked")
-    public List<KienNghi> list(long dot,Query query,boolean paged){
-        tx();var f=filter(dot,query);var sql="SELECT k.* "+f.sql()+" ORDER BY k.id";var args=new ArrayList<>(f.args());
-        if(paged){sql+=" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";args.add((long)query.page()*query.size());args.add(query.size());}
-        var nativeQuery=em.createNativeQuery(sql,KienNghi.class);for(int i=0;i<args.size();i++)nativeQuery.setParameter(i+1,args.get(i));return nativeQuery.getResultList();
+    public List<KienNghi> list(long dot, Query query, boolean paged) {
+        tx();
+        var f = filter(dot, query);
+        var sql = "SELECT k.* " + f.sql() + " ORDER BY k.id";
+        var args = new ArrayList<>(f.args());
+        if (paged) {
+            sql += " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+            args.add((long) query.page() * query.size());
+            args.add(query.size());
+        }
+        var nativeQuery = em.createNativeQuery(sql, KienNghi.class);
+        for (int i = 0; i < args.size(); i++)
+            nativeQuery.setParameter(i + 1, args.get(i));
+        return nativeQuery.getResultList();
     }
-    public KienNghi find(long dot,long id){
-        tx();var rows=em.createNativeQuery("SELECT k.* "+RECEIVED+" AND k.id=?",KienNghi.class).setParameter(1,dot).setParameter(2,id).getResultList();
-        return rows.isEmpty()?null:(KienNghi)rows.getFirst();
+
+    public KienNghi find(long dot, long id) {
+        tx();
+        var rows = em.createNativeQuery("SELECT k.* " + RECEIVED + " AND k.id=?", KienNghi.class)
+                .setParameter(1, dot).setParameter(2, id).getResultList();
+        return rows.isEmpty() ? null : (KienNghi) rows.getFirst();
     }
-    public List<Source> sources(long source,long dot){
-        tx();return jdbc.query("""
+
+    public List<Source> sources(long source, long dot) {
+        tx();
+        return jdbc
+                .query("""
             SELECT k.id,k.ma_khoa,COALESCE(f.ten,k.ma_khoa),l.ma_lop,
                    COALESCE(JSON_VALUE(m.thong_tin_chot,'$.tenLop'),c.ten,l.ma_lop),k.loai_nguoi_de_xuat,k.noi_dung
             FROM shcn.shcn_kien_nghi k
@@ -82,19 +142,37 @@ public class KienNghiRepository {
             LEFT JOIN dbo.don_vi f ON f.ma=k.ma_khoa COLLATE Latin1_General_100_BIN2 AND f.he_thong_nguon_id=?
             LEFT JOIN dbo.lop_sinh_hoat c ON c.ma=l.ma_lop COLLATE Latin1_General_100_BIN2 AND c.he_thong_nguon_id=?
             WHERE k.ma_dot=? AND k.loai_ban_ghi='GOC' ORDER BY k.id
-            """,(r,n)->new Source(Long.toString(r.getLong(1)),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7)),source,source,dot);
+            """,
+                        (r, n) -> new Source(Long.toString(r.getLong(1)), r.getString(2), r.getString(3),
+                                r.getString(4), r.getString(5), r.getString(6), r.getString(7)),
+                        source, source, dot);
     }
-    public Map<String,String> parents(long dot){
-        tx();var result=new HashMap<String,String>();
-        jdbc.query("SELECT k.id,k.ma_kien_nghi_tong_hop "+RECEIVED+" AND k.loai_ban_ghi='GOC' AND k.ma_kien_nghi_tong_hop IS NOT NULL",(org.springframework.jdbc.core.RowCallbackHandler)r->result.put(Long.toString(r.getLong(1)),Long.toString(r.getLong(2))),dot);
+
+    public Map<String, String> parents(long dot) {
+        tx();
+        var result = new HashMap<String, String>();
+        jdbc.query(
+                "SELECT k.id,k.ma_kien_nghi_tong_hop " + RECEIVED
+                        + " AND k.loai_ban_ghi='GOC' AND k.ma_kien_nghi_tong_hop IS NOT NULL",
+                (org.springframework.jdbc.core.RowCallbackHandler) r -> result.put(Long.toString(r.getLong(1)),
+                        Long.toString(r.getLong(2))),
+                dot);
         return result;
     }
+
     @SuppressWarnings("unchecked")
-    public List<KienNghi> children(long dot,long summary){
-        tx();return em.createNativeQuery("SELECT k.* "+RECEIVED+" AND k.loai_ban_ghi='GOC' AND k.ma_kien_nghi_tong_hop=? ORDER BY k.id",KienNghi.class).setParameter(1,dot).setParameter(2,summary).getResultList();
+    public List<KienNghi> children(long dot, long summary) {
+        tx();
+        return em.createNativeQuery(
+                "SELECT k.* " + RECEIVED
+                        + " AND k.loai_ban_ghi='GOC' AND k.ma_kien_nghi_tong_hop=? ORDER BY k.id",
+                KienNghi.class).setParameter(1, dot).setParameter(2, summary).getResultList();
     }
-    public List<Receipt> receipts(long source,long dot){
-        tx();return jdbc.query("""
+
+    public List<Receipt> receipts(long source, long dot) {
+        tx();
+        return jdbc.query(
+                """
             SELECT l.ma_khoa,COALESCE(f.ten,l.ma_khoa),CASE WHEN b.id IS NULL THEN 'CHUA_GUI' ELSE b.trang_thai END,
                    b.ngay_gui_ctsv,
                    (SELECT COUNT_BIG(*) FROM shcn.shcn_kien_nghi k
@@ -115,29 +193,60 @@ public class KienNghiRepository {
               ORDER BY p.so_phien_ban DESC,a.id DESC
             ) artifact
             ORDER BY l.ma_khoa COLLATE Latin1_General_100_BIN2
-            """,(r,n)->new Receipt(r.getString(1),r.getString(2),r.getString(3),r.getObject(4,OffsetDateTime.class),r.getLong(5),r.getObject(6)==null?null:Long.toString(r.getLong(6))),dot,source);
+            """,
+                (r, n) -> new Receipt(r.getString(1), r.getString(2), r.getString(3),
+                        r.getObject(4, OffsetDateTime.class), r.getLong(5),
+                        r.getObject(6) == null ? null : Long.toString(r.getLong(6))),
+                dot, source);
     }
-    public long createSummary(long dot,String content,String units,long actor,OffsetDateTime now){
-        tx();var row=KienNghi.summary(dot,content,units,Long.toString(actor),now);em.persist(row);em.flush();return row.getId();
+
+    public long createSummary(long dot, String content, String units, long actor, OffsetDateTime now) {
+        tx();
+        var row = KienNghi.summary(dot, content, units, Long.toString(actor), now);
+        em.persist(row);
+        em.flush();
+        return row.getId();
     }
-    private void change(String sql,Object...args){tx();em.flush();if(jdbc.update(sql,args)!=1)throw KienNghiFailure.conflict();em.clear();}
-    public void assign(long dot,long id,String units,long actor,OffsetDateTime now){
-        change("UPDATE shcn.shcn_kien_nghi SET ds_ma_don_vi_lien_quan=?,trang_thai_phan_loai=?,ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND trang_thai_phan_loai<>'DA_GOP'",units,units==null?"CHUA_PHAN_LOAI":"DA_GAN_DON_VI",Long.toString(actor),now,dot,id);
+
+    private void change(String sql, Object... args) {
+        tx();
+        em.flush();
+        if (jdbc.update(sql, args) != 1)
+            throw KienNghiFailure.conflict();
+        em.clear();
     }
-    public void mergeOriginal(long dot,long id,long summary,long actor,OffsetDateTime now){
-        change("UPDATE shcn.shcn_kien_nghi SET ma_kien_nghi_tong_hop=?,ds_ma_don_vi_lien_quan=NULL,trang_thai_phan_loai='DA_GOP',ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='GOC' AND ma_kien_nghi_tong_hop IS NULL AND trang_thai_phan_loai<>'DA_GOP'",summary,Long.toString(actor),now,dot,id);
+
+    public void assign(long dot, long id, String units, long actor, OffsetDateTime now) {
+        change("UPDATE shcn.shcn_kien_nghi SET ds_ma_don_vi_lien_quan=?,trang_thai_phan_loai=?,ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND trang_thai_phan_loai<>'DA_GOP'",
+                units, units == null ? "CHUA_PHAN_LOAI" : "DA_GAN_DON_VI", Long.toString(actor), now, dot, id);
     }
-    public void restoreOriginal(long dot,long id,long summary,long actor,OffsetDateTime now){
-        change("UPDATE shcn.shcn_kien_nghi SET ma_kien_nghi_tong_hop=NULL,ds_ma_don_vi_lien_quan=NULL,trang_thai_phan_loai='CHUA_PHAN_LOAI',ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='GOC' AND ma_kien_nghi_tong_hop=?",Long.toString(actor),now,dot,id,summary);
+
+    public void mergeOriginal(long dot, long id, long summary, long actor, OffsetDateTime now) {
+        change("UPDATE shcn.shcn_kien_nghi SET ma_kien_nghi_tong_hop=?,ds_ma_don_vi_lien_quan=NULL,trang_thai_phan_loai='DA_GOP',ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='GOC' AND ma_kien_nghi_tong_hop IS NULL AND trang_thai_phan_loai<>'DA_GOP'",
+                summary, Long.toString(actor), now, dot, id);
     }
-    public void editSummary(long dot,long id,String content,long actor,OffsetDateTime now){
-        change("UPDATE shcn.shcn_kien_nghi SET noi_dung=?,ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='TONG_HOP'",content,Long.toString(actor),now,dot,id);
+
+    public void restoreOriginal(long dot, long id, long summary, long actor, OffsetDateTime now) {
+        change("UPDATE shcn.shcn_kien_nghi SET ma_kien_nghi_tong_hop=NULL,ds_ma_don_vi_lien_quan=NULL,trang_thai_phan_loai='CHUA_PHAN_LOAI',ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='GOC' AND ma_kien_nghi_tong_hop=?",
+                Long.toString(actor), now, dot, id, summary);
     }
-    public void deleteSummary(long dot,long id){change("DELETE FROM shcn.shcn_kien_nghi WHERE ma_dot=? AND id=? AND loai_ban_ghi='TONG_HOP'",dot,id);}
-    public void audit(long actor,long id,String action){
-        tx();jdbc.update("""
+
+    public void editSummary(long dot, long id, String content, long actor, OffsetDateTime now) {
+        change("UPDATE shcn.shcn_kien_nghi SET noi_dung=?,ma_nguoi_cap_nhat=?,ngay_cap_nhat=? WHERE ma_dot=? AND id=? AND loai_ban_ghi='TONG_HOP'",
+                content, Long.toString(actor), now, dot, id);
+    }
+
+    public void deleteSummary(long dot, long id) {
+        change("DELETE FROM shcn.shcn_kien_nghi WHERE ma_dot=? AND id=? AND loai_ban_ghi='TONG_HOP'", dot, id);
+    }
+
+    public void audit(long actor, long id, String action) {
+        tx();
+        jdbc.update(
+                """
             INSERT dbo.nhat_ky_thao_tac(su_kien_id,loai_chu_the_thao_tac,nguoi_dung_id,hanh_dong,loai_doi_tuong,doi_tuong_id,thoi_diem_tao)
             VALUES(?,N'user',?,?,N'shcn_kien_nghi',?,TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            """,UUID.randomUUID().toString(),actor,action,Long.toString(id));
+            """,
+                UUID.randomUUID().toString(), actor, action, Long.toString(id));
     }
 }

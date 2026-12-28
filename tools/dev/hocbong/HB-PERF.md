@@ -197,3 +197,44 @@ Không cần migration. Các phép thử SQL dưới đây dùng DB TEST với d
 - **16 · Quỹ.** Đọc học kỳ theo lô qua Foundation. Gom tối đa 200 nhóm một lô và giữ thứ tự khóa ổn định. Dùng lại dữ liệu đã đọc của lần xét để đối chiếu quỹ. Giảm số lần gọi SQL từ Java, vẫn khóa từng khóa nghiệp vụ trên máy chủ. Danh sách bỏ qua hiển thị 20 dòng mỗi trang ở trình duyệt, phản hồi còn đủ danh sách. Chưa thử tranh chấp khóa thực.
 - **17 · Thống kê.** Tổng hợp theo lô 20 lần xét và 200 nhóm. Giữ tập sinh viên phân biệt qua các lô. Với 41 nhóm giả trên SQL Server, thu được 20, 20 và 1 dòng. Kiểm tra tiền cấp giảm dần, số dư và số người nhận tăng dần. Lọc một trong hai CTĐT làm thay đổi tiền cấp theo bộ lọc và giữ nguyên tiền cấp toàn nhóm. Lần đầu vẫn cần tính tổng trên toàn phạm vi.
 - **18 · Excel.** HBTT đọc tiếp sau ID cuối mỗi lô theo cùng phiên Hội đồng. Kiểm thử với kho dữ liệu mô phỏng đọc 401 dòng qua 3 lô, mở lại workbook và đối chiếu MSSV. KKHT tra tên chương trình qua bản đồ theo nhóm. Nén tệp tạm, vẫn giữ mảng byte của tệp cuối trong bộ nhớ. Chưa đo đỉnh heap, dung lượng tệp tạm hoặc tải đồng thời.
+
+## HB-PERF-19 đến 21 · Kiểm tra lại
+
+### Tìm kiếm và bộ nhớ
+
+- Chờ 300 ms sau khi nhập và sau khi kết thúc bộ gõ. Hủy bộ hẹn giờ khi thay từ khóa, rời màn hình hoặc tạm dừng. Các lượt đọc danh sách dùng AbortController. Không dùng bộ hẹn giờ tìm kiếm cho thao tác ghi, ký hoặc chuyển trang. Tại trang thông báo, trước đây gõ từ khóa khi ở trang sau có thể gọi trang 0 với từ khóa cũ rồi gọi lại với từ mới. Nay hai giá trị được cập nhật cùng lúc.
+- Hội đồng KKHT giữ dòng đang xem và bản gốc của các dòng điều chỉnh. Chỉ lưu các bản gốc cần thiết khi đổi màn hình, giữ ID đánh dấu và lựa chọn. Dùng Set để xét đánh dấu. Trước họp chỉ giữ bộ ID đến điểm cắt gần nhất. Không thêm cache hồ sơ theo tài khoản. Các thao tác tải tệp hiện có lịch thu hồi URL, chưa đo thời gian thu hồi bằng trình duyệt.
+- Chạy `node --expose-gc tools/dev/hocbong/measure-council-pages.mjs` trên Node hỗ trợ TypeScript. Mỗi trang 20 dòng giả, một chỉnh sửa trên trang đầu, trung vị năm lần đo sau GC. Đây là heap của mô hình Map trong Node, không bao gồm DOM, React hay trình xem PDF.
+
+| Trang đã đọc | Số dòng cũ → mới | Heap cũ → mới (byte) |
+|---:|---:|---:|
+| 50 | 1.000 → 21 | 165.208 → 5.088 |
+| 500 | 10.000 → 21 | 1.819.008 → 4.864 |
+| 1.500 | 30.000 → 21 | 5.157.336 → 4.856 |
+
+### SQL Server TEST
+
+Lặp lại Measure-HbLists như HB-PERF-01, 891 mẫu, bỏ lượt 0. Mỗi ô ghi p50/p95 (ms). Các cột cuối đối chiếu hai lượt chạy cùng script với 30.000 dòng. SQL giả lập không đi qua API. Chênh lệch giữa hai lượt có thể do tải máy và cache, không dùng để quy mức tăng tốc cho thay đổi mã.
+
+| Kịch bản | 1k × 1 | 10k × 1 | 30k × 1 cũ → mới | 1k × 2 | 10k × 2 | 30k × 2 cũ → mới |
+|---|---:|---:|---:|---:|---:|---:|
+| Trang đầu | 0.42/1.08 | 0.49/1.25 | 0.71/1.38 → 0.50/0.78 | 0.74/1.45 | 0.85/1.63 | 3.24/5.43 → 0.56/0.77 |
+| Giữa | 0.65/1.41 | 1.77/2.56 | 3.33/8.14 → 3.86/4.56 | 0.89/1.66 | 2.19/4.63 | 8.36/16.83 → 5.16/6.98 |
+| Cuối | 1.06/1.52 | 3.86/15.30 | 6.12/20.45 → 7.07/7.59 | 0.91/1.16 | 2.96/4.49 | 15.75/20.01 → 10.36/13.29 |
+| Rỗng | 0.39/1.06 | 0.52/1.98 | 0.44/5.85 → 0.37/0.59 | 0.45/0.67 | 0.37/0.79 | 4.17/6.25 → 0.41/0.69 |
+| Tìm tên | 0.90/1.77 | 0.87/1.68 | 3.10/15.68 → 0.80/1.82 | 0.63/0.88 | 0.78/1.02 | 4.05/23.69 → 0.73/1.14 |
+| Xếp điểm | 1.58/2.01 | 7.30/8.57 | 19.86/44.31 → 19.66/22.96 | 1.58/2.21 | 6.57/7.20 | 22.44/47.36 → 21.56/29.51 |
+| Chi tiết | 0.44/0.86 | 0.47/0.93 | 0.37/0.89 → 0.26/0.52 | 0.36/0.69 | 0.40/1.94 | 1.77/3.83 → 0.40/0.69 |
+| Chọn theo nhóm | 1.73/3.43 | 1.68/2.77 | 1.67/4.78 → 1.17/2.50 | 1.70/2.75 | 1.80/2.43 | 3.32/5.41 → 1.49/2.09 |
+| Đọc toàn tập | 7.86/9.55 | 53.37/83.79 | 162.25/191.04 → 150.15/161.42 | 8.56/16.23 | 58.26/73.22 | 169.55/248.53 → 148.90/224.03 |
+
+### Đối chiếu theo đường xử lý
+
+| Thao tác | Trước | Sau | Bằng chứng |
+|---|---|---|---|
+| Đọc kết quả cá nhân HBTT | Tra theo bản công bố | 2 câu cho tổng và trang 1, 20 hoặc 50 dòng | JDBC giả lập, xem mục 14 |
+| Bốn danh sách ký | Tra bước ký từng hồ sơ | Tra theo lô ID trên một trang | Kiểm thử mục 15 |
+| Ghi sổ khi công bố HBTT | 401 lần gọi update cho 401 người được cấp | 3 lần gọi batchUpdate gồm 200, 200, 1 dòng | JDBC giả lập, loại dòng không cấp, giữ ngày Việt Nam và khóa nguồn |
+| Xuất Excel HBTT | Nạp đủ dữ liệu nguồn | 3 lô cho 401 dòng | Workbook thực, nguồn giả lập, mục 18 |
+
+Số lần gọi JDBC theo lô không đồng nghĩa số câu INSERT thực tại SQL Server. Giữ nguyên giao dịch công bố và khóa sổ. Các vòng ghi JPA, tác vụ worker, bước ký theo thứ tự và kiểm tra nguồn khi ghi cần đo riêng với driver và trigger thật. Chưa có phép đo HTTP theo từng API, tải đồng thời qua ứng dụng, heap trình duyệt qua nhiều lần mở modal, đổi tài khoản trên mạng chậm hoặc tích hợp CA và kho PDF thật. Chưa kết luận mọi đường truy vấn đã hết N+1.

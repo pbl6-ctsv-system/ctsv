@@ -1,0 +1,19 @@
+// React Native and Expo request a Java 17 toolchain in included builds too.
+// Override the compiler only for this invocation, after each plugin configures it.
+gradle.beforeProject { p ->
+    p.afterEvaluate {
+        def javaExt = p.extensions.findByName("java")
+        if (javaExt?.toolchain?.languageVersion?.orNull?.asInt() != 17) return
+
+        javaExt.toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+        if (p.plugins.hasPlugin("com.android.application") || p.plugins.hasPlugin("com.android.library")) {
+            // Kotlin otherwise follows the new compiler instead of Android's Java 17 bytecode target.
+            def kotlin = p.extensions.findByName("kotlin")
+            if (kotlin != null) {
+                def target = kotlin.class.classLoader.loadClass("org.jetbrains.kotlin.gradle.dsl.JvmTarget")
+                kotlin.compilerOptions.jvmTarget.set(target.valueOf("JVM_17"))
+            }
+        }
+        println "[ctsv] JDK 21 compiler for " + p.path
+    }
+}

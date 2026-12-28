@@ -10,24 +10,78 @@ import static pbl6.ctsv.shcn.bienbanlop.exception.BienBanLopFailure.invalid;
 
 public final class BienBanSigningRequests {
     private final DotRequests requests;
-    public BienBanSigningRequests(DotRequests requests){this.requests=requests;}
-    public void get(HttpServletRequest r){requests.get(r);}
+
+    public BienBanSigningRequests(DotRequests requests) {
+        this.requests = requests;
+    }
+
+    public void get(HttpServletRequest r) {
+        requests.get(r);
+    }
+
     private JsonNode body(HttpServletRequest r) {
-        var headers=Collections.list(r.getHeaders("X-CSRF-Protection"));
-        if(headers.size()!=1||!"1".equals(headers.getFirst()))throw new BienBanLopFailure(403,"CSRF_REJECTED");
+        var headers = Collections.list(r.getHeaders("X-CSRF-Protection"));
+        if (headers.size() != 1 || !"1".equals(headers.getFirst()))
+            throw new BienBanLopFailure(403, "CSRF_REJECTED");
         return requests.body(r);
     }
-    private static void shape(JsonNode n,Set<String> allowed,Set<String> required){if(n==null||!n.isObject())throw invalid("body");for(var it=n.fieldNames();it.hasNext();){String k=it.next();if(!allowed.contains(k))throw invalid(k);}for(String k:required)if(!n.hasNonNull(k))throw invalid(k);}
+
+    private static void shape(JsonNode n, Set<String> allowed, Set<String> required) {
+        if (n == null || !n.isObject())
+            throw invalid("body");
+        for (var it = n.fieldNames(); it.hasNext();) {
+            String k = it.next();
+            if (!allowed.contains(k))
+                throw invalid(k);
+        }
+        for (String k : required)
+            if (!n.hasNonNull(k))
+                throw invalid(k);
+    }
+
     private static byte[] token(JsonNode n) {
-        try {if(n==null||!n.isTextual())throw invalid("version");String s=n.textValue();byte[] b=Base64.getDecoder().decode(s);if(b.length!=8||!Base64.getEncoder().encodeToString(b).equals(s))throw invalid("version");return b;}
-        catch(IllegalArgumentException e){throw invalid("version");}
+        try {
+            if (n == null || !n.isTextual())
+                throw invalid("version");
+            String s = n.textValue();
+            byte[] b = Base64.getDecoder().decode(s);
+            if (b.length != 8 || !Base64.getEncoder().encodeToString(b).equals(s))
+                throw invalid("version");
+            return b;
+        } catch (IllegalArgumentException e) {
+            throw invalid("version");
+        }
     }
-    public Version version(HttpServletRequest r){var n=body(r);shape(n,Set.of("version"),Set.of("version"));return new Version(token(n.get("version")));}
+
+    public Version version(HttpServletRequest r) {
+        var n = body(r);
+        shape(n, Set.of("version"), Set.of("version"));
+        return new Version(token(n.get("version")));
+    }
+
     public Sign sign(HttpServletRequest r) {
-        var n=body(r);shape(n,Set.of("version","soTrang","x","y","width","height"),Set.of("version","x","y","width","height"));Integer page=null;
-        if(n.has("soTrang")){var v=n.get("soTrang");if(!v.isIntegralNumber()||!v.canConvertToInt()||v.intValue()<1)throw invalid("soTrang");page=v.intValue();}
-        double x=coordinate(n,"x"),y=coordinate(n,"y"),w=coordinate(n,"width"),h=coordinate(n,"height");if(w<=0||h<=0)throw invalid("vungKy");
-        return new Sign(token(n.get("version")),page,x,y,w,h);
+        var n = body(r);
+        shape(n, Set.of("version", "soTrang", "x", "y", "width", "height"),
+                Set.of("version", "x", "y", "width", "height"));
+        Integer page = null;
+        if (n.has("soTrang")) {
+            var v = n.get("soTrang");
+            if (!v.isIntegralNumber() || !v.canConvertToInt() || v.intValue() < 1)
+                throw invalid("soTrang");
+            page = v.intValue();
+        }
+        double x = coordinate(n, "x"), y = coordinate(n, "y"), w = coordinate(n, "width"),
+                h = coordinate(n, "height");
+        if (w <= 0 || h <= 0)
+            throw invalid("vungKy");
+        return new Sign(token(n.get("version")), page, x, y, w, h);
     }
-    private static double coordinate(JsonNode n,String key){var v=n.get(key);if(!v.isNumber()||!Double.isFinite(v.doubleValue())||v.doubleValue()<0||v.doubleValue()>100000)throw invalid(key);return v.doubleValue();}
+
+    private static double coordinate(JsonNode n, String key) {
+        var v = n.get(key);
+        if (!v.isNumber() || !Double.isFinite(v.doubleValue()) || v.doubleValue() < 0
+                || v.doubleValue() > 100000)
+            throw invalid(key);
+        return v.doubleValue();
+    }
 }

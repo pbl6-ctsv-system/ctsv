@@ -4,6 +4,20 @@ import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} fro
 import ts from 'typescript';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';
 import {scheduleProgress,scheduleTone,isSchedulingActive,canSchedule,meetingLocation,validateManualSchedule,retryScheduleInput,startSchedulePolling,scheduleError} from '../src/features/shcn/model/schedule.mjs';
 
+test('manual schedule accepts exactly the three fixed sessions, including single periods', () => {
+  const session = period => period <= 5 ? 1 : period <= 10 ? 2 : 3;
+  for (let first = 1; first <= 14; first++) {
+    for (let last = first; last <= 14; last++) {
+      const input = { ngayHop: '2026-12-10', tietDau: first, tietCuoi: last };
+      if (session(first) === session(last)) {
+        assert.deepEqual(validateManualSchedule(input, 'ONLINE'), { ...input, maPhong: null });
+      } else {
+        assert.throws(() => validateManualSchedule(input, 'ONLINE'), /cùng một buổi/);
+      }
+    }
+  }
+});
+
 const stats={tongSoLop:41,soLopDaXepLich:38,soLopLoiXepLich:3,soLopChuaXepLich:0,soLopDangXepLich:0};
 test('round-wide progress is explicit and all four states have approved tones',()=>{
  assert.equal(scheduleProgress(stats),'38/41 lớp đã xếp lịch');
@@ -62,12 +76,12 @@ test('CAS reload searches server pages and matches the exact meeting ID',async()
  assert.equal((await api.findMeeting('7',meeting)).id,'42');assert.equal(pages,2);
 });
 test('manual ONLINE dialog has labeled date and period fields and no physical room selector',()=>{
- const html=renderToStaticMarkup(React.createElement(load('components/ManualScheduleDialog.tsx').ManualScheduleDialog,{api:{},roundId:'7',meeting,priorityFirst:11,priorityLast:12,enabled:true,blocked:false,reconciled:false,reconcile:async()=>{},acknowledge(){},submit:async()=>{},close(){}}));
+ const html=renderToStaticMarkup(React.createElement(load('components/schedules/ManualScheduleDialog.tsx').ManualScheduleDialog,{api:{},roundId:'7',meeting,priorityFirst:11,priorityLast:12,enabled:true,blocked:false,reconciled:false,reconcile:async()=>{},acknowledge(){},submit:async()=>{},close(){}}));
  for(const label of ['Ngày họp','Tiết bắt đầu','Tiết kết thúc','Trực tuyến / Ms Teams','Khung ngày đối tượng'])assert.ok(html.includes(label),label);assert.doesNotMatch(html,/Phòng trống \*/);assert.match(html,/Lưu lịch họp/);
 });
 test('real round editor adds the schedule tab and waits for server capability before showing run controls',()=>{
  const round={id:'7',tacVu:{xemLich:true,xepLich:true},maHocKy:'2610',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',tenDot:'Sinh hoạt đầu kỳ',trangThai:'NHAP',version:'AAAAAAAAAAE=',tietUuTienDau:11,tietUuTienCuoi:12,doiTuongApDung:[],tongSoLop:1,soLopDaXepLich:0,soLopLoiXepLich:0,trangThaiXepLichTongHop:'CHUA_XEP_LICH',phienBanPhanCongApDung:2};
- const html=renderToStaticMarkup(React.createElement(load('components/RoundEditor.tsx').RoundEditor,{api:{},scheduleApi:{},initial:round,canPrepare:true,back(){},saved(){},blocked(){},deleted(){}}));
+ const html=renderToStaticMarkup(React.createElement(load('components/rounds/RoundEditor.tsx').RoundEditor,{api:{},scheduleApi:{},initial:round,canPrepare:true,back(){},saved(){},blocked(){},deleted(){}}));
  assert.match(html,/Xếp lịch &amp; Xếp phòng/);assert.doesNotMatch(html,/Chạy tự động xếp lịch hàng loạt/);assert.doesNotMatch(html,/Xuất Excel|Sinh PDF phụ lục|Trình Phó phòng/);
 });
 

@@ -1,6 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([ValidateSet('plan','apply','status')][string]$Action='plan',[long]$RoundId=10071)
+param([ValidateSet('plan','apply','status')][string]$Action='plan',[long]$RoundId=10071,
+      [string[]]$StudentOnlyClasses=@())
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 . "$PSScriptRoot/FullSemester2520.Plan.ps1"
@@ -60,6 +61,7 @@ try{
  $rounds=@(Rows "SELECT d.id,d.ten_dot,d.trang_thai,h.id semester_id,h.ten semester_name,h.nam_hoc_nguon FROM shcn.shcn_dot_sinh_hoat d JOIN dbo.hoc_ky h ON h.ma=d.ma_hoc_ky AND h.he_thong_nguon_id=@p0 AND h.dang_hien_dien_nguon=1 WHERE d.id=@p1 AND d.ma_hoc_ky=N'2520'" @($shcnSourceId,$RoundId))
  if($rounds.Count -ne 1 -or $rounds[0].trang_thai -cne 'DA_PHAT_HANH' -or $rounds[0].nam_hoc_nguon -cne '2025-2026'){throw 'Exactly the published HK2/2025-2026 round is required.'}
  $round=$rounds[0];$saved=Ledger
+ if($StudentOnlyClasses.Count -and $round.ten_dot -cne '[DEMO] SHCN đợt 2'){throw 'Portable recommendation counts require a demo round.'}
  if($saved -and ($saved.package -cne $package -or $saved.round -ne $RoundId -or $saved.mode -cne $mode)){throw 'Existing foreign seed ledger. No takeover.'}
  $templates=@(Rows "SELECT id,cau_hinh_hanh_chinh FROM shcn.shcn_mau_bien_ban WHERE ma_dot=@p0 AND trang_thai='DA_KHOA'" @($RoundId))
  if($templates.Count -ne 1){throw 'One locked existing minutes template required.'};$template=$templates[0]
@@ -104,6 +106,7 @@ SELECT e.class_code,e.mssv,e.ho_ten,CASE WHEN EXISTS(SELECT 1 FROM dbo.phan_cong
    $content=New-Full2520Content $sections $row.class_name $row.meeting_date
    $id=[long](Scalar "INSERT shcn.shcn_bien_ban_lop(ma_dot,ma_khoa,ma_lich_hop,ma_mau,tong_so_sv,so_sv_co_mat,so_sv_vang_mat,noi_dung,thong_tin_chot,ma_sinh_vien_lop_truong,ma_giao_vien_ky,trang_thai,ma_ho_so_tai_lieu,ngay_tao,ngay_cap_nhat) VALUES(@p0,@p1,@p2,@p3,@p4,@p4,0,@p5,@p6,@p7,NULL,'DANG_SOAN',@p8,@p9,@p9);SELECT CAST(SCOPE_IDENTITY() AS bigint)" @($RoundId,$row.faculty_code,$row.schedule_id,$template.id,$members.Count,(Encode $content),(Encode $facts),$leader.mssv,($package+':minutes:'+$row.schedule_id),$now))
    foreach($kind in @('SINH_VIEN','GVCN')){
+    if($kind -eq 'GVCN' -and $row.class_code -cin $StudentOnlyClasses){continue}
     $text=if($kind -ceq 'SINH_VIEN'){"[MÔ PHỎNG DEV 2520] Lớp $($row.class_name) đề nghị bổ sung tài liệu học tập và cải thiện điều kiện phòng tự học. Không phải kiến nghị thực tế."}else{"[MÔ PHỎNG DEV 2520] GVCN lớp $($row.class_name) đề nghị tăng hướng dẫn kế hoạch học tập và hỗ trợ sinh viên. Không phải ý kiến thực tế."}
     [void](Rows "INSERT shcn.shcn_kien_nghi(ma_dot,loai_ban_ghi,ma_bien_ban,ma_khoa,loai_nguoi_de_xuat,noi_dung,duoc_chon_gui_ctsv,trang_thai_phan_loai,ma_nguoi_cap_nhat,ngay_tao,ngay_cap_nhat) VALUES(@p0,'GOC',@p1,@p2,@p3,@p4,0,'CHUA_PHAN_LOAI',@p5,@p6,@p6)" @($RoundId,$id,$row.faculty_code,$kind,$text,[string]$actor.user_id,$now))
    }

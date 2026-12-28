@@ -1,3 +1,4 @@
+import {useListSearch} from '../../hooks/useListSearch';
 import {HocBongSortHeader} from '../../components/HocBongSortHeader';
 import {nextOrder,type TableOrder} from '../../components/table-order.mjs';
 import {useEffect,useRef,useState} from 'react';
@@ -12,6 +13,7 @@ import {councilIntent,type CouncilSummary,readCouncilSummary,readCouncilPage,mer
 import styles from './CouncilPanel.module.css';
 
 export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=false,onViewChange,onContinue,refreshKey,onRecoveryRequired,onUnavailable,onIssue}:{client:AuthClient;noticeId:string;onBusy:(v:boolean)=>void;mode?:'premeeting'|'results';embedded?:boolean;onViewChange?:(v:CouncilSummary)=>void;onContinue?:()=>void;refreshKey?:string;onRecoveryRequired?:(noticeId:string)=>void;onUnavailable?:()=>void;onIssue?:(message:string)=>void}){
+ const [input,setInput]=useState('');
  const [query,setQuery]=useState(''),[decisionFilter,setDecisionFilter]=useState(''),[provisionalFilter,setProvisionalFilter]=useState(''),[order,setOrder]=useState<TableOrder<'amount'|'decision'|'provisional'>>(null);
  const [page,setPage]=useState(0),[recoveryReady,setRecoveryReady]=useState(false),[result,setResult]=useState<CouncilPage|null>(null),[drafts,setDrafts]=useState(new Map<string,Decision & {original:string;frozen:string}>()),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[intent,setIntent]=useState<CouncilIntent|null>(null),[retry,setRetry]=useState(false),[confirm,setConfirm]=useState<'chot-danh-sach'|'xac-nhan'|null>(null),[tick,setTick]=useState(0);
  const alive=useRef(false),flight=useRef(false),owner=client.accountId(),identity=useRef({owner:client.accountId(),generation:client.sessionGeneration()});const key='ctsv:hbtt:council:'+owner;
@@ -39,6 +41,7 @@ export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=fal
   const delta=Number(d.decision==='CAP')-Number(d.original==='CAP');
   granted+=delta;money+=BigInt(delta)*BigInt(d.frozen);
  }
+ const searchEvents=useListSearch(input,query,setQuery,setPage);
  useDirtyGuard(dirty||!!intent||busy);
  const premeeting=mode==='premeeting';
  const valid=()=>alive.current&&client.accountId()===identity.current.owner&&client.sessionGeneration()===identity.current.generation;
@@ -68,8 +71,7 @@ export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=fal
    }).finally(()=>{if(valid()&&!c.signal.aborted)setBusy(false);});
    return()=>c.abort();
   }
-  const timer=setTimeout(()=>{
-   readCouncilPage(client,noticeId,{page,q:query,decision:decisionFilter,provisional:provisionalFilter,order,beforeMeeting:premeeting},c.signal)
+  readCouncilPage(client,noticeId,{page,q:query,decision:decisionFilter,provisional:provisionalFilter,order,beforeMeeting:premeeting},c.signal)
     .then(v=>{
      if(!valid()||c.signal.aborted)return;
      if(base.current&&base.current!==v.view.etag){setConflict(true);setReadIssue('Phiên Hội đồng đã thay đổi. Hãy hoàn tác bản nháp để tải phiên mới.');return;}
@@ -81,8 +83,7 @@ export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=fal
      setReadIssue(studentError(e));
      if(e instanceof ApiError&&[401,403,404].includes(e.status)){setResult(null);discard();callbacks.current.onUnavailable?.();}
     }).finally(()=>{if(!c.signal.aborted&&valid())setBusy(false);});
-  },query?250:0);
-  return()=>{clearTimeout(timer);c.abort();};
+  return()=>c.abort();
  },[client,owner,noticeId,tick,refreshKey,embedded,premeeting,page,query,decisionFilter,provisionalFilter,order]);
  useEffect(()=>{callbacks.current.onBusy(busy||!!intent||!!confirm||dirty);return()=>callbacks.current.onBusy(false);},[busy,intent,confirm,dirty]);
  useEffect(()=>{if(data)callbacks.current.onViewChange?.(data);},[data]);
@@ -105,7 +106,7 @@ export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=fal
     });
     if(missing>=0){
      const row=full.rows[missing];
-     focus.current=row.applicationId;setConfirm(null);setQuery('');setDecisionFilter('');setProvisionalFilter('');setOrder(null);
+     focus.current=row.applicationId;setConfirm(null);setInput('');setQuery('');setDecisionFilter('');setProvisionalFilter('');setOrder(null);
      setPage(Math.floor(missing/20));setTick(n=>n+1);setError('Cần nhập lý do Hội đồng cho sinh viên '+row.studentCode+'.');return;
     }
     if(operation==='luu')rows=all;
@@ -129,10 +130,10 @@ export function CouncilPanel({client,noticeId,onBusy,mode='results',embedded=fal
    <div className={styles.notice}><strong>{premeeting?(data.current?'Danh sách trình họp đã được chốt':'Chuẩn bị danh sách trước cuộc họp'):data.current?.confirmedAt?'Đã xác nhận kết quả Hội đồng':data.withdrawalLocked?'Cập nhật kết luận sau cuộc họp':'Chưa chốt danh sách trình Hội đồng'}</strong><p>{premeeting?(data.current?'Xuất Excel danh sách dự kiến đã chốt để Hội đồng họp offline. File gồm tất cả hồ sơ trình họp, kể cả Không trúng tuyển và Chờ Hội đồng.':'Mọi hồ sơ còn hiệu lực cần có kết quả dự kiến. Chốt danh sách sẽ khóa rút và dừng sơ duyệt, bổ sung.'):data.current?.confirmedAt?'Kết quả cuối đã được giữ cố định. Tiếp tục tải và ký PDF biên bản cuộc họp.':data.current?'So sánh với cột Dự kiến để ghi kết luận Hội đồng. Khi đổi kết quả hoặc xử lý hồ sơ Chờ Hội đồng, cần nêu lý do.':'Chuyển về Danh sách trình Hội đồng để rà soát và chốt danh sách trước cuộc họp.'}</p></div>
    {!premeeting&&data.current&&<p aria-label="Phiên kết quả hiện tại">Phiên {data.current.number} · {granted} Cấp / {total-granted} Không cấp · {money.toLocaleString('vi-VN')} VND{dirty?' · Có thay đổi chưa lưu':''}</p>}
    {!!total&&<fieldset disabled={!!intent||flight.current||conflict||!!confirm} className={styles.filters} role="group" aria-label="Lọc danh sách Hội đồng" data-hb-filter-panel>
-    <label>Tìm sinh viên<input type="search" maxLength={200} placeholder="MSSV, họ tên hoặc lớp" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+    <label>Tìm sinh viên<input type="search" maxLength={200} placeholder="MSSV, họ tên hoặc lớp" value={input} {...searchEvents} onChange={e=>setInput(e.target.value)}/></label>
     <label>Kết quả dự kiến<select aria-label="Kết quả dự kiến" value={provisionalFilter} onChange={e=>{setProvisionalFilter(e.target.value);setPage(0);}}><option value="">Tất cả dự kiến</option><option value="NOT_READY">Chưa đủ căn cứ</option><option value="WAITING">Chờ Hội đồng</option><option value="SELECTED">Trúng tuyển</option><option value="REJECTED">Không trúng tuyển</option></select></label>
     {!premeeting&&data.current&&<label>Quyết định Hội đồng<select aria-label="Quyết định Hội đồng" value={decisionFilter} onChange={e=>{setDecisionFilter(e.target.value);setPage(0);}}><option value="">Tất cả quyết định</option><option value="CAP">Cấp</option><option value="KHONG_CAP">Không cấp</option></select></label>}
-    <Button icon="filterClear" variant="secondary" tone="danger" disabled={!query&&!provisionalFilter&&!decisionFilter} onClick={()=>{setQuery('');setProvisionalFilter('');setDecisionFilter('');setPage(0);}}>Xóa bộ lọc</Button>
+    <Button icon="filterClear" variant="secondary" tone="danger" disabled={!input&&!query&&!provisionalFilter&&!decisionFilter} onClick={()=>{setInput('');setQuery('');setProvisionalFilter('');setDecisionFilter('');setPage(0);}}>Xóa bộ lọc</Button>
    </fieldset>}
    {!!total&&<p role="status">{matched} / {total} hồ sơ phù hợp. Lọc và sắp xếp theo dữ liệu đã lưu. Thay đổi trên các trang được lưu cùng lúc.</p>}
    {!!total&&<DataTable responsiveCards={false} ariaLabel="Danh sách trình Hội đồng Tài trợ"><thead><tr><th>MSSV</th><th>Họ tên</th><th>Lớp</th><HocBongSortHeader label="Dự kiến" column="provisional" order={order} onSort={sort}/>{!premeeting&&<HocBongSortHeader label="Quyết định Hội đồng" column="decision" order={order} onSort={sort}/>}<HocBongSortHeader label={premeeting?'Giá trị HB theo thông báo (VND)':'Giá trị cuối (VND)'} column="amount" order={order} onSort={sort}/>{!premeeting&&<th>Lý do điều chỉnh / kết luận</th>}</tr></thead><tbody>{visible.map(r=>{const draft=drafts.get(r.applicationId);return <tr key={r.applicationId}><td data-label="MSSV">{r.studentCode}</td><td data-label="Họ tên">{r.fullName??'—'}</td><td data-label="Lớp">{r.className??'—'}</td><td data-label="Dự kiến">{!r.ready?'Chưa đủ căn cứ':r.waitingCouncil?'Chờ Hội đồng':r.provisional==='TRUNG_TUYEN'?'Trúng tuyển':r.provisional==='KHONG_TRUNG_TUYEN'?'Không trúng tuyển':'Chờ Hội đồng'}</td>{!premeeting&&<td data-label="Quyết định Hội đồng">{!data.current?<span>Chưa nhập</span>:<select aria-label={'Quyết định '+r.studentCode} value={draft?.decision??r.decision} disabled={!data.canSave||locked||!recoveryReady} onChange={e=>{setConfirm(null);edit(r,{decision:e.target.value as Decision['decision']});}}><option value="CAP">Cấp</option><option value="KHONG_CAP">Không cấp</option></select>}</td>}<td data-hb-numeric data-label="Giá trị (VND)">{new Intl.NumberFormat('vi-VN').format(BigInt(amount(r)))}</td>{!premeeting&&<td data-label="Lý do"><textarea id={'hbtt-council-reason-'+r.applicationId} aria-label={'Lý do '+r.studentCode} rows={2} maxLength={2000} value={(draft?draft.reason:r.reason)??''} disabled={!data.canSave||locked||!recoveryReady} onChange={e=>{setConfirm(null);edit(r,{reason:e.target.value||null});}}/></td>}</tr>})}</tbody></DataTable>}

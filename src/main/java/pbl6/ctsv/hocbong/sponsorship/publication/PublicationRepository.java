@@ -69,10 +69,23 @@ public class PublicationRepository {
  public Receipt receipt(long actor,UUID key){return jdbc.query("SELECT thong_bao_tt_id,bam_lenh_tt FROM dbo.hb_cong_bo WHERE nguoi_cong_bo_id=? AND ma_lenh=?",(r,n)->new Receipt(r.getObject(1)==null?0:r.getLong(1),r.getString(2)),actor,key).stream().findFirst().orElse(null);}
  public Publication insert(Source s,long actor,UUID key,String hash,OffsetDateTime now){
   jdbc.update("INSERT dbo.hb_cong_bo(thong_bao_tt_id,phien_tt_id,tieu_de_tt,nam_hoc_tt,bam_lenh_tt,yeu_cau_ky_danh_sach_id,tep_danh_sach_id,nguoi_cong_bo_id,ma_lenh,cong_bo_luc) VALUES(?,?,?,?,?,?,?,?,?,?)",s.notice(),s.revision(),s.title(),s.year(),hash,s.request(),Long.valueOf(s.file().id()),actor,key,now);
-  for(var a:s.awards())if(a.decision().equals("CAP"))jdbc.update("""
+  String ledgerSql="""
    INSERT dbo.hbtt_hoc_bong_da_nhan(ma_sv,nam_hoc,thong_bao_tt_id,ten_hb,so_tien_da_nhan,ngay_nhan,nguon,khoa_nguon,can_cu_tep_id,nguoi_xac_nhan_id,xac_nhan_luc,ghi_nhan_luc)
    VALUES(?,?,?,?,?,?,'HBTT_MODULE',?,?,?,?,?)
-   """,a.code(),a.year(),s.notice(),s.title(),a.amount(),now.atZoneSameInstant(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate(),Long.toString(a.application()),Long.valueOf(s.file().id()),actor,now,now);
+   """;
+  var day=now.atZoneSameInstant(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate();
+  var fileId=Long.valueOf(s.file().id());
+  var batch=new ArrayList<Object[]>(200);
+  for(var award:s.awards()){
+   if(!award.decision().equals("CAP"))continue;
+   batch.add(new Object[]{award.code(),award.year(),s.notice(),s.title(),award.amount(),day,
+     Long.toString(award.application()),fileId,actor,now,now});
+   if(batch.size()==200){
+    jdbc.batchUpdate(ledgerSql,batch);
+    batch.clear();
+   }
+  }
+  if(!batch.isEmpty())jdbc.batchUpdate(ledgerSql,batch);
   return byNotice(s.notice());
  }
  public Report report(String year,Long notice,int page,int size){return report(year,notice,null,page,size);}
