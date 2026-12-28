@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$BuildRoot, [switch]$CreateSigningKey)
+param([Parameter(Mandatory)][string]$BuildRoot, [switch]$CreateSigningKey, [switch]$Aws)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $dir='D:\PBL6-Deployment\d6-signing'
@@ -21,9 +21,13 @@ try {
     $bundle=$archive.GetEntry('assets/index.android.bundle').Open()
     $reader=[IO.StreamReader]::new($bundle,[Text.Encoding]::ASCII)
     try { $code=$reader.ReadToEnd() } finally { $reader.Dispose() }
-    if (!$code.Contains('https://ctsv.home.arpa') -or $code -match 'https?://(127\.0\.0\.1|localhost|10\.0\.2\.2):8443') {
+    $origin=if($Aws){'https://ctsvdut.duckdns.org'}else{'https://ctsv.home.arpa'}
+    if (!$code.Contains($origin) -or $code -match 'https?://(127\.0\.0\.1|localhost|10\.0\.2\.2):8443') {
         throw 'Missing deploy origin or unexpected backend'
     }
+    if($Aws){
+        if($code.Contains('ctsv.home.arpa') -or $archive.Entries.FullName -match '\.(cer|crt|der)$'){throw 'Unexpected CA or host'}
+    } else {
     $hash=[Security.Cryptography.SHA256]::Create()
     $caFile='D:\PBL6-Deployment\d2\integration\caddy-d5-root.crt'
     $ca=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText($caFile))
@@ -37,6 +41,7 @@ try {
         }
         if ($found -ne 1) { throw 'Expected one D5 public CA' }
     } finally { $hash.Dispose(); $ca.Dispose() }
+    }
 } finally { $archive.Dispose() }
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if ($CreateSigningKey) {

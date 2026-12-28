@@ -49,11 +49,11 @@ jobs:
           ./deploy/scripts/test-compose.ps1
           exit 0
       - run: bash deploy/scripts/test-runtime.sh
-      - name: Synthetic demo configuration only
+      - name: Access gate and deployment fixtures
         run: |
           bash deploy/scripts/test-d9.sh
           pwsh -NoProfile -File deploy/scripts/test-d9-compose.ps1
-          node --test deploy/scripts/test-d9-mobile.test.mjs
+          node --test deploy/access/gate.test.mjs deploy/scripts/test-d9-mobile.test.mjs
       - name: Local Linux images only
         run: |
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t ctsv-ci:verify .

@@ -1,6 +1,7 @@
 #requires -Version 7.4
 param(
-    [Parameter(Mandatory)][string]$BuildRoot
+    [Parameter(Mandatory)][string]$BuildRoot,
+    [switch]$Aws
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -9,7 +10,8 @@ $target = [IO.Path]::GetFullPath($BuildRoot)
 if ($target -notmatch '^[A-Za-z]:\\ctsv-d6-[a-zA-Z0-9-]+$' -or (Test-Path -LiteralPath $target)) {
     throw 'Choose a fresh, short path such as D:\ctsv-d6-build'
 }
-$ca = (Resolve-Path -LiteralPath 'D:\PBL6-Deployment\d2\integration\caddy-d5-root.crt').Path
+$ca = if ($Aws) {'aws'} else {(Resolve-Path -LiteralPath 'D:\PBL6-Deployment\d2\integration\caddy-d5-root.crt').Path}
+$origin = if ($Aws) {'https://ctsvdut.duckdns.org'} else {'https://ctsv.home.arpa'}
 if (!(Test-Path "$env:JAVA_HOME/bin/javac.exe") -or
     !(Select-String -LiteralPath "$env:JAVA_HOME/release" -Pattern '^JAVA_VERSION="21[."]')) {
     throw 'JDK 21 required'
@@ -24,8 +26,8 @@ foreach ($item in 'app.json','package.json','package-lock.json','assets','src','
 
 # Only this process and its children receive the two public origins.
 $vars = @{
-    EXPO_PUBLIC_CTSV_API='https://ctsv.home.arpa'
-    EXPO_PUBLIC_CTSV_ORIGIN='https://ctsv.home.arpa'
+    EXPO_PUBLIC_CTSV_API=$origin
+    EXPO_PUBLIC_CTSV_ORIGIN=$origin
     EXPO_OFFLINE='1'
     EXPO_NO_TELEMETRY='1'
     EXPO_NO_DOTENV='1'

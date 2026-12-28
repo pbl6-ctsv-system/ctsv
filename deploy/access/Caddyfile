@@ -1,0 +1,45 @@
+{
+    admin off
+    servers {
+        protocols h1 h2
+    }
+}
+{$WEB_HOST} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+        }
+    }
+    root * /srv/ctsv
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        -Server
+        >Cache-Control "private, no-store"
+    }
+    @private path /internal /internal/* /actuator /actuator/* /api/dao-tao /api/dao-tao/* /api/internal /api/internal/* /api/actuator /api/actuator/*
+    @api path /api /api/*
+    route {
+        respond @private 404
+        reverse_proxy /_access access:9090 {
+            header_up X-Real-IP {http.request.remote.host}
+            header_up -Authorization
+            header_up -Cookie
+        }
+        forward_auth access:9090 {
+            uri /check
+            header_up -Authorization
+        }
+        request_header -X-CTSV-Access
+        request_header -X-Access-Client
+        request_header Cookie "(^|; *)__Host-ctsv-access=[^;]*" ""
+        reverse_proxy @api ctsv-api:8080 {
+            header_up -Forwarded
+            header_up X-Real-IP {http.request.remote.host}
+            header_up -X-Forwarded-Prefix
+            lb_retries 0
+        }
+        try_files {path} /index.html
+        file_server
+    }
+}

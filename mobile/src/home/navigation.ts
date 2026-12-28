@@ -11,6 +11,7 @@ export function backTarget(route:Route) {
 export type AuthAction = 'login' | 'restore' | 'logout';
 export function authMessage(error:unknown, action:AuthAction) {
   const e = error as {code?:string;status?:number}|null;
+  if(e?.code==='DEMO_ACCESS_REQUIRED') return 'Kiểm tra mật khẩu chung hoặc thử lại sau một phút.';
   if (action==='logout') return e?.code==='SESSION_STORAGE_ERROR'
     ? 'Không lưu được trạng thái đăng xuất. Phiên có thể mở lại. Hãy kiểm tra bộ nhớ và thử lại.'
     : 'Đã thoát trên thiết bị này. Chưa xác minh đăng xuất trên máy chủ.';

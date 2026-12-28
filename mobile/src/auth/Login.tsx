@@ -7,10 +7,12 @@ import {
 type LoginProps = {
   busy: boolean;
   error: string;
-  onLogin: (name: string, password: string) => void;
+  gated?: boolean;
+  onLogin: (name: string, password: string, shared: string) => void;
 };
 
-export function Login({busy, error, onLogin}: LoginProps) {
+export function Login({busy, error, onLogin, gated}: LoginProps) {
+  const [shared, setShared] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -28,6 +30,10 @@ export function Login({busy, error, onLogin}: LoginProps) {
 
   function submit() {
     if (busy) return;
+    if (gated && !shared) {
+      setMissing('Hãy nhập mật khẩu chung.');
+      return;
+    }
     if (!name.trim() || !password) {
       setMissing(!name.trim() ? 'Hãy nhập tài khoản sinh viên.' : 'Hãy nhập mật khẩu.');
       (!name.trim() ? nameInput : passwordInput).current?.focus();
@@ -37,7 +43,8 @@ export function Login({busy, error, onLogin}: LoginProps) {
     setMissing('');
     setVisible(false);
     setPassword('');
-    onLogin(name.trim(), password);
+    setShared('');
+    onLogin(name.trim(), password, shared);
   }
 
   return (
@@ -57,6 +64,12 @@ export function Login({busy, error, onLogin}: LoginProps) {
           <Text accessibilityRole="header" style={styles.title}>Đăng nhập</Text>
           <Text style={styles.subtitle}>Cổng Công tác sinh viên</Text>
 
+          {gated && <>
+            <Text style={styles.label}>Mật khẩu chung</Text>
+            <TextInput accessibilityLabel="Mật khẩu chung" secureTextEntry autoCapitalize="none"
+              autoComplete="off" autoCorrect={false} style={[styles.field, styles.input]}
+              editable={!busy} value={shared} onChangeText={setShared}/>
+          </>}
           <Text style={styles.label}>Tài khoản</Text>
           <TextInput ref={nameInput} accessibilityLabel="Tài khoản" placeholder="Nhập tài khoản trường"
             placeholderTextColor="#64768C" style={[styles.field, styles.input, focus === 'name' && styles.focus]}

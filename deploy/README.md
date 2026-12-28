@@ -1,11 +1,15 @@
-# Kiểm cấu hình triển khai CTSV
+# Triển khai CTSV
+
+**Bản bảo vệ** dùng [AWS Standalone](D9.md) và [APK ARM64](D9-mobile.md). Các bước D1–D8 bên dưới dành cho máy kiểm thử riêng. Không áp dụng các lệnh dựng local lên AWS.
+
+## Diễn tập local
 
 Chạy từ `ctsv/deploy/` trên nhánh `feature/deployment`. D1 kiểm cấu hình với Docker Compose 5.8.1. [D2 chạy riêng SQL Linux với dữ liệu giả](D2.md). [D3 chạy hai Backend theo profile deploy](D3.md). [D4 đồng bộ dữ liệu giả tại Integration](D4.md). [D5 chạy Web HTTPS trên loopback và mạng máy khách Docker](D5.md).
 
 [D6 kiểm nghiệp vụ, PDF và APK Deploy](D6.md).
 [D7 phục hồi cặp DB và diễn tập Standalone trên volume mới](D7.md).
 [D8 kiểm CI, đóng gói và quay lui trên Standalone](D8.md).
-[D9 chuẩn bị hai máy, HTTPS và kiểm dữ liệu giả](D9.md).
+
 
 ## Kiểm tra không cần bí mật
 
@@ -64,4 +68,4 @@ bash scripts/ec2-db-port.sh "$SQL_PRIVATE_IP" |
   docker compose --env-file "$B" -f compose.db.yaml -f - config -q
 ```
 
-Chỉ dùng lệnh cuối tại EC2-02. Script từ chối địa chỉ ngoài RFC 1918. Tệp db khi đứng riêng không công bố cổng. Luôn giữ cùng cấu hình stdin khi vận hành EC2-02 về sau. Không dùng override này tại local.
+Lệnh cuối chỉ dùng cho máy DB diễn tập. Script từ chối địa chỉ ngoài RFC 1918. Tệp db khi đứng riêng không công bố cổng. Luôn giữ cùng cấu hình stdin khi vận hành EC2-02 về sau. Không dùng override này tại local.

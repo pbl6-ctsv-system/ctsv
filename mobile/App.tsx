@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {AppState,StatusBar,Text,View} from 'react-native';
-import {client} from './src/auth/client';
+import {client,gated,unlock} from './src/auth/client';
 import {Login} from './src/auth/Login';
 import {Shell,type Services} from './src/home/Shell';
 import {authMessage,type AuthAction} from './src/home/navigation';
@@ -22,7 +22,7 @@ function Root({services}:{services:Services}){
   const lock=useRef(false);
   const signedIn=useRef(false);
 
-  async function run(action:AuthAction,username='',password=''){
+  async function run(action:AuthAction,username='',password='',shared=''){
     if(lock.current)return;
     lock.current=true;
     setBusy(action);
@@ -34,7 +34,8 @@ function Root({services}:{services:Services}){
         await session.logout();
         return;
       }
-      if(action==='restore'&&!await session.restore())return;
+      if(action==='restore'&&(gated||!await session.restore()))return;
+      if(action==='login')await unlock(shared);
       if(action==='login')await session.login(username,password);
       signedIn.current=true;
       await access.load();
@@ -64,7 +65,7 @@ function Root({services}:{services:Services}){
   </View>;
   return <>
     <Login busy={busy==='login'} error={error||(!busy&&signedIn.current?'Phiên đã hết hạn. Vui lòng đăng nhập lại.':'')}
-      onLogin={(username,password)=>void run('login',username,password)}/>
+      gated={gated} onLogin={(username,password,shared)=>void run('login',username,password,shared)}/>
     {retryLogout&&<Button secondary title="Thử đăng xuất lại" onPress={logout}/>}
   </>;
 }

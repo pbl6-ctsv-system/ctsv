@@ -1,0 +1,51 @@
+services:
+  access:
+    image: node:24.12.0-bookworm-slim
+    command: ["node", "/gate.mjs"]
+    user: "1000:1000"
+    read_only: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.25
+    environment:
+      PUBLIC_ORIGIN: https://${WEB_HOST:?}
+    volumes:
+      - ./access/gate.mjs:/gate.mjs:ro
+      - ${RUNTIME_ROOT:?}/access-password:/run/access-password:ro
+    networks: [entry]
+  ctsv-web:
+    ports: !override ["127.0.0.1:9543:443"]
+    networks:
+      entry: {}
+    volumes:
+      - ./access/Caddyfile:/etc/caddy/Caddyfile:ro
+  ctsv-api:
+    volumes:
+      - ${RUNTIME_ROOT:?}/providers.env:/run/ctsv/providers.env:ro
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        while IFS= read -r setting; do
+          case "$$setting" in
+            CA_DUT_*=*|CLOUDINARY_*=*|CTSV_SHCN_SIGNING_*=*|CTSV_MGHP_SIGNING_*=*|CTSV_HOCBONG_SIGNING_*=*) export "$$setting" ;;
+            *) exit 2 ;;
+          esac
+        done < /run/ctsv/providers.env
+        exec java -Djava.awt.headless=true -XX:MaxRAMPercentage=65 -jar /app/service.jar
+    environment:
+      CTSV_DEPLOY_INTEGRATIONS: "true"
+      CTSV_FILES_ENABLED: "true"
+      CTSV_FILES_CLOUDINARY_ENABLED: "true"
+      CTSV_SHCN_SIGNING_ENABLED: "true"
+      CTSV_MGHP_SIGNING_ENABLED: "true"
+      CTSV_HOCBONG_SIGNING_ENABLED: "true"
+      CA_DUT_ENABLED: "true"
+      CTSV_MGHP_SIGNING_WORKER_ENABLED: "true"
+      CTSV_HOCBONG_SIGNING_WORKER_ENABLED: "true"
+      CTSV_HOCBONG_RUN_WORKER_ENABLED: "true"
+networks:
+  entry:
+    internal: true
