@@ -4,7 +4,6 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot/.."
 $env:DEPLOY_PROJECT='ctsv-aws-demo'
-$env:RUNTIME_ROOT='/srv/ctsv/fixture'
 $env:DB_PRIVATE_IP='10.20.1.7'
 $env:SQL_HOST='sqlserver'
 $env:WEB_HOST='demo.example.org'
@@ -16,7 +15,23 @@ $env:SQL_IMAGE=((Get-Content .env.example | Where-Object {$_ -match '^SQL_IMAGE=
 function Read-Topology($role){
     docker compose --env-file .env.example -f "compose.$role.yaml" -f "compose.aws-$role.yaml" config --no-env-resolution --format json | ConvertFrom-Json
 }
-$app=Read-Topology app
+$directory=[IO.Directory]::CreateTempSubdirectory('ctsv-d9-')
+$previousRoot=$env:RUNTIME_ROOT
+try {
+    # Some Compose releases stat required env files even with --no-env-resolution.
+    $env:RUNTIME_ROOT=$directory.FullName.Replace('\','/')
+    foreach($name in 'ctsv.env','sqlserver.env'){
+        New-Item -ItemType File -Path (Join-Path $directory.FullName $name) | Out-Null
+    }
+    $app=Read-Topology app
+    $db=Read-Topology db
+} finally {
+    $env:RUNTIME_ROOT=$previousRoot
+    foreach($name in 'ctsv.env','sqlserver.env'){
+        [IO.File]::Delete((Join-Path $directory.FullName $name))
+    }
+    $directory.Delete()
+}
 $api=$app.services.'ctsv-api'
 $web=$app.services.'ctsv-web'
 if($app.name -ne 'ctsv-aws-demo' -or @($app.services.psobject.Properties).Count -ne 2 -or
@@ -32,7 +47,6 @@ if($app.name -ne 'ctsv-aws-demo' -or @($app.services.psobject.Properties).Count 
    !($web.volumes|Where-Object {$_.target -eq '/etc/caddy/Caddyfile' -and $_.read_only -and $_.source.EndsWith('Caddyfile.aws')})){
     throw 'Unexpected app topology'
 }
-$db=Read-Topology db
 $sql=$db.services.sqlserver
 if($db.name -ne 'ctsv-aws-db' -or @($db.services.psobject.Properties).Count -ne 1 -or
    $sql.ports.Count -ne 1 -or $sql.ports.host_ip -ne $env:DB_PRIVATE_IP -or
