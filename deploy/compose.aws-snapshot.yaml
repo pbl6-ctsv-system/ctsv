@@ -1,0 +1,59 @@
+# Restored CTSV only. Apply over compose.app.yaml via scripts/d9.sh.
+name: ctsv-snapshot-app
+services:
+  ctsv-web:
+    depends_on:
+      ctsv-api:
+        condition: service_healthy
+    networks: !override
+      web:
+        ipv4_address: 172.30.59.2
+    volumes:
+      - type: bind
+        source: ./caddy/Caddyfile.aws
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+  ctsv-api:
+    cpus: 1.5
+    healthcheck:
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /internal/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r protocol code rest <&3
+          test "$$code" = 204
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    networks: !override
+      web:
+        ipv4_address: 172.30.59.3
+    extra_hosts:
+      sqlserver: ${DB_PRIVATE_IP:?private SQL IP required}
+    environment:
+      CTSV_DEPLOY_PROXY_IP: 172.30.59.2
+      CTSV_DEPLOY_PROJECT: ctsv-standalone
+      CTSV_DEPLOY_DEMOFILES: "false"
+      CTSV_FILES_ENABLED: "false"
+      CTSV_MGHP_CONFIGURATION_ENABLED: "true"
+      CTSV_MGHP_APPLICATIONS_ENABLED: "true"
+      CTSV_MGHP_SIGNING_ENABLED: "false"
+      CTSV_HOCBONG_RUN_WORKER_ENABLED: "false"
+      CTSV_FILES_CLOUDINARY_ENABLED: "false"
+      CA_DUT_ENABLED: "false"
+      CTSV_DEPLOY_INTEGRATIONS: "false"
+      CTSV_SHCN_PERSISTENCE_ENABLED: "true"
+      CTSV_SHCN_PHANCONGKHOA_SOURCECODE: ${SOURCE_CODE:?source required}
+      CTSV_SHCN_PHANCONGKHOA_STAFFCODECOLUMN: MA_CB
+      CTSV_SHCN_PHANCONGKHOA_STAFFMAPPINGVERIFIED: "true"
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.30.59.0/28

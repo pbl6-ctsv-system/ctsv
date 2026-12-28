@@ -2,7 +2,8 @@
 # Run on one Linux host only. No cloud API, push, pull or schema operations.
 set -euo pipefail
 fail(){ echo "D9: $1" >&2; exit 1; }
-[[ $# == 3 ]] || fail 'expected app|db check|config|start|stop|status|rollback runtime-directory'
+[[ $# == 3 || ( $# == 4 && $4 == snapshot ) ]] || fail 'expected app|db check|config|start|stop|status|rollback runtime-directory [snapshot]'
+mode=${4:-demo}
 role=$1
 action=$2
 root=$(cd "$3" && pwd -P)
@@ -38,6 +39,7 @@ if grep -Evq "^($keys)=[^[:space:]]+$" "$release"; then fail 'unexpected release
 ip=$(get DB_PRIVATE_IP "$release")
 bash scripts/ec2-db-port.sh "$ip" >/dev/null || fail 'expected a private IPv4'
 args=("RUNTIME_ROOT=$root" "DB_PRIVATE_IP=$ip")
+overlay="compose.aws-$role.yaml"
 if [[ $role == app ]]; then
   host=$(get WEB_HOST "$release")
   [[ ${#host} -le 253 && $host =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'expected DNS name'
@@ -49,11 +51,20 @@ if [[ $role == app ]]; then
     [[ $ref =~ ^ghcr\.io/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*@sha256:[a-f0-9]{64}$ ]] || fail 'expected pinned GHCR image'
   done
   [[ $api != "$web" ]] || fail 'duplicate application image'
-  project=ctsv-aws-demo
-  args+=("WEB_HOST=$host" "WEB_IMAGE=$web" "CTSV_IMAGE=$api" SQL_HOST=sqlserver
-    AUTH_ISSUER=https://issuer.ctsv.home.arpa SOURCE_CODE=SIMULATED)
+  args+=("WEB_HOST=$host" "WEB_IMAGE=$web" "CTSV_IMAGE=$api" SQL_HOST=sqlserver)
+  if [[ $mode == snapshot ]]; then
+    [[ $api == ghcr.io/pbl6-ctsv-system/ctsv-api@* && $web == ghcr.io/pbl6-ctsv-system/ctsv-web@* ]] || fail 'unexpected snapshot registry'
+    [[ ${api##*@} != "${web##*@}" ]] || fail 'identical snapshot digests'
+    project=ctsv-snapshot-app
+    overlay=compose.aws-snapshot.yaml
+    args+=("AUTH_ISSUER=https://$host" SOURCE_CODE=DEV-SIS-SYNC)
+  else
+    project=ctsv-aws-demo
+    args+=(AUTH_ISSUER=https://issuer.ctsv.home.arpa SOURCE_CODE=SIMULATED)
+  fi
 else
   project=ctsv-aws-db
+  if [[ $mode == snapshot ]]; then project=ctsv-snapshot-db; fi
   sql=$(get SQL_IMAGE .env.example | tr -d '\r')
   [[ $sql =~ ^mcr\.microsoft\.com/mssql/server@sha256:[a-f0-9]{64}$ ]] || fail 'SQL digest'
   args+=("SQL_IMAGE=$sql")
@@ -62,7 +73,7 @@ if [[ $action == check ]]; then echo "D9 $role input syntax OK"; exit 0; fi
 [[ -S /var/run/docker.sock ]] || fail 'local Linux socket required'
 compose(){
   env -i PATH="$PATH" DEPLOY_PROJECT="$project" "${args[@]}" docker --host unix:///var/run/docker.sock compose \
-    --env-file /dev/null -p "$project" -f "compose.$role.yaml" -f "compose.aws-$role.yaml" "$@"
+    --env-file /dev/null -p "$project" -f "compose.$role.yaml" -f "$overlay" "$@"
 }
 compose config -q
 case "$action" in
@@ -72,7 +83,10 @@ case "$action" in
   start|rollback)
     # Never create empty state volumes during release or rollback.
     volumes=(sql-data)
-    if [[ $role == app ]]; then volumes=(demo-files drl-state hocbong-state mghp-state caddy-data caddy-config); fi
+    if [[ $role == app ]]; then
+      volumes=(drl-state hocbong-state mghp-state caddy-data caddy-config)
+      if [[ $mode == demo ]]; then volumes+=(demo-files); fi
+    fi
     for v in "${volumes[@]}"; do
       docker --host unix:///var/run/docker.sock volume inspect "${project}_$v" >/dev/null || fail 'stage data before starting'
     done

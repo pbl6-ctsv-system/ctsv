@@ -25,6 +25,9 @@ try {
     }
     $app=Read-Topology app
     $db=Read-Topology db
+    $env:SOURCE_CODE='DEV-SIS-SYNC'
+    $env:AUTH_ISSUER="https://$env:WEB_HOST"
+    $snapshot=docker compose --env-file .env.example -p ctsv-snapshot-app -f compose.app.yaml -f compose.aws-snapshot.yaml config --no-env-resolution --format json | ConvertFrom-Json
 } finally {
     $env:RUNTIME_ROOT=$previousRoot
     foreach($name in 'ctsv.env','sqlserver.env'){
@@ -54,3 +57,17 @@ if($db.name -ne 'ctsv-aws-db' -or @($db.services.psobject.Properties).Count -ne 
     throw 'Unexpected DB topology'
 }
 'App and private DB models OK'
+$service=$snapshot.services.'ctsv-api'
+$settings=$service.environment
+if($snapshot.name -ne 'ctsv-snapshot-app' -or $snapshot.services.sqlserver -or
+   $service.ports -or $service.extra_hosts -notcontains 'sqlserver=10.20.1.7' -or
+   $settings.CTSV_DEPLOY_PROJECT -ne 'ctsv-standalone' -or
+   $settings.CTSV_DEPLOY_PROXY_IP -ne $snapshot.services.'ctsv-web'.networks.web.ipv4_address -or
+   $settings.CTSV_AUTH_ISSUER -ne $settings.CTSV_AUTH_ORIGINS -or
+   $settings.CTSV_SHCN_PERSISTENCE_ENABLED -ne 'true' -or
+   $settings.CTSV_SHCN_PHANCONGKHOA_SOURCECODE -ne 'DEV-SIS-SYNC' -or
+   $settings.CTSV_SYNC_ENABLED -ne 'false' -or $settings.CTSV_DEPLOY_INTEGRATIONS -ne 'false' -or
+   $settings.CTSV_DEPLOY_DEMOFILES -ne 'false' -or $snapshot.volumes.'demo-files'){
+    throw 'Unexpected snapshot topology'
+}
+'Standalone snapshot model OK'
