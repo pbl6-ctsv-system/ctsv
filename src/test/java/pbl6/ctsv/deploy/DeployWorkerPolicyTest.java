@@ -93,6 +93,25 @@ class DeployWorkerPolicyTest {
     }
 
     @Test
+    void standaloneSecretaryRequiresIsolatedSyntheticSnapshotAndShortDuty() {
+        var solo = demo(1).withPropertyValues("ctsv.deploy.project=ctsv-d2-d7solo",
+                "ctsv.shcn.persistence.enabled=true", "ctsv.shcn.phan-cong-khoa.source-code=SIMULATED",
+                "ctsv.auth.issuer=https://issuer.ctsv.home.arpa", "ctsv.sync.enabled=false",
+                "ctsv.sync.authoritative-source-code=SIMULATED", "ctsv.auth.trusted-sources=SIMULATED",
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(900));
+        solo.run(context -> assertThat(context).hasNotFailed());
+        for (String override : java.util.List.of("ctsv.deploy.project=ctsv-d2-d7pair",
+                "ctsv.deploy.project=ctsv-aws-demo", "ctsv.sync.enabled=true",
+                "ctsv.sync.base-url=https://example.invalid", "ctsv.sync.service-key=fixture",
+                "ctsv.sync.authoritative-source-code=OTHER", "ctsv.auth.trusted-sources=OTHER",
+                "ctsv.shcn.secretary.dev.enabled=true", "ctsv.shcn.signing.enabled=true",
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().minusSeconds(1),
+                "ctsv.deploy.shcnsecretaryuntil=" + java.time.Instant.now().plusSeconds(3700))) {
+            solo.withPropertyValues(override).run(context -> assertThat(context).hasFailed());
+        }
+    }
+
+    @Test
     void onlyExplicitD6DemoCanRunShcnWithoutSigning() {
         var d6 = demo(1).withPropertyValues("ctsv.shcn.persistence.enabled=true",
                 "ctsv.shcn.phan-cong-khoa.source-code=SIMULATED", "ctsv.auth.issuer=https://issuer.ctsv.home.arpa",

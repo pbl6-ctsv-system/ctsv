@@ -1,4 +1,4 @@
-# Add only after compose.d5.yaml on D2 Integration with the provider stopped.
+# D2 Integration with provider stopped, or explicit D8 solo rehearsal before compose.d8.yaml.
 services:
   ctsv-api:
     image: ctsv-d6/ctsv:local

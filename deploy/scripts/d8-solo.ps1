@@ -2,7 +2,9 @@
 # Run from deploy after d7-project.ps1. Do not change SQL, data, credentials or network.
 param([Parameter(Mandatory)][string]$Images,
       [Parameter(Mandatory)][ValidateSet('candidate','rollback')][string]$Action,
-      [string]$Root='D:/PBL6-Deployment/d2')
+      [string]$Root='D:/PBL6-Deployment/d2',
+      [switch]$WithShcn)
+if($WithShcn -and $Action -ne 'candidate'){throw 'Rollback must restore the default D7 configuration'}
 . "$PSScriptRoot/d7-project.ps1" d7solo $Root
 $manifest=Get-Content -LiteralPath $Images -Raw | ConvertFrom-Json
 if($manifest.status -cne 'LOCAL_ONLY' -or $manifest.ctsv -cne (git rev-parse HEAD)){
@@ -31,6 +33,13 @@ if($Action -eq 'candidate'){
     }
     $env:D8_API=$expected.api
     $env:D8_WEB=$expected.web
+    if($WithShcn){
+        if($manifest.composeSHA256.'compose.d6.yaml' -ne (Get-FileHash compose.d6.yaml).Hash){
+            throw 'Changed compose.d6.yaml'
+        }
+        $env:D6_SECRETARY_UNTIL=[DateTimeOffset]::UtcNow.AddMinutes(30).ToString('o')
+        $d7+=@('-f','compose.d6.yaml')
+    }
     $d7+=@('-f','compose.d8.yaml')
 }
 $state=docker @dk inspect --format '{{.State.Health.Status}} {{.Config.Image}} {{range .Mounts}}{{if eq .Destination "/var/opt/mssql"}}{{.Name}}{{end}}{{end}}' $c
