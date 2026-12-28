@@ -33,7 +33,7 @@ class KyDanhSachServiceTest {
         f.prepare();var worker=new KyBienBanWorker(f.service,new CaSigningCheckpoint(checkpoint,f.json),Clock.fixed(f.now,java.time.ZoneOffset.UTC));
         sign(12,1);assertThat(worker.run(8)).isTrue();String first=f.read(12).steps().getFirst().output().id();assertThat(f.read(13).input().id()).isEqualTo(first);
         sign(13,2);assertThat(worker.run(8)).isTrue();var result=f.read(11);
-        assertThat(result.state()).isEqualTo("completed");assertThat(result.steps()).extracting(KyBienBanDtos.Step::email).containsExactly("staff.c@dut.udn.vn","officer.e@dut.udn.vn");
+        assertThat(result.state()).isEqualTo("completed");assertThat(result.steps()).extracting(KyBienBanDtos.Step::email).containsExactly("member12@example.test","member13@example.test");
         assertThat(result.input()).isEqualTo(result.steps().getLast().output());verify(f.ca,times(2)).sign(any(),any(),anyString(),anyString(),any());
         assertThat(f.events.stream().filter(e->e.hanhDong().equals("awards-signing.completed"))).hasSize(2);
     }

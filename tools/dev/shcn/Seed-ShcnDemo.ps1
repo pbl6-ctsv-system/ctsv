@@ -5,8 +5,7 @@ param(
  [ValidateSet('Assignments','Published','Full')][string]$Stage='Full',
  [string]$File="$PSScriptRoot/../../../target/SHCN-2520.json",
  [switch]$ProvisionAccounts,
- [switch]$GrantManagement,
- [switch]$ConfigureSecretaries
+ [switch]$GrantManagement
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
@@ -68,11 +67,6 @@ try{
  Assert-DemoScope $state
  if($state.missingManagersOrHeads -or $state.classesMissingTeacherAccount){throw 'Missing local SIS accounts. Review Provision-SisAccounts.ps1 -Action plan.'}
  if($GrantManagement){& "$PSScriptRoot/Complete-AuthzDev.ps1" -Action grant-management -AllEligibleSis}
- if($ConfigureSecretaries){
-  $settingsPath=Join-Path $shcnHome 'shcn.settings.json'
-  if(!(Test-Path -LiteralPath $settingsPath)){New-Item -Path $settingsPath -ItemType File -Value '{}' | Out-Null}
-  & "$PSScriptRoot/Configure-SecretaryDev.ps1" -Action apply
- }
  if(!$state.assignmentId -or (!$state.roundId -and $Stage -ne 'Assignments')){
   $state=Invoke-DemoPhase $true
  }

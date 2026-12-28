@@ -1,0 +1,74 @@
+# Isolated CTSV restore rehearsal. Merge after compose.db.yaml and compose.app.yaml.
+name: ctsv-standalone
+services:
+  sqlserver:
+    restart: "no"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          SSL_CERT_FILE=/run/ctsv/sql-ca.crt SQLCMDPASSWORD="$${MSSQL_SA_PASSWORD}"
+          /opt/mssql-tools18/bin/sqlcmd -S tcp:sqlserver,1433 -U sa -N -b -l 3 -t 3
+          -Q "SET NOCOUNT ON; DECLARE @rc int; EXEC @rc=sys.sp_getapplock @Resource=N'S9-Readiness', @LockMode=N'Exclusive', @LockOwner=N'Session', @LockTimeout=500; IF @rc<0 OR ISNULL(APPLOCK_MODE(N'public',N'S9-Readiness',N'Session'),N'')<>N'Exclusive' THROW 52919,'Application lock unavailable',1;"
+          >/dev/null 2>&1
+  ctsv-api:
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks: !override
+      web:
+        ipv4_address: 172.30.89.3
+      data: {}
+    environment:
+      CTSV_DEPLOY_PROJECT: ctsv-standalone
+      CTSV_DEPLOY_PROXY_IP: 172.30.89.2
+      CTSV_DEPLOY_INTEGRATIONS: "false"
+      CTSV_DEPLOY_DEMOFILES: "false"
+      CTSV_FILES_ENABLED: "false"
+      CTSV_SHCN_PERSISTENCE_ENABLED: "true"
+      CTSV_SHCN_PHANCONGKHOA_SOURCECODE: ${SOURCE_CODE:?source required}
+      CTSV_SHCN_PHANCONGKHOA_STAFFCODECOLUMN: MA_CB
+      CTSV_SHCN_PHANCONGKHOA_STAFFMAPPINGVERIFIED: "true"
+      CTSV_MGHP_CONFIGURATION_ENABLED: "true"
+      CTSV_MGHP_APPLICATIONS_ENABLED: "true"
+      CTSV_HOCBONG_RUN_WORKER_ENABLED: "false"
+    healthcheck:
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /internal/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r protocol code rest <&3
+          test "$$code" = 204
+      interval: 10s
+      start_period: 90s
+      timeout: 6s
+      retries: 6
+  ctsv-web:
+    restart: "no"
+    ports: !reset []
+    depends_on:
+      ctsv-api:
+        condition: service_healthy
+    networks:
+      web:
+        ipv4_address: 172.30.89.2
+        aliases: [ctsv.home.arpa]
+    volumes:
+      - type: bind
+        source: ./caddy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+networks:
+  data:
+    internal: true
+  web:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.89.0/28

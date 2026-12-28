@@ -45,7 +45,7 @@ public final class Migrate {
             throw new IllegalArgumentException("action or path");
         }
         boolean sis = db.equals("sis_demo");
-        int expected = sis ? 10 : 143;
+        int expected = sis ? 10 : 145;
         var scripts = checkScripts(dir, expected, sis);
         if ("manifest".equals(action)) return db + " manifest versions=" + expected;
         DataSource source = D2Target.dataSource(db);
@@ -72,7 +72,7 @@ public final class Migrate {
     // Fail before the first write if the other repository's scripts were mounted.
     private static List<Path> checkScripts(Path dir, int expected, boolean sis) throws Exception {
         String sidecar = "V2__slice_a_database_options.sql.conf";
-        String last = sis ? "V10__nganh_khoa_ql_and_lophocphan.sql" : "V143__hoc_bong_list_indexes.sql";
+        String last = sis ? "V10__nganh_khoa_ql_and_lophocphan.sql" : "V145__hoc_bong_signer_identity.sql";
         List<Path> files;
         try (var stream = Files.list(dir)) { files = stream.toList(); }
         var versions = new HashSet<Integer>();

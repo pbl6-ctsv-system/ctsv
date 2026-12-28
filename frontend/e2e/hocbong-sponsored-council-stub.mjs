@@ -29,15 +29,19 @@ await run('Quickview sort covers all pages and filtered edits keep exact applica
  await p.getByLabel('Quyết định Hội đồng',{exact:true}).selectOption('CAP');
  await p.getByLabel('Lý do SYN25',{exact:true}).fill('SYN kết luận riêng hồ sơ 25');
  await p.getByLabel('Quyết định SYN25',{exact:true}).selectOption('KHONG_CAP');
- assert.equal(await p.getByLabel('Quyết định SYN25',{exact:true}).count(),0);
+ assert.equal(await p.getByLabel('Quyết định SYN25',{exact:true}).inputValue(),'KHONG_CAP'); // Server filters saved decisions.
  await p.getByRole('button',{name:'Xóa bộ lọc',exact:true}).click();
  await p.getByRole('searchbox',{name:'Tìm sinh viên',exact:true}).fill('SYN25');
+ await p.waitForFunction(()=>document.querySelectorAll('table tbody tr').length===1);
  assert.equal(await table.locator('tbody tr').count(),1);
  assert.equal(await p.getByLabel('Quyết định SYN25',{exact:true}).inputValue(),'KHONG_CAP');
  assert.equal(await p.getByLabel('Lý do SYN25',{exact:true}).inputValue(),'SYN kết luận riêng hồ sơ 25');
  await p.getByRole('button',{name:'Lưu kết quả sau Hội đồng',exact:true}).click();
  await p.waitForFunction(()=>window.__hbttCouncil.posts.some(p=>p.path.endsWith('/luu')));
  const saved=await p.evaluate(()=>window.__hbttCouncil.posts.find(p=>p.path.endsWith('/luu')).body.rows);
+ await p.getByLabel('Quyết định Hội đồng',{exact:true}).selectOption('CAP');
+ await p.getByLabel('Quyết định SYN25',{exact:true}).waitFor({state:'detached'});
+ assert.equal(await table.locator('tbody tr').count(),0);
  assert.equal(saved.length,25);assert.equal(saved.find(r=>r.applicationId==='25').decision,'KHONG_CAP');assert.equal(saved.find(r=>r.applicationId==='1').decision,'CAP');
 });
 for(const mode of ['publication-late-first','publication-late-second'])await run('Late background status cannot revert published workflow progress '+mode,async p=>{await p.goto(origin+'/e2e/tt-council-fixture?mode='+mode+'&hocBongId=2&buoc=cong-bo');await p.getByRole('button',{name:'Công bố kết quả',exact:true}).click();await p.getByRole('button',{name:'Xác nhận công bố',exact:true}).click();await p.getByRole('heading',{name:'Kết quả đã công bố',exact:true}).waitFor();await p.waitForFunction(()=>window.__hbttCouncil.slowStatusReturned);await assertProgress(p,'cong-bo','Đã công bố kết quả');assert.equal(await p.evaluate(()=>window.__hbttCouncil.posts.length),1);});

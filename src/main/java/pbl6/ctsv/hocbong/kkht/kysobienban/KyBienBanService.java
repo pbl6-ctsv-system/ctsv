@@ -76,23 +76,23 @@ public class KyBienBanService {
             }
             HocBongEtagGuard.match(tag(f),c.etag());if(f.request()!=null)throw new HocBongFailure(409,"SIGNING_ALREADY_PREPARED");
             var q=new Request();q.review=c.review();q.category=options.category();q.mode="TEST";q.actor=a.user();q.key=c.key();q.created=repo.now();q.updated=q.created;repo.save(q);
-            for(int order=1;order<=plan.size;order++){var step=new KyBienBanState.Step();step.request=q.id;step.order=order;step.role=plan.role(order);step.email=plan.email(order);step.phase="waiting";step.created=q.created;step.updated=q.created;repo.save(step);}
+            for(int order=1;order<=plan.size;order++){var step=new KyBienBanState.Step();step.request=q.id;step.order=order;step.role=plan.role(order);step.phase="waiting";step.created=q.created;step.updated=q.created;repo.save(step);}
             repo.touch(q);event(a,plan.minutes()?1:0,"minutes-signing.prepared",c.review(),c.key(),Map.of("reviewId",""+c.review(),"mode","TEST"));
             return new Saved(view(load(c.review(),a,false)),false);
         });
     }
     public record Sign(long review,int order,Command command,UUID key,String etag) {}
-    private record Prepared(Sign command,long actor,long input,String hash,String etag,boolean replayed,Detail detail) {}
+    private record Prepared(Sign command,long actor,String email,long input,String hash,String etag,boolean replayed,Detail detail) {}
     public Saved sign(HocBongAccess.Caller caller,Supplier<Sign> parse) {
         access.online(caller);
         var before=Objects.requireNonNull(tx.execute(s->{var a=access.actor(caller);var c=parse.get();repo.commandFence(a.user(),c.key());var f=load(c.review(),a,true);access.requireSigner(a,f.source(),c.order());
             var previous=repo.command(a.user(),c.key());
             if(previous.isPresent()){
-                replay(f,previous.get(),c);return new Prepared(c,a.user(),previous.get().input,previous.get().inputHash,tag(f),true,view(f));
+                replay(f,previous.get(),c);return new Prepared(c,a.user(),previous.get().email,previous.get().input,previous.get().inputHash,tag(f),true,view(f));
             }
             if(repo.prepared(a.user(),c.key()).isPresent())throw new HocBongFailure(409,"KEY_REUSED");
             HocBongEtagGuard.match(tag(f),c.etag());ready(f,c.order());var file=input(f);
-            return new Prepared(c,a.user(),Long.parseLong(file.id()),file.sha256(),tag(f),false,null);
+            return new Prepared(c,a.user(),access.signingEmail(a.user(),caller.principal().accountId()),Long.parseLong(file.id()),file.sha256(),tag(f),false,null);
         }));
         if(before.replayed())return new Saved(before.detail(),true);
         var pdf=files().read(before.input());if(!pdf.sha256().equals(before.hash()))throw new HocBongFailure(409,"FILE_INTEGRITY_FAILED");
@@ -105,9 +105,14 @@ public class KyBienBanService {
             HocBongEtagGuard.match(tag(f),before.etag());ready(f,c.order());var file=input(f);
             if(!file.id().equals(""+before.input())||!file.sha256().equals(before.hash()))throw new HocBongFailure(412,"VERSION_CONFLICT");
             for(var prior:f.steps())if(prior.order<c.order()&&overlap(box(prior),c.command().geometry()))throw new HocBongFailure(400,"CA_GEOMETRY_OVERLAP","geometry");
-            var step=f.step(c.order());step.actor=a.user();step.roleId=a.role(plan.roleOrder(c.order()));step.issuer=caller.principal().issuer();step.account=caller.principal().accountId();step.tokenVersion=caller.principal().tokenVersion();
+            var step=f.step(c.order());
+            String email=access.signingEmail(a.user(),caller.principal().accountId());
+            if (!email.equals(before.email()) || step.email != null)
+                throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
+            step.email=email;
+            step.actor=a.user();step.roleId=a.role(plan.roleOrder(c.order()));step.issuer=caller.principal().issuer();step.account=caller.principal().accountId();step.tokenVersion=caller.principal().tokenVersion();
             step.key=c.key();step.operation=UUID.randomUUID();step.intent=hash(c);step.geometry=encode(c.command().geometry());step.input=before.input();step.inputHash=before.hash();step.phase="queued";step.updated=repo.now();repo.saveStep(step);repo.touch(f.request());
-            event(a,c.order(),"minutes-signing.accepted",c.review(),c.key(),Map.of("step",c.order(),"inputHash",before.hash(),"geometry",c.command().geometry(),"email",step.email));
+            event(a,c.order(),"minutes-signing.accepted",c.review(),c.key(),Map.of("step",c.order(),"inputHash",before.hash(),"geometry",c.command().geometry()));
             return new Saved(view(f),false);
         });
     }

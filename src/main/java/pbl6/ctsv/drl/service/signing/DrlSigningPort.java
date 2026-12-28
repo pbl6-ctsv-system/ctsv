@@ -10,6 +10,7 @@ import pbl6.ctsv.shared.documents.ManagedDocuments.Slot;
 
 /** Narrow CA boundary owned by DRL. Shared owns persistence of the evidence, this port owns the provider call. */
 public interface DrlSigningPort {
+    String CATEGORY_CODE = "CTSV_NOI_BO";
     record Request(long attemptId, UUID correlation, String phase, UUID documentId, long actorId, String email,
                    Certificate certificate, Slot slot, String inputSha256, OffsetDateTime startedAt,
                    UUID categoryId, String title) {}

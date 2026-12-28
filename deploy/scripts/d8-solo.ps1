@@ -37,7 +37,6 @@ if($Action -eq 'candidate'){
         if($manifest.composeSHA256.'compose.d6.yaml' -ne (Get-FileHash compose.d6.yaml).Hash){
             throw 'Changed compose.d6.yaml'
         }
-        $env:D6_SECRETARY_UNTIL=[DateTimeOffset]::UtcNow.AddMinutes(30).ToString('o')
         $d7+=@('-f','compose.d6.yaml')
     }
     $d7+=@('-f','compose.d8.yaml')

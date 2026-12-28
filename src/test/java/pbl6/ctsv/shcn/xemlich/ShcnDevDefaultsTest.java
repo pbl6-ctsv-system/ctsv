@@ -39,7 +39,7 @@ class ShcnDevDefaultsTest {
             assertThat(settings.staffMappingVerified()).isTrue();
             assertThat(settings.staffCodeColumn()).isEqualTo(PhanCongKhoaSettings.StaffCodeColumn.MA_CB);
             assertThat(env.getProperty("ctsv.shcn.signing.enabled", Boolean.class, false)).isFalse();
-            assertThat(env.getProperty("ctsv.shcn.secretary.dev.enabled", Boolean.class, false)).isFalse();
+            assertThat(env.getRequiredProperty("ctsv.shcn.phan-cong-khoa.source-code")).isEqualTo(settings.sourceCode());
         });
     }
 

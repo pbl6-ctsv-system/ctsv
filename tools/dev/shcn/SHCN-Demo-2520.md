@@ -33,10 +33,10 @@ Với máy mới, chỉ dùng những cờ tùy chọn được người quản 
 
 - -ProvisionAccounts tạo tài khoản cho **tất cả hồ sơ cán bộ và sinh viên SIS đủ điều kiện**, có thể gần 20.000, dùng API quản trị. Không dùng lại mật khẩu máy nguồn. Bỏ cờ này nếu đã có tài khoản.
 - -GrantManagement dùng API Authz cấp 3 Chuyên viên, 2 Phó phòng, 4 BGH đã duyệt trong SHCN. Giữ phân quyền cũ, dừng nếu danh sách lệch.
-- -ConfigureSecretaries ghi cấu hình giả lập 9 Thư ký theo khoa tại máy nhận, mặc định 90 ngày. Khởi động lại backend để nạp cấu hình.
+- Từ V144, kiểm phân công đã lưu trong CTSV theo [hướng dẫn thư ký](../../../docs/shcn/secretary-dev-authz-20261227.md). Script này không cấp nhiệm vụ.
 
 ~~~powershell
-& "$dir\Seed-ShcnDemo.ps1" -Action apply -Stage Full -ProvisionAccounts -GrantManagement -ConfigureSecretaries
+& "$dir\Seed-ShcnDemo.ps1" -Action apply -Stage Full -ProvisionAccounts -GrantManagement
 # Khi apply thành công
 .\dev.ps1 stop
 .\dev.ps1 start

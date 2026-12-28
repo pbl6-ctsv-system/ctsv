@@ -15,12 +15,13 @@ class PhanCongSigningOptionsStepTest {
             .withProperty("ctsv.shcn.signing.category-id","12345678-1234-1234-1234-123456789abc")
             .withProperty("ctsv.shcn.signing.test-signer-email","legacy@example.invalid");
     }
-    @Test void defaultsUseTwoOfficialTestIdentitiesWithoutChangingLegacySingleStep() {
-        var options=new PhanCongSigningOptions(environment("TEST"));
-        assertThat(options.resolve(null).signerEmail()).isEqualTo("legacy@example.invalid");
-        assertThat(options.resolveStep(1,new SignerProfile("Lớp trưởng","real@example.invalid")).signerEmail()).isEqualTo("officer.e@dut.udn.vn");
-        assertThat(options.resolveStep(2,null).signerEmail()).isEqualTo("staff.c@dut.udn.vn");
-        assertThatCode(options::validateDistinctTestSigners).doesNotThrowAnyException();
+    @Test void defaultsUseTheVerifiedProfileForEachStep() {
+        var options = new PhanCongSigningOptions(environment("TEST"));
+        for (int order : new int[]{1, 2}) {
+            var actor = new SignerProfile("Actor","member"+order+"@example.test");
+            assertThat(options.resolveStep(order,actor).signerEmail()).isEqualTo(actor.email());
+            assertThatThrownBy(() -> options.resolveStep(order,null)).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+        }
     }
     @Test void testOverridesPreserveInternalActorNames() {
         var env=environment("TEST").withProperty("ctsv.shcn.signing.test-first-signer-email","first@example.invalid")

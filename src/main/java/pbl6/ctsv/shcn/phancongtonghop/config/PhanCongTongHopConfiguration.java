@@ -98,9 +98,9 @@ public class PhanCongTongHopConfiguration {
 
     @Bean
     BghSigningWorker shcnBghSigningWorker(PlatformTransactionManager manager, AuthAccess auth,
-            FoundationAccess identity, PhanCongTongHopReferencePort ref, PhanCongTongHopRepository roots,
+            FoundationAccess identity, pbl6.ctsv.foundation.api.SigningIdentityPort signingIdentity, PhanCongTongHopReferencePort ref, PhanCongTongHopRepository roots,
             BghSigningRepository signing, PhanCongSigningGateway gateway, ObjectProvider<ManagedFiles> files) {
-        return new BghSigningWorker(manager, auth, identity, ref, roots, signing, gateway,
+        return new BghSigningWorker(manager, auth, identity, signingIdentity, ref, roots, signing, gateway,
                 files.getIfAvailable(), Clock.systemUTC());
     }
 

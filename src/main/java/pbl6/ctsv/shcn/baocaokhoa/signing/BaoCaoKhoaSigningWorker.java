@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.*;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.shared.ca.*;
 import pbl6.ctsv.shared.ca.CaProviderDtos.*;
 import pbl6.ctsv.shared.files.*;
@@ -33,6 +34,7 @@ public final class BaoCaoKhoaSigningWorker {
     private final TransactionTemplate tx;
     private final AuthAccess auth;
     private final FoundationAccess identities;
+    private final SigningIdentityPort signingIdentity;
     private final BaoCaoKhoaSigningAccess access;
     private final BaoCaoKhoaRepository reports;
     private final XemLichRepository participants;
@@ -43,12 +45,13 @@ public final class BaoCaoKhoaSigningWorker {
     private final Clock clock;
 
     public BaoCaoKhoaSigningWorker(PlatformTransactionManager manager, AuthAccess auth,
-            FoundationAccess identities, BaoCaoKhoaSigningAccess access, BaoCaoKhoaRepository reports,
+            FoundationAccess identities, SigningIdentityPort signingIdentity, BaoCaoKhoaSigningAccess access, BaoCaoKhoaRepository reports,
             XemLichRepository participants, BaoCaoKhoaSigningRepository repo, PhanCongSigningGateway ca,
             ManagedFiles files, ShcnNotificationWriter notifications, Clock clock) {
         tx = new TransactionTemplate(manager);
         this.auth = auth;
         this.identities = identities;
+        this.signingIdentity = signingIdentity;
         this.access = access;
         this.reports = reports;
         this.participants = participants;
@@ -102,7 +105,10 @@ public final class BaoCaoKhoaSigningWorker {
         var c = load(w.requestId());
         var actor = access.actor(who, c.context());
         access.require(actor, c.step().order());
-        if (!Objects.equals(c.step().userId(), actor.userId()))
+        if (!Objects.equals(c.step().userId(), actor.userId())
+                || signingIdentity.lockForSigning(actor.userId(), w.principal().accountId())
+                        .map(SigningIdentityPort.SigningIdentity::email)
+                        .filter(email -> email.strip().equalsIgnoreCase(c.step().email())).isEmpty())
             throw new BaoCaoKhoaFailure(403, "SIGNING_AUTHORIZATION_REVOKED");
         binding(w, c);
     }

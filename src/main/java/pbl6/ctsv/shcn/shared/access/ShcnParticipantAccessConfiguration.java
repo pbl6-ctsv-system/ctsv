@@ -20,12 +20,10 @@ public class ShcnParticipantAccessConfiguration {
 
     @Bean
     ShcnSecretarySource shcnSecretarySource(JdbcTemplate jdbc,
-            pbl6.ctsv.foundation.api.FoundationSyncReadPort gate, ObjectMapper json, Environment env) {
-        if (env.matchesProfiles("deploy")) {
-            return new DemoShcnSecretarySource(jdbc, gate, java.time.Clock.systemUTC(),
-                    java.time.Instant.parse(env.getRequiredProperty("ctsv.deploy.shcnsecretaryuntil")));
-        }
-        return new DevShcnSecretarySource(jdbc, gate, json, env, java.time.Clock.systemUTC());
+            pbl6.ctsv.foundation.api.FoundationSyncReadPort gate, Environment env) {
+        return new JdbcShcnSecretarySource(jdbc, gate,
+                env.getRequiredProperty("ctsv.shcn.phan-cong-khoa.source-code"),
+                env.getRequiredProperty("ctsv.auth.issuer"));
     }
 
     @Bean

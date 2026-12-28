@@ -25,7 +25,7 @@ public final class DrlSigningLoopback implements AutoCloseable {
                           CaPdfSignatureVerifierTest.TestSigner signer) {}
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, Signer> signers;
-    private final Map<String, UUID> categories = Map.of("bao_cao", UUID.randomUUID(), "bang_diem", UUID.randomUUID());
+    private final Map<String, UUID> categories = Map.of("CTSV_NOI_BO", UUID.randomUUID());
     private final Map<UUID, byte[]> revisions = new HashMap<>();
     private final CaHttpStub server;
     private volatile Throwable unexpected;
@@ -126,7 +126,7 @@ public final class DrlSigningLoopback implements AutoCloseable {
         String categoryField = "name=\"category\"\r\n\r\n";
         int categoryAt = multipart.indexOf(categoryField) + categoryField.length();
         var category = UUID.fromString(multipart.substring(categoryAt, multipart.indexOf("\r\n", categoryAt)));
-        assertThat(category).isEqualTo(categories.get(revisions.isEmpty() ? "bao_cao" : "bang_diem"));
+        assertThat(category).isEqualTo(categories.get("CTSV_NOI_BO"));
         int start = multipart.indexOf("\r\n\r\n", multipart.indexOf("name=\"file\"")) + 4;
         var bytes = Arrays.copyOfRange(body, start, multipart.lastIndexOf("\r\n" + boundary + "--"));
         var document = UUID.randomUUID();

@@ -1,0 +1,14 @@
+# Explicit local browser access. Apply last after compose.standalone.yaml.
+services:
+  ctsv-web:
+    environment:
+      WEB_HOST: localhost
+    networks:
+      browser: {}
+    ports: !override
+      - "127.0.0.1:443:443"
+  ctsv-api:
+    environment:
+      CTSV_AUTH_ORIGINS: https://localhost
+networks:
+  browser: {}

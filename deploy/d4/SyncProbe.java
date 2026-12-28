@@ -18,7 +18,7 @@ import java.util.UUID;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
-/** D4 only. No redirects, credentials in arguments, response dumps or direct ledger writes. */
+/** D4 and S3 isolated rehearsals. No redirects, credentials in arguments, response dumps or direct ledger writes. */
 public final class SyncProbe {
     static final List<String> DAG = List.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts", "national-majors",
@@ -31,13 +31,15 @@ public final class SyncProbe {
     private static final String RESOURCE = "nationalities";
     private static final ObjectMapper JSON = new ObjectMapper();
     private final HttpClient client;
-    private final String token;
+    private String token;
+    private String cookie;
     private final String epoch = UUID.fromString(env("SIS_SOURCE_EPOCH")).toString();
     private final String source = env("SOURCE_CODE");
 
-    private SyncProbe(HttpClient client, String token) {
+    private SyncProbe(HttpClient client, String token, String cookie) {
         this.client = client;
         this.token = token;
+        this.cookie = cookie;
     }
 
     private static void check(boolean condition, String name) {
@@ -83,16 +85,17 @@ public final class SyncProbe {
             var response = client.send(login, HttpResponse.BodyHandlers.ofByteArray());
             var jwt = read(response, 200).path("accessToken").asText();
             String cookie = response.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+            var probe = new SyncProbe(client, jwt, cookie);
             try {
                 check(!jwt.isBlank(), "missing token");
-                new SyncProbe(client, jwt).run(args[0]);
+                probe.run(args[0]);
             } finally {
-                var logout = request("xac-thuc/dang-xuat").header("Cookie", cookie)
+                var logout = request("xac-thuc/dang-xuat").header("Cookie", probe.cookie)
                         .POST(HttpRequest.BodyPublishers.noBody()).build();
                 check(client.send(logout, HttpResponse.BodyHandlers.discarding()).statusCode() == 204, "logout");
             }
         }
-        System.out.println("D4 " + args[0] + " OK");
+        System.out.println((args[0].startsWith("s3-") ? "S3 " : "D4 ") + args[0] + " OK");
     }
 
     // An old read request never changes the SQL retention setting or any CTSV checkpoint.
@@ -138,7 +141,8 @@ public final class SyncProbe {
     }
 
     private HttpRequest command(boolean all, String task) throws IOException {
-        var body = JSON.createObjectNode().put("scope", all ? "ALL" : "CUSTOM").put("reason","D4 demo " + task);
+        var reason = task.startsWith("s3-") ? "S3 demo " + task : "D4 demo " + task;
+        var body = JSON.createObjectNode().put("scope", all ? "ALL" : "CUSTOM").put("reason",reason);
         if (!all) body.putArray("resources").add(RESOURCE);
         return api("goi").header("Idempotency-Key", UUID.randomUUID().toString())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body))).build();
@@ -184,9 +188,19 @@ public final class SyncProbe {
         return overview.path("resources").path(DAG.indexOf(resource)).path("checkpoint").path("ctVersion").asLong(-1);
     }
 
-    private JsonNode waitFor(String group) throws Exception {
-        var limit = System.nanoTime() + Duration.ofMinutes(6).toNanos();
+    private JsonNode waitFor(String group, boolean s3) throws Exception {
+        var limit = System.nanoTime() + Duration.ofMinutes(s3 ? 45 : 6).toNanos();
+        var renew = System.nanoTime() + Duration.ofMinutes(10).toNanos();
         while (System.nanoTime() < limit) {
+            if (s3 && System.nanoTime() >= renew) {
+                var refresh = request("xac-thuc/lam-moi-token").header("Cookie", cookie)
+                        .POST(HttpRequest.BodyPublishers.noBody()).build();
+                var response = client.send(refresh, HttpResponse.BodyHandlers.ofByteArray());
+                token = read(response,200).path("accessToken").asText();
+                cookie = response.headers().firstValue("Set-Cookie").orElseThrow().split(";",2)[0];
+                check(!token.isBlank(), "missing refresh token");
+                renew = System.nanoTime() + Duration.ofMinutes(10).toNanos();
+            }
             var detail = get("goi/" + group);
             check(group.equals(detail.path("groupId").asText()), "group id");
             if (!"RUNNING".equals(detail.path("status").asText())) {
@@ -196,7 +210,7 @@ public final class SyncProbe {
                 }
                 return detail;
             }
-            Thread.sleep(750);
+            Thread.sleep(s3 ? 3000 : 750);
         }
         throw new AssertionError("group did not settle");
     }
@@ -217,7 +231,21 @@ public final class SyncProbe {
         check(unfinished, "expected work interrupted");
     }
 
-    private void run(String task) throws Exception {
+    static void verifyS3Terms(JsonNode page) {
+        var rows = page.path("items");
+        check(page.path("totalElements").asInt() == 3 && rows.isArray() && rows.size() == 3,
+                "S3 semester count");
+        check(rows.findValuesAsText("code").equals(List.of("2510","2520","2610")), "S3 semester codes");
+    }
+
+    private void run(String operation) throws Exception {
+        var task = switch (operation) {
+            case "s3-initial" -> "full";
+            case "s3-repeat" -> "resume";
+            case "s3-delta" -> "delta";
+            case "s3-offline" -> "verify";
+            default -> operation;
+        };
         boolean enabled = !"disabled".equals(task);
         JsonNode before = get("tong-quan");
         inventory(before, source, enabled);
@@ -231,8 +259,15 @@ public final class SyncProbe {
         }
         if ("verify".equals(task)) {
             verify(before, source, epoch, true, true);
+            if ("s3-offline".equals(operation)) {
+                var lookup = request("ctsv/nen-tang/danh-muc?kind=semesters")
+                        .header("Authorization", "Bearer " + token).GET().build();
+                verifyS3Terms(read(client.send(lookup,HttpResponse.BodyHandlers.ofByteArray()),200));
+                System.out.println("Read 3 semesters from Foundation without SIS");
+            }
             return;
         }
+        if ("s3-repeat".equals(operation)) verify(before, source, epoch, true, true);
         boolean all = Set.of("full", "resume", "concurrent", "interrupt").contains(task);
         var expectedError = switch (task) {
             case "offline", "tls" -> Set.of("SOURCE_UNAVAILABLE","SYNC_PROVIDER_UNAVAILABLE");
@@ -246,7 +281,7 @@ public final class SyncProbe {
         } else if (!"resume".equals(task)) {
             verify(before, source, epoch, enabled, "disabled".equals(task) || "concurrent".equals(task));
         }
-        var request = command(all, task);
+        var request = command(all, operation);
         var handler = HttpResponse.BodyHandlers.ofByteArray();
         if (!enabled) {
             rejected(client.send(request, handler), "SYNC_SOURCE_NOT_OPEN");
@@ -277,7 +312,7 @@ public final class SyncProbe {
         var replay = client.send(request, handler);
         check(replay.headers().firstValue("Idempotency-Replayed").orElseThrow().equals("true")
                 && read(replay,202).equals(accepted), "idempotent replay");
-        var result = waitFor(group);
+        var result = waitFor(group, operation.startsWith("s3-"));
         var items = result.path("items");
         ordered(items, all ? DAG : List.of(RESOURCE));
         var after = get("tong-quan");

@@ -1,0 +1,38 @@
+# S9 local trial only. The launcher supplies provider credentials via stdin into tmpfs.
+# Never combine with the browser overlay of the baseline or with AWS.
+services:
+  ctsv-api:
+    networks:
+      outgoing: {}
+    tmpfs:
+      - /run/s9:uid=10001,gid=10001,mode=0700
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        for n in {1..120}; do
+          if test -s /run/s9/config; then
+            while IFS= read -r setting; do
+              case "$$setting" in
+                CA_DUT_URL=*|CA_DUT_CLIENT_ID=*|CA_DUT_CLIENT_SECRET=*|CLOUDINARY_CLOUD_NAME=*|CLOUDINARY_API_KEY=*|CLOUDINARY_API_SECRET=*|CLOUDINARY_FOLDER=*|CLOUDINARY_FOLDER_MODE=*|CTSV_SHCN_SIGNING_CATEGORYID=*|CTSV_SHCN_SIGNING_PROVIDERID=*|CTSV_SHCN_SIGNING_MODE=TEST|CTSV_MGHP_SIGNING_CATEGORYID=*|CTSV_MGHP_SIGNING_PROVIDERID=*|CTSV_MGHP_SIGNING_MODE=TEST|CTSV_MGHP_SIGNING_DECISIONFIRST_USERID=*|CTSV_MGHP_SIGNING_DECISIONFIRST_AUTHORITYREFERENCE=*|CTSV_MGHP_SIGNING_MINUTESFIRST_USERID=*|CTSV_MGHP_SIGNING_MINUTESFIRST_AUTHORITYREFERENCE=*|CTSV_MGHP_SIGNING_LAST_USERID=*|CTSV_MGHP_SIGNING_LAST_AUTHORITYREFERENCE=*|CTSV_HOCBONG_SIGNING_CATEGORYID=*)
+                  export "$$setting" ;;
+                *) exit 2 ;;
+              esac
+            done < /run/s9/config
+            rm /run/s9/config
+            exec java -Djava.awt.headless=true -XX:MaxRAMPercentage=65 -jar /app/service.jar
+          fi
+          sleep 1
+        done
+        exit 1
+    environment:
+      CTSV_DEPLOY_INTEGRATIONS: "true"
+      CTSV_FILES_ENABLED: "true"
+      CTSV_FILES_CLOUDINARY_ENABLED: "true"
+      CTSV_HOCBONG_RUN_WORKER_ENABLED: "false"
+      CTSV_SHCN_SIGNING_ENABLED: "true"
+      CTSV_MGHP_SIGNING_ENABLED: "true"
+      CTSV_HOCBONG_SIGNING_ENABLED: "true"
+      CA_DUT_ENABLED: "true"
+networks:
+  outgoing: {}

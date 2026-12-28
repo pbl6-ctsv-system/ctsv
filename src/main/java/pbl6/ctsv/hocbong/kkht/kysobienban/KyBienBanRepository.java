@@ -243,9 +243,9 @@ public class KyBienBanRepository {
                 """,Long.class,b.request,b.id,b.operation,HexFormat.of().formatHex(b.intent),b.inputHash,b.updated,plan.adapter,b.input,b.phase,b.issuer,b.account,b.tokenVersion,b.key,b.actor,b.roleId,b.geometry);
         }
         jdbc.update("""
-            UPDATE dbo.buoc_ky SET nguoi_dung_noi_bo_id=?,trang_thai=CASE WHEN ?='completed' THEN trang_thai ELSE ? END,nguoi_dung_ca_id=?,chung_thu_id=?,so_seri_chung_thu=?,ten_nguoi_ky=?,
+            UPDATE dbo.buoc_ky SET nguoi_dung_noi_bo_id=?,email_nguoi_ky=?,trang_thai=CASE WHEN ?='completed' THEN trang_thai ELSE ? END,nguoi_dung_ca_id=?,chung_thu_id=?,so_seri_chung_thu=?,ten_nguoi_ky=?,
               so_trang=JSON_VALUE(?,'$.page'),toa_do_x=CONVERT(float,JSON_VALUE(?,'$.x')),toa_do_y=CONVERT(float,JSON_VALUE(?,'$.y')),chieu_rong=CONVERT(float,JSON_VALUE(?,'$.width')),chieu_cao=CONVERT(float,JSON_VALUE(?,'$.height')),thoi_diem_cap_nhat=? WHERE id=?
-            """,b.actor,b.phase,b.phase,b.caUser,b.certificate,b.serial,b.name,b.geometry,b.geometry,b.geometry,b.geometry,b.geometry,b.updated,b.id);
+            """,b.actor,b.email,b.phase,b.phase,b.caUser,b.certificate,b.serial,b.name,b.geometry,b.geometry,b.geometry,b.geometry,b.geometry,b.updated,b.id);
         if(b.attempt==null)return;
         if(b.checkedCertificate!=null) {
             var c=b.checkedCertificate;

@@ -1,0 +1,13 @@
+services:
+  sqlserver:
+    restart: "no"
+  ctsv-api:
+    restart: "no"
+  ctsv-web:
+    ports: !reset []
+    profiles: [unused]
+networks:
+  data:
+    internal: true
+  web:
+    internal: true

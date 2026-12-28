@@ -76,7 +76,7 @@ class BienBanSigningWorkerTest {
         when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{outside();calls.add("store");byte[] bytes=a.getArgument(2);return new ManagedFiles.Info(current().order()==1?81:82,current().userId(),"signed.pdf",bytes.length,CaPdfPreflight.sha256(bytes),true);});
         doAnswer(a->{int order=a.getArgument(3);outputs.put(order,a.getArgument(4));state.set(order==1?"CHO_GVCN_KY":"HOAN_TAT");var s=current();steps.put(order,new StepRow(s.id(),order,s.userId(),s.caUser(),s.name(),s.email(),s.certificate(),s.serial(),s.box(),"completed"));work.set(copy(work.get(),"completed",null,null,false));request.set(new RequestRow(30,20,1,"TEST",EXTERNAL,CATEGORY,order==1?"prepared":"completed",null));return null;}).when(repo).completeSigning(any(),any(),eq(90L),anyInt(),anyLong(),any(),any());
         doAnswer(a->{boolean unknown=a.getArgument(4);String phase=a.getArgument(2);if(!unknown&&"failed".equals(phase)&&current().order()==1)state.set("DANG_SOAN");work.set(copy(work.get(),unknown?"unknown":phase,work.get().lease(),null,unknown));return null;}).when(repo).recordError(any(),nullable(UUID.class),any(),any(),anyBoolean());
-        worker=new BienBanSigningWorker(f.tx,auth,f.access,access,f.repo,f.participants,repo,ca,files,notifications,CLOCK);
+        worker=new BienBanSigningWorker(f.tx,auth,f.access,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),access,f.repo,f.participants,repo,ca,files,notifications,CLOCK);
     }
     static void outside(){assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();}
     StepRow current(){return steps.get(work.get().stepId()==40?1:2);}
@@ -109,7 +109,7 @@ class BienBanSigningWorkerTest {
     @Test void revokedAuthorityStopsBeforeAnyExternalIo(){doThrow(new pbl6.ctsv.shcn.bienbanlop.exception.BienBanLopFailure(403,"FORBIDDEN")).when(access).require(any(),eq(1));worker.runRequest(30);assertThat(state.get()).isEqualTo("DANG_SOAN");verifyNoInteractions(ca,files,notifications);}
     @Test void twoStepsThroughRealHttpClientAgainstLoopbackProvider()throws Exception{
         try(var loopback=new pbl6.ctsv.ca.BienBanSigningLoopback(original,first,second,certs,EXTERNAL,CATEGORY)){
-            worker=new BienBanSigningWorker(f.tx,auth,f.access,access,f.repo,f.participants,repo,loopback.gateway,files,notifications,CLOCK);
+            worker=new BienBanSigningWorker(f.tx,auth,f.access,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),access,f.repo,f.participants,repo,loopback.gateway,files,notifications,CLOCK);
             secondStep();assertThat(state.get()).isEqualTo("CHO_GVCN_KY");worker.runRequest(30);
             assertThat(state.get()).isEqualTo("HOAN_TAT");assertThat(loopback.uploads.get()).isEqualTo(1);assertThat(loopback.signs.get()).isEqualTo(2);
             assertThat(receipts).hasSize(2);assertThat(outputs).hasSize(2);

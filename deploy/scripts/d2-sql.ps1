@@ -1,5 +1,6 @@
 #requires -Version 7.4
 param(
+    [ValidateSet('small','large')][string]$S3Scale,
     [Parameter(Mandatory)][ValidateSet('integration','standalone')][string]$Mode,
     [Parameter(Mandatory)][string]$Root,
     [Parameter(Mandatory)][ValidateSet('bootstrap','verify','backup','restore','rebind','status','sample','check-sample','scholarship')][string]$Task,
@@ -7,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$project = "ctsv-d2-$Mode"
+$project = & "$PSScriptRoot/get-d2-project.ps1" -Mode $Mode -Root $Root -S3Scale $S3Scale
 $runtime = Join-Path $Root $Mode
 $docker = @('--context','desktop-linux')
 $container = "$project-sqlserver-1"

@@ -32,8 +32,25 @@ const client:any={accountId:()=>owner,sessionGeneration:()=>1,onSessionEnded:(f:
   const etag='"hbtt-publication-'+String(state.clock).padStart(64,'a')+'"';const snapshot={noticeId:'2',revisionId:state.confirmed?'8':null,title:publication.title,academicYear:publication.academicYear,minutesCompleted:state.kind['tt-minutes'].steps.every(x=>x==='completed'),awardsCompleted:state.kind['tt-awards'].steps.every(x=>x==='completed'),canPublish:mode.startsWith('publication-')&&!state.publication,publication:state.publication,etag};state.publicationReads++;const delayed=mode==='publication-late-first'?1:mode==='publication-late-second'?2:0;if(state.publicationReads===delayed){await new Promise(r=>setTimeout(r,1500));state.slowStatusReturned=true;}return Response.json(snapshot,{headers:{ETag:etag}});
  }
  if(path.includes('/hoi-dong')){
-  if(method==='GET'&&path==='/api/ctsv/hoc-bong/quan-ly/tai-tro/hoi-dong/2'&&mode.startsWith('read-council-')&&(!mode.endsWith('-once')||failedCouncilReads++===0))throw new ApiError(Number(mode.split('-')[2]),'DEPENDENCY_UNAVAILABLE');
+  if(method==='GET'&&!path.includes('/lenh/')&&mode.startsWith('read-council-')&&(!mode.endsWith('-once')||failedCouncilReads++===0))throw new ApiError(Number(mode.split('-')[2]),'DEPENDENCY_UNAVAILABLE');
   if(path.endsWith('/excel-truoc-hoi-dong')){if(!state.frozen)throw new ApiError(409,'COUNCIL_REVIEW_REQUIRED');if(h.get('If-Match')!==tag())throw new ApiError(412,'VERSION_CONFLICT');return new Response(new Uint8Array([80,75,3,4,83,89,78]),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=HBTT_2_TruocHoiDong.xlsx'}});}
+  if(method==='GET'&&path.endsWith('/tong-quan')){
+   const {noticeId,title,academicYear,canExport,current}=view();
+   return Response.json({noticeId,title,academicYear,canExport,current});
+  }
+  if(method==='GET'&&path.includes('/trang?')){
+   const params=new URL(path,location.origin).searchParams;
+   const page=Number(params.get('page')),size=Number(params.get('size')),sort=params.get('sort');
+   const query=(params.get('q')??'').toLowerCase();
+   const rows=state.rows.filter(r=>[r.studentCode,r.fullName].some(s=>s.toLowerCase().includes(query))&&
+    ['decision','provisional'].every(key=>!params.has(key)||r[key]===params.get(key)));
+   if(sort)rows.sort((a,b)=>(params.get('direction')==='desc'?-1:1)*
+    (sort==='amount'?Number(a.amount)-Number(b.amount):String(a[sort]).localeCompare(b[sort])));
+   const awards=state.rows.filter(r=>r.decision==='CAP');
+   return Response.json({view:{...view(),rows:rows.slice(page*size,(page+1)*size)},page,size,
+    total:state.rows.length,matched:rows.length,granted:awards.length,
+    totalAmount:String(awards.reduce((sum,r)=>sum+BigInt(r.amount),0n))},{headers:{ETag:tag()}});
+  }
   if(path.includes('/lenh/')){const receipt=state.receipts.get(path.split('/').at(-1)!);if(!receipt)throw new ApiError(404,'NOT_FOUND');return Response.json(receipt);}
   if(method==='POST'){const body=JSON.parse(String(init.body));state.posts.push({path,body,tag:h.get('If-Match'),key:h.get('Idempotency-Key'),pending:sessionStorage.getItem('ctsv:hbtt:council:'+owner)});if(mode==='deny-command')throw new ApiError(403,'PERMISSION_DENIED');if(mode==='stale')throw new ApiError(412,'VERSION_CONFLICT');if(h.get('If-Match')!==tag())throw new ApiError(412,'VERSION_CONFLICT');const action=path.split('/').at(-1);if(action==='luu'&&['missing-save','validation-save'].includes(mode)&&!state.lost){state.lost=true;throw new ApiError(mode==='missing-save'?503:400,mode==='missing-save'?'DEPENDENCY_UNAVAILABLE':'VALIDATION_ERROR');}if(action==='chot-danh-sach'){state.frozen=true;state.number++;}else if(action==='luu'){state.rows=state.rows.map(r=>({...r,...body.rows.find((d:any)=>d.applicationId===r.applicationId)}));state.number++;}else state.confirmed=true;state.clock++;const current={id:'8',number:state.number,createdAt:'2026-12-26T00:00:00Z',confirmedAt:state.confirmed?'2026-12-26T00:10:00Z':null,count:state.rows.length,datasetHash:'a'.repeat(64)};if(action==='xac-nhan')state.history[0]=current;else state.history.unshift(current);state.receipts.set(h.get('Idempotency-Key')!,{operation:'freeze',noticeId:'2',revisionId:'8',hash:'x'});if(mode==='lost-ack'&&!state.lost){state.lost=true;throw new ApiError(503,'DEPENDENCY_UNAVAILABLE');}}
   return Response.json(view(),{headers:{ETag:tag()}});

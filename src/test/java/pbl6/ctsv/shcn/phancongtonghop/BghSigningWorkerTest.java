@@ -47,7 +47,7 @@ class BghSigningWorkerTest {
         when(f.files.store(any(),anyLong(),any(),any())).thenAnswer(a->{outside();calls.add("store");assertThat(a.getArgument(0,UUID.class)).isEqualTo(work.get().operation());assertThat(a.getArgument(2,byte[].class)).isEqualTo(signed);return new ManagedFiles.Info(91,7L,"signed.pdf",signed.length,CaPdfPreflight.sha256(signed),true);});
         doAnswer(a->{f.state.set("CO_HIEU_LUC");work.set(copy(work.get(),"completed",null,null,null,false));return null;}).when(f.repo).completeSigning(any(),any(),eq(1L),eq("2026-2027"),eq(91L),any());
         doAnswer(a->{var w=work.get();boolean unknown=a.getArgument(4);work.set(copy(w,unknown?"unknown":a.getArgument(2),w.lease(),null,a.getArgument(3),unknown));return null;}).when(f.repo).recordError(any(),nullable(UUID.class),any(),any(),anyBoolean());
-        worker=new BghSigningWorker(f.manager,auth,f.identities,f.ref,f.roots,f.repo,ca,f.files,CLOCK);
+        worker=new BghSigningWorker(f.manager,auth,f.identities,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),f.ref,f.roots,f.repo,ca,f.files,CLOCK);
     }
     Receipt validReceipt(){return new Receipt(UUID.randomUUID(),external,certificate,"CA-101","staff.c@dut.udn.vn","Synthetic CA signer",f.hash,CaPdfPreflight.sha256(signed),CLOCK.instant(),"valid");}
     static WorkRow copy(WorkRow w,String phase,UUID lease,OffsetDateTime until,String error,boolean uncertain){return new WorkRow(w.id(),w.requestId(),w.stepId(),w.operation(),w.inputFileId(),w.inputHash(),phase,uncertain,lease,until,w.principal(),error);}

@@ -88,7 +88,8 @@ public class SigningWorker {
         if (i.userId() != c.step.userId)
             throw new IntakeProblem(403, "FORBIDDEN", "request");
         access.require(i.userId(), c.step.role);
-        if (!signingRepository.authorized(c.step) || !"current".equals(signingRepository.link(c.document.id).state)
+        if (c.step.email == null || !c.step.email.equals(signingRepository.signerEmail(i.userId()))
+                || !signingRepository.authorized(c.step) || !"current".equals(signingRepository.link(c.document.id).state)
                 || !signingRepository.minutesCompleted(signingRepository.link(c.document.id))
                 || signingRepository.input(c.request) != w.input()
                 || !files.describe(w.input()).sha256().equals(w.hash()))

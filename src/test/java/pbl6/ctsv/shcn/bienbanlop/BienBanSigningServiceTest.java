@@ -58,7 +58,9 @@ class BienBanSigningServiceTest {
             steps.put(1,new StepRow(40,1,31L,null,"Lớp trưởng","officer.e@dut.udn.vn",null,null,null,"waiting"));
             steps.put(2,new StepRow(41,2,41L,null,"Thầy A","staff.c@dut.udn.vn",null,null,null,"pending"));return 30L;});
         doAnswer(a->{StepRow s=a.getArgument(3);ReflectionTestUtils.setField(root,"trangThai",s.order()==1?"CHO_LOP_TRUONG_KY":"CHO_GVCN_KY");touch();var q=request.get();request.set(new RequestRow(q.id(),q.versionId(),q.providerId(),q.mode(),q.externalId(),q.categoryId(),"queued",null));return null;}).when(repo).enqueue(anyLong(),any(),any(),any(),anyLong(),nullable(String.class),any(),any(),any(),anyLong(),any());
-        var env=new MockEnvironment().withProperty("ctsv.shcn.signing.enabled","true").withProperty("ctsv.shcn.signing.mode","TEST").withProperty("ctsv.shcn.signing.provider-id","1").withProperty("ctsv.shcn.signing.category-id",category.toString());
+        var env=new MockEnvironment().withProperty("ctsv.shcn.signing.enabled","true").withProperty("ctsv.shcn.signing.mode","TEST").withProperty("ctsv.shcn.signing.provider-id","1").withProperty("ctsv.shcn.signing.category-id",category.toString())
+                .withProperty("ctsv.shcn.signing.test-first-signer-email","officer.e@dut.udn.vn")
+                .withProperty("ctsv.shcn.signing.test-second-signer-email","staff.c@dut.udn.vn");
         service=new BienBanSigningService(f.tx,f.access,access,f.repo,f.participants,f.templates,repo,new pbl6.ctsv.shcn.bienbanlop.validation.BienBanLopValidator(),pdf,files,new PhanCongSigningOptions(env),dispatched::add,f.json,Clock.fixed(f.now.toInstant(),ZoneOffset.UTC));
     }
     void touch(){byte[] v=root.getPhienBanGhi();v[7]++;ReflectionTestUtils.setField(root,"phienBanGhi",v);}

@@ -17,11 +17,22 @@ public class KyBienBanAccess {
     private final FoundationRoleAccess roles;
     private final FoundationAuthzPort authz;
     private final AuthAccess auth;
-    public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth) {
-        this(identities,roles,authz,auth,KyHoSoPlan.MINUTES);
+    private final SigningIdentityPort signing;
+
+    String signingEmail(long user, java.util.UUID account) {
+        var identity = signing.lockForSigning(user, account)
+                .orElseThrow(() -> new HocBongFailure(409,"SIGNING_STEP_NOT_READY"));
+        try {
+            return pbl6.ctsv.shared.ca.CaDutClient.email(identity.email());
+        } catch (pbl6.ctsv.shared.ca.CaFailure invalid) {
+            throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
+        }
     }
-    public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth,KyHoSoPlan plan) {
-        this.plan=plan;this.identities=identities;this.roles=roles;this.authz=authz;this.auth=auth;
+    public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth,SigningIdentityPort signing) {
+        this(identities,roles,authz,auth,signing,KyHoSoPlan.MINUTES);
+    }
+    public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth,SigningIdentityPort signing,KyHoSoPlan plan) {
+        this.signing=signing;this.plan=plan;this.identities=identities;this.roles=roles;this.authz=authz;this.auth=auth;
     }
     public void online(HocBongAccess.Caller caller) { auth.requireCtsvAccess(caller.principal(),caller.principal().accountId()); }
     public void accepted(AuthAccess.Principal p) { auth.requireAcceptedWorkAccess(p,p.accountId()); }

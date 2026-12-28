@@ -14,7 +14,7 @@ class BghSigningCaHttpTest {
         try(var server=new BghCaLoopback(BghSigningServiceTest.CLOCK);var client=server.client()){
             var factory=new StaticListableBeanFactory();factory.addBean("ca",client);
             server.before=phase->assertThat(fixture.work.get().phase()).isEqualTo(phase);
-            var worker=new BghSigningWorker(fixture.f.manager,fixture.auth,fixture.f.identities,fixture.f.ref,fixture.f.roots,fixture.f.repo,
+            var worker=new BghSigningWorker(fixture.f.manager,fixture.auth,fixture.f.identities,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),fixture.f.ref,fixture.f.roots,fixture.f.repo,
                 PhanCongSigningGateway.fromProvider(factory.getBeanProvider(CaDutClient.class)),fixture.f.files,BghSigningServiceTest.CLOCK);
             // Storage double checks its exact output; use the bytes produced by the actual loopback CA.
             org.mockito.Mockito.doAnswer(a->{BghSigningServiceTest.outside();byte[] bytes=a.getArgument(2);assertThat(pbl6.ctsv.shared.ca.CaPdfSignatureVerifier.verify(bytes).cryptoVerified()).isTrue();return new pbl6.ctsv.shared.files.ManagedFiles.Info(91,7L,"signed.pdf",bytes.length,pbl6.ctsv.shared.ca.CaPdfPreflight.sha256(bytes),true);}).when(fixture.f.files).store(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());

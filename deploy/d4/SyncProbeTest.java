@@ -41,6 +41,16 @@ public final class SyncProbeTest {
         SyncProbe.expired(409, root.put("code", "FULL_SYNC_REQUIRED"));
         reject(() -> SyncProbe.expired(409, root.put("code", "SOURCE_LINEAGE_INVALID")));
         reject(() -> SyncProbe.expired(200, root.put("mode","incremental")));
+        var page = JsonNodeFactory.instance.objectNode().put("totalElements",3);
+        var terms = page.putArray("items");
+        for (String code : java.util.List.of("2510", "2520", "2610")) terms.addObject().put("code", code);
+        SyncProbe.verifyS3Terms(page);
+        reject(() -> SyncProbe.verifyS3Terms(page.put("totalElements",4)));
+        page.put("totalElements",3);
+        terms.remove(2);
+        terms.addObject().put("code","2510");
+        reject(() -> SyncProbe.verifyS3Terms(page));
+        System.out.println("S3 offline semester fixtures 1 valid + 2 rejected");
         System.out.println("D4 offline 3 valid + 11 rejected");
     }
 

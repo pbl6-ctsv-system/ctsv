@@ -21,9 +21,9 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 
 @Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class KyDanhSachConfiguration {
-    @Bean KyDanhSachService kyDanhSachService(EntityManager em,JdbcTemplate jdbc,FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth,
+    @Bean KyDanhSachService kyDanhSachService(EntityManager em,JdbcTemplate jdbc,FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth, pbl6.ctsv.foundation.api.SigningIdentityPort signingIdentity,
         KyBienBanOptions options,ObjectProvider<ManagedFiles> files,ObjectProvider<CaDutClient> ca,ObjectMapper json,NhatKyHocBongWriter audit,PlatformTransactionManager manager,TaiLieuService documents,TepHocBongService uploads,PhienHoiDongAccess councils,pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService semesters){
-        var repo=new KyBienBanRepository(em,jdbc,KyHoSoPlan.AWARDS,semesters);var access=new KyBienBanAccess(identities,roles,authz,auth,KyHoSoPlan.AWARDS);
+        var repo=new KyBienBanRepository(em,jdbc,KyHoSoPlan.AWARDS,semesters);var access=new KyBienBanAccess(identities,roles,authz,auth,signingIdentity,KyHoSoPlan.AWARDS);
         var engine=new KyBienBanService(repo,access,options,files,ca,json,audit,manager);
         return new KyDanhSachService(engine,jdbc,documents,uploads,authz,identities,auth,councils);
     }

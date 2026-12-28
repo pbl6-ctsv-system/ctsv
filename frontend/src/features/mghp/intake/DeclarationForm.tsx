@@ -204,12 +204,12 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
   <div className={styles.formFooter}><span className={styles.muted}>Phần {step+1} / 3</span><div className={styles.actions}>
    <button type="button" disabled={busy||uploading} onClick={onCancel}>Hủy kê khai</button>
    {step>0&&<button type="button" disabled={busy||uploading} onClick={()=>setStep(step-1)}>Quay lại</button>}
-   {step<2?<button type="button" className="primary" disabled={busy||uploading||!!setupError} onClick={()=>{
+   {step<2?<button key="next" type="button" className="primary" disabled={busy||uploading||!!setupError} onClick={()=>{
     const fields=formElement.current?.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-form-step="'+step+'"] input,[data-form-step="'+step+'"] select');
     const invalid=Array.from(fields??[]).find(input=>!input.checkValidity());
     if(invalid){invalid.reportValidity();return;}
     setError('');setStep(step+1);
-   }}>Tiếp tục</button>:<button type="submit" className="primary" disabled={busy||uploading||!!setupError}>{busy?'Đang gửi…':submitLabel}</button>}
+   }}>Tiếp tục</button>:<button key="submit" type="submit" className="primary" disabled={busy||uploading||!!setupError}>{busy?'Đang gửi…':submitLabel}</button>}
   </div></div>
  </form>;
 }

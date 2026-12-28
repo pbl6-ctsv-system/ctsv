@@ -38,7 +38,10 @@ public class DeployWorkerPolicy {
                     || environment.containsProperty("ctsv.sync.service-key"))) {
                 throw new IllegalStateException("Standalone requires the isolated synthetic CTSV snapshot");
             }
-            if (!("false".equalsIgnoreCase(demo) || "true".equalsIgnoreCase(demo))
+            boolean integrations = environment.getProperty("ctsv.deploy.integrations", Boolean.class, false);
+            if (integrations) {
+                requireStandaloneIntegrations(environment);
+            } else if (!("false".equalsIgnoreCase(demo) || "true".equalsIgnoreCase(demo))
                     || !demo.equalsIgnoreCase(environment.getProperty("ctsv.files.enabled"))
                     || ("true".equalsIgnoreCase(demo)
                         && ((!awsDemo && !FILE_DEMOS.contains(project))
@@ -47,24 +50,53 @@ public class DeployWorkerPolicy {
                 throw new IllegalStateException("ctsv.files.enabled requires an approved D2 demo project");
             }
             if (!"false".equalsIgnoreCase(persistence)) {
-                if (!"true".equalsIgnoreCase(persistence) || !"true".equalsIgnoreCase(demo)
-                        || (!soloShcn && !"ctsv-d2-integration".equals(project))
-                        || !"SIMULATED".equals(environment.getProperty("ctsv.shcn.phan-cong-khoa.source-code"))
-                        || !"https://issuer.ctsv.home.arpa".equals(environment.getProperty("ctsv.auth.issuer"))
-                        || environment.getProperty("ctsv.shcn.secretary.dev.enabled", Boolean.class, false)) {
-                    throw new IllegalStateException("ctsv.shcn.persistence.enabled requires an approved D2 simulation");
-                }
-                var until = java.time.Instant.parse(environment.getRequiredProperty("ctsv.deploy.shcnsecretaryuntil"));
-                var now = java.time.Instant.now();
-                if (!until.isAfter(now) || until.isAfter(now.plusSeconds(3600))) {
-                    throw new IllegalStateException("D6 secretary duty must expire within one hour");
+                String source = environment.getProperty("ctsv.shcn.phan-cong-khoa.source-code", "");
+                String issuer = environment.getProperty("ctsv.auth.issuer", "");
+                boolean snapshot = "ctsv-standalone".equals(project) && "false".equalsIgnoreCase(demo)
+                        && "false".equalsIgnoreCase(environment.getProperty("ctsv.sync.enabled"))
+                        && !environment.containsProperty("ctsv.sync.base-url")
+                        && !environment.containsProperty("ctsv.sync.service-key")
+                        && !source.isBlank() && source.equals(environment.getProperty("ctsv.sync.authoritative-source-code"))
+                        && source.equals(environment.getProperty("ctsv.auth.trusted-sources"))
+                        && issuer.startsWith("https://") && java.net.URI.create(issuer).getHost() != null;
+                boolean synthetic = "true".equalsIgnoreCase(demo)
+                        && (soloShcn || "ctsv-d2-integration".equals(project))
+                        && "SIMULATED".equals(source) && "https://issuer.ctsv.home.arpa".equals(issuer);
+                if (!"true".equalsIgnoreCase(persistence) || !(snapshot || synthetic)) {
+                    throw new IllegalStateException("ctsv.shcn.persistence.enabled requires an approved snapshot");
                 }
             }
+            if (integrations) return;
             for (String key : DISABLED) {
                 if (!"false".equalsIgnoreCase(environment.getProperty(key))) {
                     throw new IllegalStateException("Deploy requires " + key + "=false");
                 }
             }
         };
+    }
+
+    // Explicit opt-in after checking the restored queues. The snapshot guard above still applies.
+    private static void requireStandaloneIntegrations(Environment env) {
+        if (!"ctsv-standalone".equals(env.getProperty("ctsv.deploy.project"))
+                || !"false".equalsIgnoreCase(env.getProperty("ctsv.deploy.demofiles", "false"))
+                || !"https://chukyso.dut.udn.vn".equals(env.getProperty("CA_DUT_URL", "https://chukyso.dut.udn.vn"))
+                || env.containsProperty("ctsv.shcn.signing.test-signer-email")
+                || env.containsProperty("ctsv.shcn.signing.test-first-signer-email")
+                || env.containsProperty("ctsv.shcn.signing.test-second-signer-email")) {
+            throw new IllegalStateException("Unexpected Standalone integration settings");
+        }
+        for (String key : List.of("ctsv.shcn.persistence.enabled", "ctsv.files.enabled",
+                "ctsv.files.cloudinary.enabled", "ca-dut.enabled", "ctsv.shcn.signing.enabled",
+                "ctsv.mghp.signing.enabled", "ctsv.hocbong.signing.enabled")) {
+            if (!"true".equalsIgnoreCase(env.getProperty(key))) throw new IllegalStateException(key+" required");
+        }
+        for (String key : List.of("ctsv.files.reconciliation.enabled", "ctsv.mghp.signing.support.monitor.enabled")) {
+            if (!"false".equalsIgnoreCase(env.getProperty(key))) throw new IllegalStateException(key+" must be off");
+        }
+        var category = java.util.UUID.fromString(env.getRequiredProperty("ctsv.shcn.signing.category-id"));
+        for (String module : List.of("mghp", "hocbong")) {
+            if (!category.toString().equalsIgnoreCase(env.getProperty("ctsv."+module+".signing.category-id")))
+                throw new IllegalStateException("All modules must use the CTSV_NOI_BO category");
+        }
     }
 }

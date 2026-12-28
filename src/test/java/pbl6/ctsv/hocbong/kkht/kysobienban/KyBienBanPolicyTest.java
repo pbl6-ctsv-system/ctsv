@@ -11,9 +11,7 @@ class KyBienBanPolicyTest {
         assertThat(KyBienBanPolicy.next(List.of("completed","waiting"))).isEqualTo(2);
         assertThat(KyBienBanPolicy.next(List.of("completed","completed"))).isZero();
     }
-    @Test void trialIdentityIsECEDespiteThreeDifferentBusinessSteps() {
-        assertThat(java.util.stream.IntStream.rangeClosed(1,3).mapToObj(KyBienBanPolicy::email)).containsExactly(
-            "officer.e@dut.udn.vn","staff.c@dut.udn.vn","officer.e@dut.udn.vn");
+    @Test void businessRolesAreOrdered() {
         assertThat(KyBienBanPolicy.role(1)).isEqualTo("cv_ctsv");
         assertThat(KyBienBanPolicy.role(2)).isEqualTo("pho_truong_phong");
         assertThat(KyBienBanPolicy.role(3)).isEqualTo("pho_hieu_truong");
@@ -35,6 +33,6 @@ class KyBienBanPolicyTest {
         assertThat(KyBienBanPolicy.resumable("queued",false)).isTrue();
     }
     @Test void invalidStepIsRejected() {
-        for(int step:List.of(0,4,-1))assertThatThrownBy(()->KyBienBanPolicy.email(step)).isInstanceOf(IllegalArgumentException.class);
+        for(int step:List.of(0,4,-1))assertThatThrownBy(()->KyBienBanPolicy.role(step)).isInstanceOf(IllegalArgumentException.class);
     }
 }

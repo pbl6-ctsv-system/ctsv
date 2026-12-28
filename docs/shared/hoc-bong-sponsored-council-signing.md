@@ -15,7 +15,7 @@ T11.13/14 dùng bảng Hội đồng và tài liệu chung của Học bổng c�
 
 CV chốt danh sách trước họp: tất cả hồ sơ còn DA_NOP phải có sơ duyệt, đối chiếu và dự kiến đúng lần nộp mới nhất. Thao tác khóa rút dùng cùng fence với nộp/rút/bổ sung; hồ sơ đã rút bị loại. Lưu kết quả đầy đủ tạo phiên bất biến; tiền CAP bằng giá trị thông báo đã đóng băng, KHONG_CAP bằng0. Thay dự kiến hoặc quyết định cho hồ sơ chờ Hội đồng phải có lý do. Xác nhận phiên mới nhất trước tải biên bản.
 
-Biên bản ký CV→PHT, danh sách nhận học bổng ký PP→PHT. Chỉ tải danh sách khi biên bản đủ hai chữ ký. Trial CA CV/PHT=officer.e@dut.udn.vn, PP=staff.c@dut.udn.vn; email không cấp quyền CTSV. Mỗi vai trò tự chọn vùng, đồng ý ký; output bước trước là input bước sau. Tái sử dụng CA, storage private, ManagedSigning, worker/receipt/lease/recovery và [giao diện ký chung](shared-signing-ui-guide.md).
+Biên bản ký CV→PHT, danh sách nhận học bổng ký PP→PHT. Chỉ tải danh sách khi biên bản đủ hai chữ ký. Từ V145, dùng email CTSV của từng người ký và kiểm lại trước khi gửi CA. Mỗi vai trò tự chọn vùng, đồng ý ký; output bước trước là input bước sau. Tái sử dụng CA, storage private, ManagedSigning, worker/receipt/lease/recovery và [giao diện ký chung](shared-signing-ui-guide.md).
 
 Quyền mới: hocbong.taitro.decision.manage cho CV; hocbong.taitro.signing.sign cho CV/PP/PHT. Không tự cấp grant người dùng; quản trị cấp theo catalogue. Upload cần thêm ctsv.files.uploadDocument. Không dùng quyền ký KKHT để ký TT.
 

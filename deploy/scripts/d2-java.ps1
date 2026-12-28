@@ -1,5 +1,6 @@
 #requires -Version 7.4
 param(
+    [ValidateSet('small','large')][string]$S3Scale,
     [switch]$Restored,
     [Parameter(Mandatory)][ValidateSet('integration','standalone')][string]$Mode,
     [Parameter(Mandatory)][string]$Root,
@@ -14,10 +15,9 @@ $repo = if ($prefix -eq 'ctsv') { 'ctsv' } else { 'daotao' }
 $base = (Resolve-Path "$PSScriptRoot/../../../$repo").Path
 $lib = "$base/target/d2-lib"
 $probe = "$base/target/d2-probe"
-$project = "ctsv-d2-$Mode"
+$project = & "$PSScriptRoot/get-d2-project.ps1" -Mode $Mode -Root $Root -S3Scale $S3Scale -Restored:$Restored
 if ($Restored) {
     if ($Task -notin 'validate','hibernate','access') { throw 'Validation only on restored D2' }
-    $project = if ($Mode -eq 'integration') {'ctsv-d2-d7pair'} else {'ctsv-d2-d7solo'}
 }
 $network = "$($project)_data"
 $docker = @('--context','desktop-linux')

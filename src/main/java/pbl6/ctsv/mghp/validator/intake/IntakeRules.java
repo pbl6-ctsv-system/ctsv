@@ -43,6 +43,8 @@ public final class IntakeRules {
     }
 
     public static String text(JsonNode v, String field, int max, boolean required) {
+        if (v == null)
+            throw IntakeProblem.invalid(field);
         if (!required && v.isNull())
             return null;
         if (!v.isTextual() || v.textValue().length() > max || (required && v.textValue().isBlank()))

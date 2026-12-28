@@ -22,16 +22,17 @@ class KyBienBanBoundaryTest {
         }
         var ok=KyBienBanDtos.command(json.readTree("{\"geometry\":{\"page\":1,\"x\":0,\"y\":0,\"width\":100,\"height\":40},\"confirmReviewed\":true}"));assertThat(ok.geometry().width()).isEqualTo(100);
     }
-    @Test void optionsReuseExplicitCommonCategoryAndCertificateIdsButNeverSelectArbitraryCategory() {
+    @Test void optionsReuseExplicitCommonCategoryButNeverSelectArbitraryCategory() {
         var env=new MockEnvironment();var o=new KyBienBanOptions(env);assertThat(o.configured()).isFalse();UUID category=UUID.randomUUID();env.setProperty("ctsv.mghp.signing.category-id",category.toString());assertThat(o.category()).isEqualTo(category);
-        UUID e=UUID.randomUUID(),c=UUID.randomUUID();env.setProperty("CA_DUT_SIGNER_E_CERTIFICATE_ID",e.toString());env.setProperty("CA_DUT_SIGNER_C_CERTIFICATE_ID",c.toString());
-        assertThat(o.certificate(1)).isEqualTo(e);assertThat(o.certificate(2)).isEqualTo(c);assertThat(o.certificate(3)).isEqualTo(e);
+        env.setProperty("ctsv.hocbong.signing.category-id", "invalid");
+        assertThat(o.configured()).isFalse();
+        env.setProperty("ctsv.hocbong.signing.category-id",category.toString());
         env.setProperty("ctsv.hocbong.signing.enabled","false");assertThat(o.configured()).isFalse();
     }
     @Test void permissionAndCanonicalRoleAreBothRequired() {
         var identities=mock(FoundationAccess.class);var roles=mock(FoundationRoleAccess.class);var authz=mock(FoundationAuthzPort.class);var auth=mock(AuthAccess.class);
         var p=new AuthAccess.Principal("issuer",UUID.randomUUID(),0);when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(11,null,p));
-        var a=new KyBienBanAccess(identities,roles,authz,auth);var caller=new HocBongAccess.Caller(p,null);
+        var a=new KyBienBanAccess(identities,roles,authz,auth,mock(pbl6.ctsv.foundation.api.SigningIdentityPort.class));var caller=new HocBongAccess.Caller(p,null);
         when(authz.checkManagement(11,FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.SIGN)).thenReturn(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
         assertThatThrownBy(()->a.actor(caller)).isInstanceOf(HocBongFailure.class);verifyNoInteractions(roles);
         when(authz.checkManagement(11,FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.SIGN)).thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());

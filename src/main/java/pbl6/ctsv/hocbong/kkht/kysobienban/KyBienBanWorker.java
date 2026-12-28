@@ -48,12 +48,11 @@ public class KyBienBanWorker {
             UUID document=work.document();
             if(receipt==null) {
                 authorize(work);
-                var certificates=ca.certificates(work.email());var expected=work.certificate()!=null?work.certificate():service.options.certificate(service.plan.roleOrder(work.order()));
+                var certificates=ca.certificates(work.email());var expected=work.certificate();
                 var active=certificates.items().stream().filter(c->(expected==null||expected.equals(c.id()))&&"active".equals(c.status())&&c.valid()&&c.hasPrivateKey()
                     &&c.validFrom()!=null&&c.validTo()!=null&&!clock.instant().isBefore(c.validFrom())&&clock.instant().isBefore(c.validTo())).toList();
                 if(active.size()!=1)throw new CaFailure("CA_CERTIFICATE_SELECTION_REQUIRED");var cert=active.getFirst();
                 var signer=CaSignerBinding.bind(work.email(),cert.user(),cert.id(),null,certificates,new Templates(work.email(),List.of()),clock.instant());
-                // E/C/E is explicitly approved for this TEST workflow; never use requireDistinct across these three roles.
                 update(work,b->{if(b.certificate!=null&&!b.certificate.equals(cert.id()))throw new CaFailure("CA_BINDING_INVALID");b.certificate=cert.id();b.caUser=cert.user();b.serial=cert.serialNumber();b.name=signer.name();b.checkedCertificate=cert;});
                 CaSignerBinding.requireConsent(new CaSignerBinding.Consent("CTSV minutes operation "+work.operation(),work.email(),cert.id(),work.hash(),work.order()),signer,work.hash(),work.order());
                 if(document==null) {
@@ -99,6 +98,8 @@ public class KyBienBanWorker {
         service.access.accepted(w.principal());
         tx.executeWithoutResult(s->{var a=service.access.actor(new HocBongAccess.Caller(w.principal(),null));repo.lock(w.review());var b=owned(w);var source=repo.source(w.review());
             if(a.user()!=w.actor())throw new HocBongFailure(403,"FORBIDDEN");service.access.requireSigner(a,source,w.order());
+            if (!Objects.equals(b.email,w.email()) || !service.access.signingEmail(a.user(),w.principal().accountId()).equals(w.email()))
+                throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
             var steps=repo.steps(w.request());if(KyBienBanPolicy.next(steps.stream().map(p->p.phase).toList())!=w.order()||!Objects.equals(b.input,w.input())||!Objects.equals(b.inputHash,w.hash()))throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
         });
     }

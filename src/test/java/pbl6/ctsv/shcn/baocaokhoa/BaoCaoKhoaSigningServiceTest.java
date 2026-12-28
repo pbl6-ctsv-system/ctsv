@@ -59,7 +59,9 @@ class BaoCaoKhoaSigningServiceTest {
             var q=request.get();request.set(new RequestRow(q.id(),q.versionId(),q.providerId(),q.mode(),q.externalId(),q.categoryId(),"queued",null));return null;
         }).when(repo).enqueue(anyLong(),any(),any(),any(),anyLong(),any(),any(),any(),any(),anyLong(),any());
         when(ca.certificates("staff.c@dut.udn.vn")).thenAnswer(a->{BaoCaoKhoaSigningWorkerTest.outside();return new pbl6.ctsv.shared.ca.CaProviderDtos.Certificates("staff.c@dut.udn.vn",List.of(new pbl6.ctsv.shared.ca.CaProviderDtos.Certificate(UUID.randomUUID(),UUID.randomUUID(),"CA Head","different","active",f.now.minusDays(1).toInstant(),f.now.plusDays(1).toInstant(),true,true)));});
-        var env=new MockEnvironment().withProperty("ctsv.shcn.signing.enabled","true").withProperty("ctsv.shcn.signing.mode","TEST").withProperty("ctsv.shcn.signing.provider-id","1").withProperty("ctsv.shcn.signing.category-id",category.toString());
+        var env=new MockEnvironment().withProperty("ctsv.shcn.signing.enabled","true").withProperty("ctsv.shcn.signing.mode","TEST").withProperty("ctsv.shcn.signing.provider-id","1").withProperty("ctsv.shcn.signing.category-id",category.toString())
+                .withProperty("ctsv.shcn.signing.test-first-signer-email","officer.e@dut.udn.vn")
+                .withProperty("ctsv.shcn.signing.test-second-signer-email","staff.c@dut.udn.vn");
         service=new BaoCaoKhoaSigningService(f.tx,f.identity,new BaoCaoKhoaSigningAccess(f.roles,f.participants,f.repo,repo),f.repo,f.participants,repo,pdf,files,ca,new PhanCongSigningOptions(env),dispatched::add,f.json,Clock.fixed(f.now.toInstant(),ZoneOffset.UTC));
     }
     void touch(){var v=root.getPhienBanGhi();v[7]++;ReflectionTestUtils.setField(root,"phienBanGhi",v);}

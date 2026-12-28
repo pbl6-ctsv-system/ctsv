@@ -4,7 +4,7 @@
 
 > 27/12/2026 — Đã seed mô phỏng HK2/2520: **396/396 biên bản hoàn tất, 9/9 báo cáo khoa đã gửi CTSV, 791 kiến nghị**. Giữ biên bản/PDF ký thật 16, không gọi CA hoặc tạo artifact ký giả. Nguồn Thư ký DEV bền vững đã bật, 9 tài khoản/32 kiểm HTTP và Chrome thật PASS. [Kết quả, công cụ, backup và giới hạn PDF](full2520-simulated-reports-20261227.md).
 
-> 27/12/2026 — Thư ký khoa giả lập: code/canonical permission `shcn.baoCaoKhoa.manage`, nguồn DEV có thời hạn và migration V141 đã được chuẩn bị. **Chưa triển khai DEV** theo lựa chọn owner tự đồng bộ main/migrate. Cần V135–V140 trước V141, sau đó chạy công cụ cấu hình và smoke. [Danh sách 9 tài khoản, lệnh và giới hạn](secretary-dev-authz-20261227.md).
+> Từ V144 dùng [phân công trong CTSV](secretary-dev-authz-20261227.md). Các kiểm thử mô phỏng bên trên thuộc bản cũ.
 
 ## Nguồn thời khóa biểu GVCN ngày 26/12/2026
 

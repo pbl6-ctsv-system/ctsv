@@ -16,7 +16,7 @@ class BghSigningSchedulerTest {
     final PhanCongSigningGateway ca=mock(PhanCongSigningGateway.class);
     BghSigningWorker worker;
     @BeforeEach void setup()throws Exception{
-        f.setup();worker=new BghSigningWorker(f.manager,mock(AuthAccess.class),f.identities,f.ref,f.roots,f.repo,ca,f.files,BghSigningServiceTest.CLOCK);
+        f.setup();worker=new BghSigningWorker(f.manager,mock(AuthAccess.class),f.identities,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),f.ref,f.roots,f.repo,ca,f.files,BghSigningServiceTest.CLOCK);
         when(f.repo.dueRequests()).thenAnswer(a->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();return List.of(30L,31L);});
     }
     @Test void schedulerDispatchesWithoutBlockingTheSharedTimerOnCa(){

@@ -7,7 +7,7 @@ import pbl6.ctsv.shared.ca.CaDutClient;
 
 /**
  * Deployment-owned shared SHCN CA configuration, available for future BGH signing.
- * In TEST mode, uses the configured CA test certificate email without granting local CTSV permissions.
+ * Use the CTSV profile by default. Explicit test aliases do not grant account permissions.
  */
 public final class PhanCongSigningOptions {
     public record SignerProfile(String hoTen, String email) {
@@ -55,7 +55,7 @@ public final class PhanCongSigningOptions {
             if (providerId < 1)
                 throw new IllegalArgumentException("provider-id");
             UUID categoryId = UUID.fromString(required("category-id"));
-            String rawEmail = "TEST".equals(mode) ? required("test-signer-email")
+            String rawEmail = "TEST".equals(mode) && env.containsProperty("ctsv.shcn.signing.test-signer-email") ? required("test-signer-email")
                     : (actorProfile == null ? null : actorProfile.email());
             if (rawEmail == null || rawEmail.isBlank()) {
                 throw new ShcnSigningFailure(503, "SIGNING_CONFIGURATION_REQUIRED");
@@ -92,8 +92,18 @@ public final class PhanCongSigningOptions {
         if (stepOrder != 1 && stepOrder != 2)
             throw new ShcnSigningFailure(503, "SIGNING_CONFIGURATION_REQUIRED");
         var prepared = resolvePreparation();
-        if ("PRODUCTION".equals(prepared.mode()))
-            return resolve(actorProfile);
+        if ("PRODUCTION".equals(prepared.mode()) || !hasTestPair()) {
+            if (actorProfile == null || actorProfile.email() == null || actorProfile.email().isBlank())
+                throw new ShcnSigningFailure(503, "SIGNING_CONFIGURATION_REQUIRED");
+            try {
+                String email = CaDutClient.email(actorProfile.email().strip());
+                String name = actorProfile.hoTen();
+                return new ResolvedPlan(prepared.mode(), prepared.providerId(), prepared.categoryId(), email,
+                        name == null || name.isBlank() ? email : name.strip());
+            } catch (RuntimeException invalid) {
+                throw new ShcnSigningFailure(503, "SIGNING_CONFIGURATION_REQUIRED");
+            }
+        }
         validateDistinctTestSigners();
         String email = testStepEmail(stepOrder);
         String name = actorProfile != null && actorProfile.hoTen() != null && !actorProfile.hoTen().isBlank()
@@ -102,8 +112,13 @@ public final class PhanCongSigningOptions {
         return new ResolvedPlan(prepared.mode(), prepared.providerId(), prepared.categoryId(), email, name);
     }
 
+    private boolean hasTestPair() {
+        return env.containsProperty("ctsv.shcn.signing.test-first-signer-email")
+                || env.containsProperty("ctsv.shcn.signing.test-second-signer-email");
+    }
+
     public void validateDistinctTestSigners() {
-        if (!"TEST".equals(resolvePreparation().mode()))
+        if (!"TEST".equals(resolvePreparation().mode()) || !hasTestPair())
             return;
         if (testStepEmail(1).equals(testStepEmail(2)))
             throw new ShcnSigningFailure(503, "SIGNING_CONFIGURATION_REQUIRED");
@@ -111,9 +126,8 @@ public final class PhanCongSigningOptions {
 
     private String testStepEmail(int stepOrder) {
         String key = stepOrder == 1 ? "test-first-signer-email" : "test-second-signer-email";
-        String fallback = stepOrder == 1 ? "officer.e@dut.udn.vn" : "staff.c@dut.udn.vn";
         try {
-            String value = env.getProperty("ctsv.shcn.signing." + key, fallback);
+            String value = env.getProperty("ctsv.shcn.signing." + key);
             if (value == null || value.isBlank())
                 throw new IllegalArgumentException();
             return CaDutClient.email(value.strip());

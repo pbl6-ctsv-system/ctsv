@@ -37,6 +37,17 @@ public class SigningRepository {
 
     final JdbcTemplate jdbc;
 
+    public String signerEmail(long user) {
+        var emails = jdbc.queryForList("""
+                SELECT LOWER(TRIM(u.dia_chi_email)) FROM dbo.nguoi_dung u
+                WHERE u.id=? AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
+                AND NOT EXISTS (SELECT 1 FROM dbo.nguoi_dung other WHERE other.id<>u.id
+                    AND other.dang_hoat_dong=1 AND other.thoi_diem_xoa IS NULL
+                    AND LOWER(TRIM(other.dia_chi_email))=LOWER(TRIM(u.dia_chi_email)))
+                """, String.class, user);
+        return emails.size() == 1 ? emails.getFirst() : null;
+    }
+
     public SigningRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }

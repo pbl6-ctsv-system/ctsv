@@ -2185,10 +2185,8 @@
             ]
           },
           "email": {
-            "enum": [
-              "officer.e@dut.udn.vn",
-              "staff.c@dut.udn.vn"
-            ]
+            "type": ["string", "null"],
+            "format": "email"
           },
           "state": {
             "enum": [

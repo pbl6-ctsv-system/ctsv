@@ -40,9 +40,9 @@ public class PhoPhongSigningConfiguration {
 
     @Bean
     PhoPhongSigningWorker shcnPhoPhongSigningWorker(PlatformTransactionManager tx, AuthAccess auth,
-            FoundationAccess identity, ShcnNoticeAccess access, DotRepository dots,
+            FoundationAccess identity, pbl6.ctsv.foundation.api.SigningIdentityPort signingIdentity, ShcnNoticeAccess access, DotRepository dots,
             PhoPhongSigningRepository repo, PhanCongSigningGateway ca, ObjectProvider<ManagedFiles> files) {
-        return new PhoPhongSigningWorker(tx, auth, identity, access, dots, repo, ca, files.getIfAvailable(),
+        return new PhoPhongSigningWorker(tx, auth, identity, signingIdentity, access, dots, repo, ca, files.getIfAvailable(),
                 Clock.systemUTC());
     }
 

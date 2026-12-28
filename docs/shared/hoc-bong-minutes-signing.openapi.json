@@ -789,10 +789,9 @@
             ]
           },
           "email": {
-            "enum": [
-              "officer.e@dut.udn.vn",
-              "staff.c@dut.udn.vn"
-            ]
+            "description": "Unassigned until the authorized signer confirms this step",
+            "type": ["string", "null"],
+            "format": "email"
           },
           "state": {
             "enum": [

@@ -70,10 +70,10 @@ public class BaoCaoKhoaSigningConfiguration {
 
     @Bean
     BaoCaoKhoaSigningWorker shcnBaoCaoKhoaSigningWorker(PlatformTransactionManager tx, AuthAccess auth,
-            FoundationAccess identities, BaoCaoKhoaSigningAccess access, BaoCaoKhoaRepository reports,
+            FoundationAccess identities, pbl6.ctsv.foundation.api.SigningIdentityPort signingIdentity, BaoCaoKhoaSigningAccess access, BaoCaoKhoaRepository reports,
             XemLichRepository participants, BaoCaoKhoaSigningRepository repo, PhanCongSigningGateway ca,
             ObjectProvider<ManagedFiles> files, ShcnNotificationWriter notifications) {
-        return new BaoCaoKhoaSigningWorker(tx, auth, identities, access, reports, participants, repo, ca,
+        return new BaoCaoKhoaSigningWorker(tx, auth, identities, signingIdentity, access, reports, participants, repo, ca,
                 files.getIfAvailable(), notifications, Clock.systemUTC());
     }
 

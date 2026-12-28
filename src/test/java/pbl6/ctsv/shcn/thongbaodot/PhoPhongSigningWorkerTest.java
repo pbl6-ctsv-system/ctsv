@@ -49,7 +49,7 @@ class PhoPhongSigningWorkerTest {
         doAnswer(a->{f.state.set("DA_DUYET_KY");work.set(copy(work.get(),"completed",null,null,null,false));return null;}).when(f.repo).completeSigning(any(),any(),eq(9L),eq(1L),eq(91L),any());
         doAnswer(a->{var w=work.get();boolean unknown=a.getArgument(4);work.set(copy(w,unknown?"unknown":a.getArgument(2),w.lease(),null,a.getArgument(3),unknown));return null;}).when(f.repo).recordError(any(),nullable(UUID.class),any(),any(),anyBoolean());
         doAnswer(a->{f.request.set(f.request("signing",a.getArgument(2),null));return null;}).when(f.repo).recordUploaded(any(),any(),any());
-        worker=new PhoPhongSigningWorker(f.manager,auth,f.identities,f.authority,f.roots,f.repo,ca,f.files,CLOCK);
+        worker=new PhoPhongSigningWorker(f.manager,auth,f.identities,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),f.authority,f.roots,f.repo,ca,f.files,CLOCK);
     }
     Receipt validReceipt(){return new Receipt(UUID.randomUUID(),external,certificate,cert.serialNumber(),"staff.c@dut.udn.vn","Synthetic CA signer",f.hash,CaPdfPreflight.sha256(signed),CLOCK.instant(),"valid");}
     static WorkRow copy(WorkRow w,String phase,UUID lease,OffsetDateTime until,String error,boolean uncertain){return new WorkRow(w.id(),w.requestId(),w.stepId(),w.operation(),w.inputFileId(),w.inputHash(),phase,uncertain,lease,until,w.principal(),error);}

@@ -82,7 +82,7 @@ export function KyBienBanPage({client,kind='minutes',dossierId,embedded=false,on
    notice={preview&&<div className={styles.notice}><p>Đang xem bản đã lưu, chỉ đọc: {pdf.fileName}.</p><Button variant="secondary" onClick={()=>setPreview(null)}>Về PDF hiện hành</Button></div>}
    sidebar={<>
     <SigningPanel title="Tiến trình ký">
-     <SigningProgress steps={(detail.steps.length?detail.steps:Array.from({length:roles.length},(_,i)=>i+1).map(order=>({order,email:(awards?order===1:order===2)?'staff.c@dut.udn.vn':'officer.e@dut.udn.vn',state:'waiting',signedAt:null,errorCode:null,output:null}))).map(s=>({
+     <SigningProgress steps={(detail.steps.length?detail.steps:Array.from({length:roles.length},(_,i)=>i+1).map(order=>({order,state:'waiting',signedAt:null,errorCode:null,output:null}))).map(s=>({
       id:String(s.order),order:s.order,label:roles[s.order-1],state:s.state==='completed'?'completed':s.order===detail.currentStep?'current':'waiting',
       description:(detail.state==='unprepared'?'Chưa chuẩn bị ký':s.state==='waiting'&&s.order!==detail.currentStep?'Chưa đến lượt':labels[s.state])+(s.signedAt?' · '+new Date(s.signedAt).toLocaleString('vi-VN'):'')
      }))}/>
@@ -107,6 +107,7 @@ export function KyBienBanPage({client,kind='minutes',dossierId,embedded=false,on
    onClose={()=>{setConfirmation(null);setAck(false);}} onConfirm={()=>begin(confirmation.order)} confirmLabel="Xác nhận ký PDF này"
    acknowledgment={{label:awards?'Tôi đã xem đúng danh sách và đồng ý ký tại vùng đã chọn.':'Tôi đã xem đúng biên bản và đồng ý ký tại vùng đã chọn.',checked:ack,onChange:setAck}}>
    {error&&<Alert>{error}</Alert>}<p><strong>{detail.roundName}</strong></p><p>{pdf?.fileName}</p><p>Người ký: {roles[confirmation.order-1]}</p>
+   <p>Hệ thống dùng email trong tài khoản CTSV của bạn để tìm chứng thư. Chỉ xác nhận khi email đã khớp với chứng thư được phép sử dụng.</p>
    <p>Trang {confirmation.geometry.page}, tại vùng chữ ký đã chọn.</p>
   </SigningConfirmation>}
  </div>;

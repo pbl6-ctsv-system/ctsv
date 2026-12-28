@@ -53,14 +53,17 @@ class MinutesSigningFixture {
         protected void doRollback(DefaultTransactionStatus status){}
     };
     MinutesSigningFixture()throws Exception {this(KyHoSoPlan.MINUTES);}
+    final SigningIdentityPort signing=mock(SigningIdentityPort.class);
     MinutesSigningFixture(KyHoSoPlan plan)throws Exception {
         env.setProperty("ctsv.hocbong.signing.category-id",category.toString());
         var beans=new StaticListableBeanFactory(Map.of("files",files,"ca",ca));
         when(repo.plan()).thenReturn(plan);when(repo.contextVersion(any())).thenReturn(new byte[8]);
-        access=new KyBienBanAccess(identities,roles,authz,auth,plan);
+        access=new KyBienBanAccess(identities,roles,authz,auth,signing,plan);
         service=new KyBienBanService(repo,access,new KyBienBanOptions(env),beans.getBeanProvider(ManagedFiles.class),beans.getBeanProvider(CaDutClient.class),json,audit,manager);
         for(long user:List.of(11L,12L,13L,14L)){
             var p=new AuthAccess.Principal("issuer",UUID.randomUUID(),0);principals.put(user,p);when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(user,null,p));
+            when(signing.lockForSigning(user,p.accountId())).thenReturn(Optional.of(new SigningIdentityPort.SigningIdentity(
+                    new FoundationAuthzPort.UserIdentity(user,null,user),p.accountId(),"Synthetic","member"+user+"@example.test")));
             when(auth.verifyAccessToken("u"+user)).thenReturn(p);
         }
         when(authz.checkManagement(anyLong(),any(),anyString())).thenAnswer(i->permitted&&((Long)i.getArgument(0))<14?FoundationAuthzPort.AuthorizationDecision.allow():FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
@@ -81,7 +84,7 @@ class MinutesSigningFixture {
         when(files.read(anyLong())).thenAnswer(i->{outside();return pdfs.get((Long)i.getArgument(0));});
         when(files.committed(any(),anyLong(),anyString())).thenReturn(Optional.empty());
         when(files.store(anyString(),any(),anyLong(),any(),anyString())).thenAnswer(this::store);
-        when(ca.certificates(anyString())).thenAnswer(i->{outside();String email=i.getArgument(0);UUID id=email.startsWith("staff")?c:e;return new Certificates(email,List.of(new Certificate(id,id,"CA "+email,id.toString(),"active",now.minusSeconds(86400),now.plusSeconds(86400),true,true)));});
+        when(ca.certificates(anyString())).thenAnswer(i->{outside();String email=i.getArgument(0);UUID id=email.startsWith("member12@")?c:e;return new Certificates(email,List.of(new Certificate(id,id,"CA "+email,id.toString(),"active",now.minusSeconds(86400),now.plusSeconds(86400),true,true)));});
         when(ca.upload(any(),anyString(),any())).thenAnswer(i->{outside();CaPdfPreflight.Input input=i.getArgument(0);var id=UUID.randomUUID();providerFiles.put(id,input.bytes());return new Uploaded(id,input.sha256(),category,1,"draft",false);});
         when(ca.sign(any(),any(),anyString(),anyString(),any())).thenAnswer(i->{outside();UUID doc=i.getArgument(0),certificate=i.getArgument(1);byte[] input=providerFiles.get(doc),output=pbl6.ctsv.ca.CaPdfSignatureVerifierTest.signed(input,certificate.equals(e)?101:202);providerFiles.put(doc,output);return new Receipt(UUID.randomUUID(),doc,certificate,certificate.toString(),i.getArgument(2),i.getArgument(3),CaPdfPreflight.sha256(input),CaPdfPreflight.sha256(output),now,"valid");});
         when(ca.download(any())).thenAnswer(i->{outside();return providerFiles.get((UUID)i.getArgument(0));});

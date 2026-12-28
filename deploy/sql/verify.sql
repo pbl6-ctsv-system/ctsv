@@ -10,7 +10,7 @@ IF DB_NAME() NOT IN (N'ctsv_demo', N'sis_demo')
     THROW 52025, 'Expected the D2 Linux SQL Server 2022 Developer demo target.', 1;
 
 DECLARE @sis bit = IIF(DB_NAME() = N'sis_demo', 1, 0);
-DECLARE @expected int = IIF(@sis = 1, 10, 143);
+DECLARE @expected int = IIF(@sis = 1, 10, 145);
 IF NOT EXISTS (
     SELECT 1 FROM sys.databases
     WHERE database_id = DB_ID() AND compatibility_level = 160
@@ -86,7 +86,14 @@ BEGIN
                    AND name = N'ux_kkht_result_position' AND is_unique = 1 AND has_filter = 1)
        OR NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.hbtt_hoc_bong_da_nhan')
                       AND name = N'ix_hbtt_ledger_confirmed_time' AND has_filter = 1)
-        THROW 52034, 'Missing CTSV V143 filtered indexes.', 1;
+       OR (SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'shcn.shcn_phan_cong_thu_ky_khoa')
+           AND name IN ('ux_shcn_thu_ky_khoa','ux_shcn_thu_ky_cb','ux_shcn_thu_ky_user')
+           AND is_unique=1 AND has_filter=1 AND is_disabled=0)<>3
+        THROW 52034, 'Missing CTSV filtered indexes.', 1;
+    IF (SELECT COUNT(*) FROM sys.triggers WHERE parent_id=OBJECT_ID(N'dbo.buoc_ky') AND is_disabled=0
+           AND name IN ('tr_hb_shared_signing_step','tr_hb_awards_signing_step',
+                        'tr_hbtt_minutes_signing_step','tr_hbtt_awards_signing_step'))<>4
+        THROW 52035, 'Missing scholarship signing triggers.', 1;
 END;
 
 SELECT DB_NAME() AS db_name, @expected AS migrations, d.compatibility_level,

@@ -20,6 +20,7 @@ class KyDanhSachConfigurationTest {
             c.registerBean(jakarta.persistence.EntityManager.class,()->mock(jakarta.persistence.EntityManager.class));
             c.registerBean(org.springframework.jdbc.core.JdbcTemplate.class,()->mock(org.springframework.jdbc.core.JdbcTemplate.class));
             c.registerBean(org.springframework.transaction.PlatformTransactionManager.class,()->mock(org.springframework.transaction.PlatformTransactionManager.class));
+            c.registerBean(pbl6.ctsv.foundation.api.SigningIdentityPort.class,()->mock(pbl6.ctsv.foundation.api.SigningIdentityPort.class));
             c.registerBean(FoundationAccess.class,()->mock(FoundationAccess.class));c.registerBean(FoundationRoleAccess.class,()->mock(FoundationRoleAccess.class));
             c.registerBean(FoundationAuthzPort.class,()->mock(FoundationAuthzPort.class));c.registerBean(AuthAccess.class,()->mock(AuthAccess.class));
             c.registerBean(com.fasterxml.jackson.databind.ObjectMapper.class,()->new com.fasterxml.jackson.databind.ObjectMapper());

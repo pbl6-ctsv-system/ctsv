@@ -78,7 +78,7 @@ class BaoCaoKhoaSigningWorkerTest {
         doAnswer(a->{boolean unknown=a.getArgument(4);String phase=a.getArgument(2);if(!unknown&&"failed".equals(phase)&&current().order()==1)state.set("DANG_SOAN");work.set(copy(work.get(),unknown?"unknown":phase,work.get().lease(),null,unknown));return null;}).when(repo).recordError(any(),nullable(UUID.class),any(),any(),anyBoolean());
         when(repo.staffCode(eq(5L),anyLong())).thenAnswer(a->"CB"+a.getArgument(1));
         when(repo.recipients(eq(5L),eq("CNTT"),anyBoolean(),eq("ctsv"))).thenAnswer(a->a.getArgument(2,Boolean.class)?List.of(41L):List.of(51L));
-        worker=new BaoCaoKhoaSigningWorker(f.tx,auth,f.identity,access,f.repo,f.participants,repo,ca,files,notifications,CLOCK);
+        worker=new BaoCaoKhoaSigningWorker(f.tx,auth,f.identity,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),access,f.repo,f.participants,repo,ca,files,notifications,CLOCK);
     }
     static void outside(){assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();}
     StepRow current(){return steps.get(work.get().stepId()==40?1:2);}
@@ -139,7 +139,7 @@ class BaoCaoKhoaSigningWorkerTest {
     @Test void revokedAuthorityStopsBeforeAnyExternalIo(){doThrow(new pbl6.ctsv.shcn.baocaokhoa.exception.BaoCaoKhoaFailure(403,"FORBIDDEN")).when(access).require(any(),eq(1));worker.runRequest(30);assertThat(state.get()).isEqualTo("DANG_SOAN");verifyNoInteractions(ca,files,notifications);}
     @Test void twoStepsThroughRealHttpClientAgainstLoopbackProvider()throws Exception{
         try(var loopback=new pbl6.ctsv.ca.BienBanSigningLoopback(original,first,second,certs,EXTERNAL,CATEGORY)){
-            worker=new BaoCaoKhoaSigningWorker(f.tx,auth,f.identity,access,f.repo,f.participants,repo,loopback.gateway,files,notifications,CLOCK);
+            worker=new BaoCaoKhoaSigningWorker(f.tx,auth,f.identity,pbl6.ctsv.shcn.shared.signing.WorkerIdentityFixture.verified(),access,f.repo,f.participants,repo,loopback.gateway,files,notifications,CLOCK);
             secondStep();assertThat(state.get()).isEqualTo("CHO_TRUONG_KHOA_KY");worker.runRequest(30);
             assertThat(state.get()).isEqualTo("HOAN_TAT_DA_GUI_CTSV");assertThat(loopback.uploads.get()).isEqualTo(1);assertThat(loopback.signs.get()).isEqualTo(2);
             assertThat(receipts).hasSize(2);assertThat(outputs).hasSize(2);

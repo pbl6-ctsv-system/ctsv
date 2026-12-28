@@ -146,8 +146,8 @@ public class BaoCaoKhoaSigningRepository {
     public SignerProfile profile(long source, long user) {
         tx();
         var rows = jdbc.query("""
-            SELECT c.ho_ten,c.dia_chi_email FROM dbo.can_bo c WITH(HOLDLOCK)
-            JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=c.nguoi_dung_id AND u.dang_hoat_dong=1
+            SELECT c.ho_ten,u.dia_chi_email FROM dbo.can_bo c WITH(HOLDLOCK)
+            JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=c.nguoi_dung_id AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
             WHERE c.he_thong_nguon_id=? AND c.nguoi_dung_id=? AND c.dang_hien_dien_nguon=1
             """, (r, n) -> new SignerProfile(r.getString(1), r.getString(2)), source, user);
         if (rows.size() != 1)

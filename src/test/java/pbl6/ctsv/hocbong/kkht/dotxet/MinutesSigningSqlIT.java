@@ -54,6 +54,11 @@ class MinutesSigningSqlIT {
             long pht=db.insert("INSERT dbo.nguoi_dung(dia_chi_email,dang_hoat_dong) OUTPUT INSERTED.id VALUES(?,1)","SYN-MINUTES-PHT-"+UUID.randomUUID()+"@example.invalid");
             var identities=mock(FoundationAccess.class);var roles=mock(FoundationRoleAccess.class);var authz=mock(FoundationAuthzPort.class);var auth=mock(AuthAccess.class);
             Map<Integer,HocBongAccess.Caller> callers=new HashMap<>();long[] users={c.cv().userId(),c.pp().userId(),pht};
+            pbl6.ctsv.foundation.api.SigningIdentityPort signing=(user,account)->java.util.Optional.of(
+                    new pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity(
+                            new FoundationAuthzPort.UserIdentity(user,null,null),account,"Synthetic",
+                            db.jdbc.queryForObject("SELECT LOWER(dia_chi_email) FROM dbo.nguoi_dung WHERE id=?",String.class,user)));
+            String reviewerEmail=db.jdbc.queryForObject("SELECT LOWER(dia_chi_email) FROM dbo.nguoi_dung WHERE id=?",String.class,users[1]);
             for(int order=1;order<=3;order++){
                 long user=users[order-1];var principal=new AuthAccess.Principal("SYN-MINUTES",UUID.randomUUID(),0);callers.put(order,new HocBongAccess.Caller(principal,null));
                 when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(user,null,principal));
@@ -71,14 +76,14 @@ class MinutesSigningSqlIT {
                 pdfs.put(file.id(),new ManagedFiles.Pdf(file.id(),i.getArgument(4),sha,output));return new ManagedFiles.Info(file.id(),owner,i.getArgument(4),output.length,sha,true);
             });
             UUID category=UUID.randomUUID(),e=UUID.randomUUID(),cc=UUID.randomUUID();Instant now=Instant.now();
-            when(ca.certificates(anyString())).thenAnswer(i->{String email=i.getArgument(0);UUID cert=email.startsWith("staff")?cc:e;return new Certificates(email,List.of(new Certificate(cert,cert,"SYN CA "+email,cert.toString(),"active",now.minusSeconds(1000),now.plusSeconds(86400),true,true)));});
+            when(ca.certificates(anyString())).thenAnswer(i->{String email=i.getArgument(0);UUID cert=email.equals(reviewerEmail)?cc:e;return new Certificates(email,List.of(new Certificate(cert,cert,"SYN CA "+email,cert.toString(),"active",now.minusSeconds(1000),now.plusSeconds(86400),true,true)));});
             when(ca.upload(any(),anyString(),any())).thenAnswer(i->{CaPdfPreflight.Input input=i.getArgument(0);var id=UUID.randomUUID();remote.put(id,input.bytes());return new Uploaded(id,input.sha256(),category,1,"draft",false);});
             when(ca.sign(any(),any(),anyString(),anyString(),any())).thenAnswer(i->{UUID doc=i.getArgument(0),cert=i.getArgument(1);byte[] input=remote.get(doc),output=pbl6.ctsv.ca.CaPdfSignatureVerifierTest.signed(input,cert.equals(e)?101:202);remote.put(doc,output);return new Receipt(UUID.randomUUID(),doc,cert,cert.toString(),i.getArgument(2),i.getArgument(3),CaPdfPreflight.sha256(input),CaPdfPreflight.sha256(output),now,"valid");});
             when(ca.download(any())).thenAnswer(i->remote.get((UUID)i.getArgument(0)));
             var options=new KyBienBanOptions(new MockEnvironment().withProperty("ctsv.hocbong.signing.category-id",category.toString()));
-            var access=new KyBienBanAccess(identities,roles,authz,auth);var repo=new KyBienBanRepository(db.em,db.jdbc);
+            var access=new KyBienBanAccess(identities,roles,authz,auth,signing);var repo=new KyBienBanRepository(db.em,db.jdbc);
             var service=new KyBienBanService(repo,access,options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class));
-            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id(),remote,plan->new KyBienBanService(new KyBienBanRepository(db.em,db.jdbc,plan),new KyBienBanAccess(identities,roles,authz,auth,plan),options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class)),storage,pdfs,authz,identities,auth));
+            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id(),remote,plan->new KyBienBanService(new KyBienBanRepository(db.em,db.jdbc,plan),new KyBienBanAccess(identities,roles,authz,auth,signing,plan),options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class)),storage,pdfs,authz,identities,auth));
         });
     }
     TaiLieuSqlIT.File newFile(byte[] bytes,long owner,String name) {
@@ -103,7 +108,7 @@ class MinutesSigningSqlIT {
         for(String table:List.of("lan_goi_dich_vu_ky","bien_nhan_ky","tep_ket_qua_ky"))
             assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo."+table+" x JOIN dbo.yeu_cau_ky q ON q.id=x.yeu_cau_ky_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1'",Integer.class)).as(table).isEqualTo(3);
         assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_nhat_ky WHERE doi_tuong_id=? AND hanh_dong=N'minutes-signing.completed' AND vai_tro_id IS NOT NULL",Integer.class,c.review())).isEqualTo(3);
-        assertThat(reviews.db().jdbc.queryForList("SELECT b.email_nguoi_ky FROM dbo.buoc_ky b JOIN dbo.yeu_cau_ky q ON q.id=b.yeu_cau_ky_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1' ORDER BY b.thu_tu_ky",String.class)).containsExactly("officer.e@dut.udn.vn","staff.c@dut.udn.vn","officer.e@dut.udn.vn");
+        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.buoc_ky b JOIN dbo.yeu_cau_ky q ON q.id=b.yeu_cau_ky_id JOIN dbo.nguoi_dung u ON u.id=b.nguoi_dung_noi_bo_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1' AND b.email_nguoi_ky=LOWER(u.dia_chi_email)",Integer.class)).isEqualTo(3);
         assertThat(c.service().list(c.callers().get(3),()->new int[]{0,20}).totalElements()).isEqualTo(1);
         assertThat(reviews.data.data.files.describeScoped(Long.parseLong(result.input().id())).bound()).isTrue();
         assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.yeu_cau_ky q JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=q.phien_ban_van_ban_id WHERE r.id=? AND q.phien_ban_adapter=?",Long.class,c.review(),KyBienBanRepository.ADAPTER)).isEqualTo(versions);

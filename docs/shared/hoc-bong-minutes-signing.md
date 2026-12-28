@@ -13,15 +13,7 @@ V121 thêm quyền `hocbong.kkht.signing.sign` vào catalogue, ceiling và bộ 
 - Phó Hiệu trưởng có quyền/vai trò tương ứng chỉ thấy hồ sơ sau khi bước Phó phòng hoàn tất; khi bước cuối đã có người nhận thì chỉ người đó và hai người ký trước được đọc hồ sơ ký.
 - Quyền CTSV và lượt ký được kiểm tại HTTP, khi tiếp nhận và trước mỗi POST CA. Email CA không cấp quyền CTSV.
 
-Theo yêu cầu owner, chế độ hiện tại là `TEST`, alias CA cố định:
-
-| Bước | Email chứng thư |
-| --- | --- |
-| Chuyên viên | officer.e@dut.udn.vn |
-| Phó phòng | staff.c@dut.udn.vn |
-| Phó Hiệu trưởng | officer.e@dut.udn.vn |
-
-Cho phép chứng thư/email E lặp ở bước 1 và 3; không gộp hai lượt ký. Không sửa email tài khoản/hồ sơ CTSV, không đổi quy tắc distinct riêng của MGHP/SHCN. Tên người ký gửi CA lấy từ chứng thư thực tế. Đây là mapping thử nghiệm, chưa phải chính sách chứng thư cá nhân production.
+Từ V145, bước chờ chưa gắn email. Người ký được xác định bởi tài khoản CTSV đã xác minh, vai trò và hồ sơ. Khi xác nhận, máy chủ khóa và đọc lại email quản trị, lưu cùng lệnh ký và kiểm lại trước mỗi lần gửi CA. Không nhận email do trình duyệt cung cấp. Nếu email thay đổi, dừng gửi và đối soát. TEST vẫn có thể gọi CA thật.
 
 ## Tái sử dụng và lưu trữ
 
@@ -56,7 +48,7 @@ Backend cần:
 | `CA_DUT_ENABLED` | `true` để bật adapter chung |
 | `CA_DUT_CLIENT_ID`, `CA_DUT_CLIENT_SECRET`, `CA_DUT_URL` | Cấu hình CA server hiện hành; DEV launcher đã hỗ trợ credential DPAPI ngoài Git |
 | `CTSV_HOCBONG_SIGNING_CATEGORY_ID` | UUID loại văn bản tại CA; nếu chưa đặt, đọc lại `ctsv.mghp.signing.category-id` đã cấu hình |
-| `CA_DUT_SIGNER_E_CERTIFICATE_ID`, `CA_DUT_SIGNER_C_CERTIFICATE_ID` | Không bắt buộc khi mỗi email chỉ có đúng một chứng thư hợp lệ; dùng để chọn exact UUID nếu có nhiều chứng thư |
+Chỉ chọn khi có đúng một chứng thư hợp lệ cho email đã xác minh. Khi đã chọn, giữ nguyên chứng thư cho lượt đó.
 | Kho tệp | Cấu hình Cloudinary/private storage chung đang dùng cho PDF Hội đồng |
 
 `ctsv.hocbong.signing.enabled` mặc định true; worker mặc định bật, chu kỳ 5 giây, có thể tắt bằng `ctsv.hocbong.signing.worker.enabled=false` khi vận hành/kiểm riêng. Không cần cấu hình userId/email thử nghiệm ở Auth hoặc template ký CA. Không đưa secret vào repo/frontend hay log.

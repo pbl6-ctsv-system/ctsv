@@ -9,6 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.*;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.shared.ca.*;
 import pbl6.ctsv.shared.ca.CaProviderDtos.*;
 import pbl6.ctsv.shared.files.*;
@@ -33,6 +34,7 @@ public final class BghSigningWorker {
     private final TransactionTemplate tx;
     private final AuthAccess auth;
     private final FoundationAccess identities;
+    private final SigningIdentityPort signingIdentity;
     private final PhanCongTongHopReferencePort reference;
     private final PhanCongTongHopRepository roots;
     private final BghSigningRepository repo;
@@ -40,12 +42,13 @@ public final class BghSigningWorker {
     private final ManagedFiles files;
     private final Clock clock;
 
-    public BghSigningWorker(PlatformTransactionManager manager, AuthAccess auth, FoundationAccess identities,
+    public BghSigningWorker(PlatformTransactionManager manager, AuthAccess auth, FoundationAccess identities, SigningIdentityPort signingIdentity,
             PhanCongTongHopReferencePort reference, PhanCongTongHopRepository roots, BghSigningRepository repo,
             PhanCongSigningGateway ca, ManagedFiles files, Clock clock) {
         this.tx = new TransactionTemplate(manager);
         this.auth = auth;
         this.identities = identities;
+        this.signingIdentity = signingIdentity;
         this.reference = reference;
         this.roots = roots;
         this.repo = repo;
@@ -71,7 +74,10 @@ public final class BghSigningWorker {
         auth.requireAcceptedWorkAccess(work.principal(), work.principal().accountId());
         var actor = reference.quyen(identities.identify(work.principal(), false));
         var c = loadContext(work.requestId());
-        if (!actor.sign() || !Objects.equals(c.step().userId(), actor.userId()))
+        if (!actor.sign() || !Objects.equals(c.step().userId(), actor.userId())
+                || signingIdentity.lockForSigning(actor.userId(), work.principal().accountId())
+                        .map(SigningIdentityPort.SigningIdentity::email)
+                        .filter(email -> email.strip().equalsIgnoreCase(c.step().email())).isEmpty())
             throw new PhanCongTongHopFailure(403, "SIGNING_AUTHORIZATION_REVOKED");
         binding(work, c);
     }

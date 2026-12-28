@@ -11,6 +11,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import pbl6.ctsv.mghp.HandlerException.IntakeProblem;
 import pbl6.ctsv.shared.ca.CaDutClient;
+import pbl6.ctsv.shared.ca.CaFailure;
+import pbl6.ctsv.mghp.repository.signing.SigningRepository;
 
 @Component
 @ConditionalOnProperty(name = "ctsv.mghp.signing.enabled", havingValue = "true")
@@ -24,7 +26,10 @@ public class SigningOptions {
 
     public final Environment env;
 
-    public SigningOptions(Environment env) {
+    private final SigningRepository repository;
+
+    public SigningOptions(Environment env, SigningRepository repository) {
+        this.repository = repository;
         this.env = env;
     }
 
@@ -47,14 +52,14 @@ public class SigningOptions {
             return new Plan(mode, Long.parseLong(value("provider-id")), UUID.fromString(value("category-id")),
                     List.of(first, last));
         }
-        catch (IllegalArgumentException e) {
+        catch (IllegalArgumentException | CaFailure e) {
             throw new IntakeProblem(503, "SIGNING_CONFIGURATION_REQUIRED", "request");
         }
     }
 
     public Signer signer(String key, String role) {
         long user = Long.parseLong(value(key + ".user-id"));
-        String email = CaDutClient.email(value(key + ".email"));
+        String email = CaDutClient.email(repository.signerEmail(user));
         if (user < 1)
             throw new IllegalArgumentException();
         return new Signer(user, role, email, value(key + ".authority-reference"));

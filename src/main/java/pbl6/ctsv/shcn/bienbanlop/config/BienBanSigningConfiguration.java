@@ -68,10 +68,10 @@ public class BienBanSigningConfiguration {
 
     @Bean
     BienBanSigningWorker shcnBienBanSigningWorker(PlatformTransactionManager tx, AuthAccess auth,
-            FoundationAccess identities, BienBanSigningAccess access, BienBanLopRepository minutes,
+            FoundationAccess identities, pbl6.ctsv.foundation.api.SigningIdentityPort signingIdentity, BienBanSigningAccess access, BienBanLopRepository minutes,
             XemLichRepository participants, BienBanSigningRepository repo, PhanCongSigningGateway ca,
             ObjectProvider<ManagedFiles> files, ShcnNotificationWriter notifications) {
-        return new BienBanSigningWorker(tx, auth, identities, access, minutes, participants, repo, ca,
+        return new BienBanSigningWorker(tx, auth, identities, signingIdentity, access, minutes, participants, repo, ca,
                 files.getIfAvailable(), notifications, Clock.systemUTC());
     }
 

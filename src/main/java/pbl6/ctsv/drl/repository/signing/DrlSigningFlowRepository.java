@@ -247,7 +247,7 @@ public final class DrlSigningFlowRepository {
         record Target(long actor, Long check, String category, String title, UUID key, CaPdfPreflight.Box box, Instant now) {}
         var target = jdbc.queryForObject("""
                 SELECT l.NguoiDungID,l.KiemTraChungThuID,
-                    CASE WHEN v.loai_van_ban='BANG_TONG_HOP' THEN 'bang_diem' ELSE 'bao_cao' END,
+                    CAST(? AS varchar(32)),
                     CONCAT(LEFT(COALESCE(p.tieu_de_tai_thoi_diem_chot,v.tieu_de,'DRL'),170),' [VB:',v.id,']'),
                     l.MaChongTrung,b.so_trang,b.toa_do_x,b.toa_do_y,b.chieu_rong,b.chieu_cao,SYSDATETIMEOFFSET()
                 FROM dbo.RLLenhKy l JOIN dbo.yeu_cau_ky r ON l.YeuCauKyID=r.id
@@ -258,7 +258,7 @@ public final class DrlSigningFlowRepository {
                 """, (r,i) -> new Target(r.getLong(1),r.getObject(2,Long.class),r.getString(3),r.getString(4),
                         uuid(r,"MaChongTrung"), new CaPdfPreflight.Box(r.getInt(6),r.getDouble(7),
                                 r.getDouble(8),r.getDouble(9),r.getDouble(10)), r.getObject(11,OffsetDateTime.class).toInstant()),
-                step.id(), step.fence());
+                pbl6.ctsv.drl.service.signing.DrlSigningPort.CATEGORY_CODE, step.id(), step.fence());
         if (target.now().isBefore(cert.validFrom()) || !target.now().isBefore(cert.validTo())) {
             throw DrlProblem.conflict("DRL_SIGNING_CERTIFICATE_INVALID", "Chứng thư không còn hiệu lực.");
         }

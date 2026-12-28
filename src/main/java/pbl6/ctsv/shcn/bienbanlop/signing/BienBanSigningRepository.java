@@ -152,8 +152,8 @@ public class BienBanSigningRepository {
         tx();
         var rows = jdbc.query(
                 """
-            SELECT u.id,c.ma_cb,c.ho_ten,c.dia_chi_email FROM dbo.can_bo c WITH(HOLDLOCK)
-            JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=c.nguoi_dung_id AND u.dang_hoat_dong=1
+            SELECT u.id,c.ma_cb,c.ho_ten,u.dia_chi_email FROM dbo.can_bo c WITH(HOLDLOCK)
+            JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=c.nguoi_dung_id AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
             WHERE c.he_thong_nguon_id=? AND c.dang_hien_dien_nguon=1 AND c.ma_cb=? COLLATE Latin1_General_100_BIN2
             """,
                 (r, n) -> new Staff(r.getLong(1), r.getString(2),

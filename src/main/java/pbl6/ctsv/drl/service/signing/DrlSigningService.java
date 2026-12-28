@@ -117,8 +117,7 @@ public final class DrlSigningService {
             checkingCertificate = false;
             if (step.documentId() == null) {
                 String code = switch (admission.target().document().type()) {
-                    case "BIEN_BAN" -> "bao_cao";
-                    case "BANG_TONG_HOP" -> "bang_diem";
+                    case "BIEN_BAN", "BANG_TONG_HOP" -> DrlSigningPort.CATEGORY_CODE;
                     default -> throw DrlSignedOutput.integrity();
                 };
                 var category = provider.category(code);

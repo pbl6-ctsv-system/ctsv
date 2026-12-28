@@ -13,13 +13,13 @@ const base=signingBase;
 export const signingMedia=(kind:SigningKind)=>({Accept:'application/vnd.ctsv.hocbong.'+(sponsoredSigning(kind)?'sponsored-':'')+(awardsSigning(kind)?'awards':'minutes')+'-signing-1+json'});
 const media=signingMedia;
 export type MinutesFile={id:string;fileName:string;sha256:string};
-export type MinutesStep={order:number;role:string;email:string;state:string;actorId:string|null;signedAt:string|null;output:MinutesFile|null;geometry:PdfGeometry|null;errorCode:string|null};
+export type MinutesStep={order:number;role:string;email:string|null;state:string;actorId:string|null;signedAt:string|null;output:MinutesFile|null;geometry:PdfGeometry|null;errorCode:string|null};
 export type MinutesDetail={reviewId:string;roundId:string;runId:string;roundName:string;requestId:string|null;mode:'TEST';state:string;etag:string;currentStep:number;canPrepare:boolean;canSign:boolean;canRecover:boolean;configured:boolean;original:MinutesFile|null;input:MinutesFile|null;steps:MinutesStep[]};
 export type MinutesItem=Pick<MinutesDetail,'reviewId'|'roundId'|'runId'|'roundName'|'state'|'currentStep'>;
 export type MinutesPage={items:MinutesItem[];page:number;size:number;totalElements:number};
 export type MinutesIntent={kind?:Exclude<SigningKind,'minutes'>;accountId:string;key:string;reviewId:string;order:number;etag:string;geometry?:PdfGeometry};
 const states=['unprepared','waiting','queued','upload_intent','uploaded','sign_intent','receipt','unknown','completed','stopped'];
-const roles=['cv_ctsv','pho_truong_phong','pho_hieu_truong'],emails=['officer.e@dut.udn.vn','staff.c@dut.udn.vn','officer.e@dut.udn.vn'];
+const roles=['cv_ctsv','pho_truong_phong','pho_hieu_truong'];
 const account=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const tag=(v:unknown,kind:SigningKind='minutes')=>typeof v==='string'&&new RegExp('^"hb-'+(sponsoredSigning(kind)?'tt-':'')+(awardsSigning(kind)?'awards':'minutes')+'-[1-9][0-9]*-(?:new-)?[A-Za-z0-9_-]{11}"$').test(v);
 export const geometry=(v:unknown):v is PdfGeometry=>{const g=record(v);return !!g&&integer(g.page,1,2147483647)&&['x','y','width','height'].every(k=>typeof g[k]==='number'&&Number.isFinite(g[k])&&(g[k] as number)>=0)&&(g.width as number)>0&&(g.height as number)>0;};
@@ -34,7 +34,7 @@ async function detail(r:Response,review:string,kind:SigningKind='minutes'):Promi
  if(!d||!item(d,kind)||d.reviewId!==review||d.mode!=='TEST'||!(d.requestId===null||id(d.requestId))||!tag(d.etag,kind)||d.etag!==r.headers.get('ETag')
   ||['canPrepare','canSign','canRecover','configured'].some(k=>typeof d[k]!=='boolean')||!(file(d.original)&&file(d.input)||(awardsSigning(kind)||sponsoredSigning(kind))&&d.requestId===null&&d.original===null&&d.input===null&&!d.canPrepare&&!d.canSign)||!Array.isArray(d.steps)||d.steps.length!==(d.requestId===null?0:signingRoles(kind).length))throw invalid();
  const steps=d.steps as MinutesStep[];
- if(steps.some((s,i)=>!record(s)||s.order!==i+1||s.role!==roles[signingRoles(kind)[i]]||s.email!==emails[signingRoles(kind)[i]]||!states.includes(s.state)||!['waiting','queued','upload_intent','uploaded','sign_intent','receipt','unknown','completed'].includes(s.state)
+ if(steps.some((s,i)=>!record(s)||s.order!==i+1||s.role!==roles[signingRoles(kind)[i]]||!(s.state==='waiting'&&s.email===null||typeof s.email==='string'&&s.email.length<=254&&/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s.email))||!states.includes(s.state)||!['waiting','queued','upload_intent','uploaded','sign_intent','receipt','unknown','completed'].includes(s.state)
   ||!(s.actorId===null||id(s.actorId))||!(s.errorCode===null||typeof s.errorCode==='string'&&/^[A-Z0-9_]{1,100}$/.test(s.errorCode))
   ||!(s.geometry===null||geometry(s.geometry))||!(s.output===null||file(s.output))||!(s.signedAt===null||Number.isFinite(Date.parse(s.signedAt)))
   ||s.state==='completed'&&(!s.output||!s.actorId||!s.signedAt)||s.state!=='completed'&&s.output!==null))throw invalid();

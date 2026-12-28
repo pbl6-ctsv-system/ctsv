@@ -11,6 +11,21 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class KyBienBanWorkerTest {
+    @Test void unclaimedStepsHaveNoPresetEmail() {
+        f.prepare();
+        assertThat(f.steps).allMatch(step -> step.email == null);
+    }
+
+    @Test void changedEmailStopsBeforeContactingCa() {
+        f.prepare();
+        f.enqueue(1);
+        assertThat(f.steps.getFirst().email).isEqualTo("member11@example.test");
+        when(f.signing.lockForSigning(eq(11L),any())).thenReturn(Optional.empty());
+        worker.run(8);
+        verify(f.ca,never()).certificates(anyString());
+        verify(f.ca,never()).sign(any(),any(),anyString(),anyString(),any());
+    }
+
     @TempDir Path root;
     MinutesSigningFixture f;
     KyBienBanWorker worker;

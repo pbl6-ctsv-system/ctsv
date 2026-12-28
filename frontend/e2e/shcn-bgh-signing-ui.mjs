@@ -89,7 +89,7 @@ async function open(options={}){
   if(options.stayList)return fixture;
   if(options.list){if(role==='bgh')await expect(page.getByRole('button',{name:'Chờ BGH ký',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Mở',exact:true}).click();}
   await expect(page.getByRole('heading',{name:'Phiên bản 2',exact:true})).toBeVisible();
-  if(state.preview)await expect(page.locator(`canvas[data-rendered-file="${state.phase==='completed'?'202':'201'}"]`)).toBeVisible();
+  if(state.preview)await expect(page.locator(`canvas[data-rendered-file="${state.phase==='completed'?'202':'201'}"][data-rendered-page="1"]`)).toBeVisible();
   return fixture;
  }catch(error){error.fixture=fixture;throw error;}
 }
@@ -149,14 +149,22 @@ async function run(name,options,body){
 try{
  await run('December faculty handles 50 classes, compact inputs and dirty footer',{role:'faculty'},async({page,state})=>{
   await expect(page.getByLabel('Năm học',{exact:true})).toHaveValue(year);assert.equal(await page.getByLabel('Khoa',{exact:true}).count(),0);assert.equal(await page.getByLabel('Phiên bản (tùy chọn)',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'Mở bản nháp',exact:true}).click();await expect(page.getByRole('table',{name:'Phân công GVCN theo lớp',exact:true}).locator('tbody tr')).toHaveCount(50);
+  await page.getByRole('button',{name:'Mở bản nháp',exact:true}).click();
+  const rows=page.getByRole('table',{name:'Phân công GVCN theo lớp',exact:true}).locator('tbody tr');
+  await expect(rows).toHaveCount(25);
+  const first=await rows.allInnerTexts();
+  await page.getByRole('button',{name:'Sau',exact:true}).click();
+  await expect(rows).toHaveCount(25);
+  assert.equal(new Set([...first,...await rows.allInnerTexts()]).size,50);
+  await page.getByRole('button',{name:'Trước',exact:true}).click();
+  assert.deepEqual(await rows.allInnerTexts(),first);
   assert.equal(await page.getByLabel('Lý do điều chỉnh',{exact:true}).count(),0);await expect(page.getByRole('button',{name:'Chỉ xem lớp chưa phân công (50)',exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'GVCN lớp L01',exact:true}).click();await page.getByRole('option',{name:'Giảng viên synthetic · GV1',exact:true}).click();
   const note=page.getByLabel('Ghi chú lớp L01',{exact:true});assert.equal(await note.evaluate(el=>el.tagName),'INPUT');await note.fill('Theo dõi lớp synthetic');
   const save=page.getByRole('button',{name:'Lưu nháp',exact:true});await expect(save).toBeEnabled();assert.equal(await save.locator('xpath=ancestor::footer').evaluate(el=>getComputedStyle(el).position),'sticky');
   await screenshot(page,'desktop-faculty-dirty-1280.png');await save.click();await expect(page.getByText('Đã lưu bản nháp và đồng bộ tiến độ.',{exact:true})).toBeVisible();assert.equal(state.saves,1);assert.equal(state.rows.length,1);assert.equal(state.rows[0].ghiChu,'Theo dõi lớp synthetic');
   assert.equal(await save.locator('xpath=ancestor::footer').evaluate(el=>getComputedStyle(el).position),'static');await expect(page.getByRole('button',{name:'Chỉ xem lớp chưa phân công (49)',exact:true})).toBeVisible();
-  assert.ok(state.classRequests.some(query=>new URLSearchParams(query).get('size')==='100'));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  assert.deepEqual(state.classRequests,[], 'Use the draft snapshot without fetching the live class list');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  });
  await run('December specialist uses latest year, separate intake and preview before submission',{role:'specialist',root:'NHAP',stayList:true},async({page,state})=>{
   await expect(page.getByRole('heading',{name:'Tổng hợp phân công GVCN',exact:true})).toBeVisible();
@@ -167,9 +175,9 @@ try{
   await page.getByRole('tab',{name:/Tiến độ tiếp nhận từ các Khoa/}).click();await expect(page.getByLabel('Tìm Khoa',{exact:true})).toBeVisible();
   await expect(page.getByRole('table',{name:'Tiến độ gửi phân công GVCN của các Khoa'}).getByRole('columnheader')).toHaveCount(4);await expect(page.getByText('Có bản cập nhật mới',{exact:true})).toHaveCount(1);await screenshot(page,'desktop-specialist-intake-1280.png');
   await page.getByRole('tab',{name:'Các phiên bản phân công tổng hợp',exact:true}).click();await page.getByRole('button',{name:'Mở',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Chỉnh sửa ghi chú',exact:true})).toBeVisible();assert.equal(await page.getByRole('button',{name:'Lưu học kỳ và ghi chú',exact:true}).count(),0);
-  await page.getByRole('button',{name:'Chỉnh sửa ghi chú',exact:true}).click();const edit=page.getByRole('dialog',{name:'Chỉnh sửa học kỳ và ghi chú',exact:true});await expect(edit.getByLabel('Ghi chú',{exact:true})).toBeVisible();await edit.getByRole('button',{name:'Hủy',exact:true}).click();
-  await page.getByRole('button',{name:'Tạo & Xem trước PDF',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"]')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Chỉnh sửa học kỳ, ghi chú',exact:true})).toBeVisible();assert.equal(await page.getByRole('button',{name:'Lưu học kỳ và ghi chú',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Chỉnh sửa học kỳ, ghi chú',exact:true}).click();const edit=page.getByRole('dialog',{name:'Chỉnh sửa học kỳ và ghi chú',exact:true});await expect(edit.getByLabel('Ghi chú',{exact:true})).toBeVisible();await edit.getByRole('button',{name:'Hủy',exact:true}).click();
+  await page.getByRole('button',{name:'Tạo & Xem trước PDF',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"][data-rendered-page="1"]')).toBeVisible();
   await expect(page.getByRole('button',{name:'Trình Phó phòng xác nhận',exact:true})).toBeDisabled();
   await page.getByRole('checkbox',{name:'Tôi đã xem PDF và kiểm tra nội dung phân công.',exact:true}).check();
   await screenshot(page,'desktop-specialist-preview-1280.png');await page.getByRole('button',{name:'Trình Phó phòng xác nhận',exact:true}).first().click();
@@ -194,7 +202,7 @@ try{
   await expect(page.getByText('Đã ký số và có hiệu lực',{exact:true})).toBeVisible();await expect(page.locator('canvas[data-rendered-file="202"][data-rendered-page="2"]')).toBeVisible();
   await expect(page.getByText('Hiệu lực từ',{exact:false})).toBeVisible();const signedReads=state.files.filter(id=>id==='202').length;assert.equal(await downloadHash(page),hash(signed));assert.equal(state.files.filter(id=>id==='202').length,signedReads,'Download uses the displayed bytes without a GET');report.fileReads={originalAtReady:originalReads,originalAfterMetadata:state.files.filter(id=>id==='201').length,signedAtReady:signedReads};
   await screenshot(page,'desktop-signed-1280.png');
-  await page.getByRole('button',{name:'Xem đối chiếu PDF gốc trước ký',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"]')).toBeVisible();assert.equal(await downloadHash(page),hash(originals));
+  await page.getByRole('button',{name:'Xem đối chiếu PDF gốc trước ký',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"][data-rendered-page="2"]')).toBeVisible();assert.equal(await downloadHash(page),hash(originals));
   await page.getByRole('button',{name:'Các phiên bản tổng hợp',exact:true}).click();await page.getByRole('button',{name:'Có hiệu lực / Đã thay thế',exact:true}).click();
   await expect(page.getByRole('table',{name:'Các phiên bản phân công GVCN tổng hợp'}).getByText('Có hiệu lực',{exact:true})).toBeVisible();assert.equal(state.signs.length,1);
  });
@@ -204,7 +212,7 @@ try{
   assert.equal(await panel.locator('aside').count(),0);assert.equal(await page.getByText('Ký thử nghiệm trên CA DUT thật',{exact:true}).count(),0);
   const width=await panel.evaluate(el=>({panel:el.getBoundingClientRect().width,card:el.firstElementChild.getBoundingClientRect().width}));assert.ok(Math.abs(width.panel-width.card)<2,'PDF card fills its entire container');
   assert.equal(await page.getByRole('button',{name:'Ký số BGH',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Chọn vị trí ký',exact:true}).count(),0);assert.equal(await page.getByLabel('Lý do đối soát',{exact:true}).count(),0);assert.equal(state.signs.length,0);
-  if(completed){await expect(page.getByRole('button',{name:'Bản PDF đã ký số (Hiện hành)',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Xem đối chiếu PDF gốc trước ký',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"]')).toBeVisible();}
+  if(completed){await expect(page.getByRole('button',{name:'Bản PDF đã ký số (Hiện hành)',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Xem đối chiếu PDF gốc trước ký',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="201"][data-rendered-page="1"]')).toBeVisible();}
   await screenshot(page,'desktop-readonly-'+role+'-'+(completed?'signed':'pending')+'-1280.png');
  });
  await run('Unknown outcome cannot replay sign or unauthorized reconciliation',{phase:'unknown'},async({page,state})=>{
@@ -219,7 +227,7 @@ try{
  });
  await run('409 clears the selected box and requires latest PDF read',{postFailure:'conflict'},async({page,state})=>{
   const dialog=await openConfirm(page);await dialog.getByRole('button',{name:'Xác nhận ký số',exact:true}).click();await expect(dialog.getByRole('button',{name:'Đọc lại dữ liệu mới nhất',exact:true})).toBeVisible();await dialog.getByRole('button',{name:'Đọc lại dữ liệu mới nhất',exact:true}).click();
-  await expect(page.locator('canvas[data-rendered-file="203"]')).toBeVisible();await expect(page.getByRole('button',{name:'Ký số BGH',exact:true})).toBeDisabled();assert.equal(state.signs.length,1);assert.equal(await page.locator('svg[aria-label="Vùng chọn vị trí ký"] rect[data-mode="move"]').count(),0);
+  await expect(page.locator('canvas[data-rendered-file="203"][data-rendered-page="2"]')).toBeVisible();await expect(page.getByRole('button',{name:'Ký số BGH',exact:true})).toBeDisabled();assert.equal(state.signs.length,1);assert.equal(await page.locator('svg[aria-label="Vùng chọn vị trí ký"] rect[data-mode="move"]').count(),0);
  });
  await run('Polling error stops until explicit read',{failPoll:true},async({page,state})=>{
   const dialog=await openConfirm(page);await dialog.getByRole('button',{name:'Xác nhận ký số',exact:true}).click();await expect(page.getByText('Dịch vụ tạm thời chưa sẵn sàng.',{exact:false})).toBeVisible();const reads=state.gets;await new Promise(resolve=>setTimeout(resolve,2500));assert.equal(state.gets,reads,'Failed poll never reschedules itself');

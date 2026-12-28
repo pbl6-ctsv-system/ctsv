@@ -17,7 +17,7 @@ final class DeployReadiness {
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
     private static final String CHECK_SCHEMA = """
             SELECT 1 WHERE DB_NAME() = N'ctsv_demo' AND ORIGINAL_LOGIN() = N'ctsv_runtime'
-            AND (SELECT TOP (1) [version] FROM dbo.flyway_schema_history ORDER BY installed_rank DESC) = N'143'
+            AND (SELECT TOP (1) [version] FROM dbo.flyway_schema_history ORDER BY installed_rank DESC) = N'145'
             AND NOT EXISTS (SELECT 1 FROM dbo.flyway_schema_history WHERE success = 0)
             """;
 
