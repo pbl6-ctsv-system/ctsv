@@ -1,10 +1,11 @@
+import {useListSearch} from '../hooks/useListSearch';
 import {HocBongColumnLabel} from './HocBongColumnLabel';
 import {AssessmentReviewFlag} from './AcademicEvidence';
 import warnings from './AssessmentWarnings.module.css';
 import {SelectionBudgetBar} from './SelectionBudgetBar';
 import {StudentTableRegion} from './StudentTableRegion';
 import {useHocBongAction} from '../access/HocBongPermissions';
-import {useEffect,useId,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {HocBongButton as Button} from './HocBongButton';
@@ -35,9 +36,9 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
  const canReplay=useHocBongAction(runInfo,'export.replay','hocbong.kkht.round.manage');
  const canConfirm=useHocBongAction(runInfo,'export.confirm','hocbong.kkht.round.manage');
  const key=JSON.stringify([page,group,name,tick]),data=rows?.key===key?rows.value:null,selectionKey=JSON.stringify([hash,selection]),currentPreview=preview?.key===selectionKey?preview.value:null,locked=!canConfirm||!c.ready||c.busy||!!c.intent;
- const selectedIds=selection.mode==='explicit'?selection.resultIds:currentPreview?.resultIds??[],selectedSet=new Set(selectedIds);
+ const selectedIds=selection.mode==='explicit'?selection.resultIds:currentPreview?.resultIds??[],selectedSet=useMemo(()=>new Set(selectedIds),[selectedIds]);
  useEffect(()=>{const a=new AbortController();void readRun(client,roundId,runId,a.signal).then(v=>{if(!a.signal.aborted)setRunInfo(v);}).catch(e=>{if(!a.signal.aborted){setError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});return()=>a.abort();},[client,roundId,runId]);
- useEffect(()=>{const t=setTimeout(()=>{setName(search.trim());setPage(0);},300);return()=>clearTimeout(t);},[search]);
+ const searchEvents=useListSearch(search,name,setName,setPage);
  useEffect(()=>{const a=new AbortController();setError('');const [cohortId,groupId]=group.split(':');
   void listResults(client,roundId,runId,{page,status:'DAT',q:name,...(group?{cohortId,groupId}:{})},a.signal).then(v=>{if(a.signal.aborted)return;if(hashRef.current&&v.resultHash!==hashRef.current)throw new Error('Phiên kết quả không khớp. Hãy mở lại lần xét.');hashRef.current=v.resultHash;setHash(v.resultHash);setKnown(v.groups);setRows({key,value:v});}).catch(e=>{if(!a.signal.aborted){setError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});return()=>a.abort();
  },[client,roundId,runId,key,page,group,name,tick]);
@@ -54,6 +55,7 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
     ids=await selectionIds(client,roundId,runId,hash,{throughId:row.id},a.signal);
     if(a.signal.aborted)return;
     if(ids.length!==row.displayOrder)throw new Error('Thứ tự nhóm đã thay đổi. Hãy mở lại lần xét.');
+    prefixCache.current.clear();
     prefixCache.current.set(k,ids);
    }
    if(ids[row.displayOrder!-1]!==row.id)throw new Error('Thứ tự nhóm đã thay đổi. Hãy mở lại lần xét.');
@@ -69,7 +71,7 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
   {c.error&&<Alert>{c.error}</Alert>}{c.notice&&<p role="status">{c.notice}</p>}
   {c.intent&&<section className={styles.pending} aria-label="Phục hồi yêu cầu xuất"><h4>Yêu cầu xuất cần được xác minh</h4><p>Không tạo bản mới khi chưa rõ yêu cầu đã lưu hay chưa.</p><div className={styles.toolbar}><Button disabled={c.busy} onClick={()=>void c.recover()}>Kiểm tra yêu cầu xuất đã gửi</Button>{canReplay&&c.retryAllowed&&<Button icon="send" variant="secondary" disabled={c.busy} onClick={()=>void c.replay()}>Gửi lại đúng yêu cầu xuất này</Button>}</div></section>}
   {c.last&&<div className={styles.toolbar}><span>Đã xác nhận bản xuất #{c.last.id}</span><Button icon="download" variant="secondary" disabled={c.busy} onClick={()=>void c.download(c.last!)}>Tải lại Excel bản #{c.last.id}</Button></div>}
-  <div className={styles.filters} data-hb-filter-panel role="group" aria-label="Bộ lọc danh sách trước Hội đồng"><label>Tìm theo tên sinh viên<input type="search" value={search} maxLength={100} onChange={e=>setSearch(e.target.value)} placeholder="Nhập tên sinh viên…"/></label><label>Nhóm<select value={group} onChange={e=>{setGroup(e.target.value);setPage(0);}}><option value="">Tất cả nhóm</option>{known.map(g=><option key={groupKey(g.group)} value={groupKey(g.group)}>{groupLabel(g.group)}</option>)}</select></label></div>
+  <div className={styles.filters} data-hb-filter-panel role="group" aria-label="Bộ lọc danh sách trước Hội đồng"><label>Tìm theo tên sinh viên<input type="search" value={search} maxLength={100} {...searchEvents} onChange={e=>setSearch(e.target.value)} placeholder="Nhập tên sinh viên…"/></label><label>Nhóm<select value={group} onChange={e=>{setGroup(e.target.value);setPage(0);}}><option value="">Tất cả nhóm</option>{known.map(g=><option key={groupKey(g.group)} value={groupKey(g.group)}>{groupLabel(g.group)}</option>)}</select></label></div>
   {canConfirm&&<div className={styles.toolbar} data-hb-action-group="bulk" role="group" aria-label="Lựa chọn trên toàn danh sách"><Button icon="check" variant="secondary" aria-label={'Chọn tất cả '+eligibleCount+' sinh viên đủ điều kiện'} disabled={locked||!hash||cutBusy} onClick={()=>change({mode:'all'})}>Chọn tất cả ({eligibleCount})</Button><Button icon="clear" variant="secondary" aria-label="Bỏ toàn bộ lựa chọn" disabled={locked||!hash||cutBusy} onClick={()=>change({mode:'explicit',resultIds:[]})}>Bỏ chọn tất cả</Button><span>Lựa chọn giữ khi chuyển trang hoặc đổi bộ lọc.</span></div>}
   {error&&<><Alert>{error}</Alert><Button icon="reload" variant="secondary" onClick={()=>setTick(n=>n+1)}>Tải lại danh sách</Button></>}{!data&&!error&&<p role="status">Đang tải danh sách đủ điều kiện…</p>}
   {canConfirm&&<SelectionBudgetBar count={currentPreview?.selectedCount} total={currentPreview?.totalAmount} remaining={(currentPreview?.groups.find(g=>groupKey(g.group)===group)??(currentPreview?.groups.length===1?currentPreview.groups[0]:undefined))?.remaining} overBudget={currentPreview?.groups.filter(g=>g.remaining?.startsWith('-')).length} groupLabel={group?'nhóm đang lọc':undefined} pendingText={previewError?'Chưa tính được tổng hiện hành. Xem thông báo lỗi.':undefined} pending={!currentPreview} onShowFunds={()=>{fundsHeading.current?.scrollIntoView({block:'center'});fundsHeading.current?.focus({preventScroll:true});}} action={<Button icon="download" disabled={locked||!currentPreview||!!previewError||cutBusy} onClick={()=>setConfirm(true)}>Xác nhận và tải Excel</Button>}/> }

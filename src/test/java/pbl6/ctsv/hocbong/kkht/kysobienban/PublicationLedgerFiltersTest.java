@@ -21,6 +21,36 @@ class PublicationLedgerFiltersTest {
     }
     @BeforeEach void begin(){TransactionSynchronizationManager.setActualTransactionActive(true);}
     @AfterEach void end(){TransactionSynchronizationManager.setActualTransactionActive(false);}
+    @Test void publicationBatchesOnlyGrantedRowsAndPreservesLedgerKeys(){
+        var q=new Queries(){
+            final List<Integer> sizes=new ArrayList<>();
+            final List<Object[]> ledger=new ArrayList<>();
+            @Override public int update(String sql,Object... args){
+                assertThat(sql).contains("INSERT dbo.hb_cong_bo(");
+                return 1;
+            }
+            @Override public int[] batchUpdate(String sql,List<Object[]> batch){
+                assertThat(sql).contains("INSERT dbo.hbtt_hoc_bong_da_nhan(");
+                sizes.add(batch.size());
+                ledger.addAll(batch);
+                return new int[batch.size()];
+            }
+        };
+        var awards=new ArrayList<PublicationRepository.Award>();
+        for(int i=1;i<=402;i++)awards.add(new PublicationRepository.Award(i,i,"SYN"+i,
+            i==200?"KHONG_CAP":"CAP",BigDecimal.TEN,"SYN","2026-2027","10","DA_NOP"));
+        var file=new KyBienBanDtos.File("77","SYN.pdf","hash");
+        var source=new PublicationRepository.Source(2,8L,1,"SYN","2026-2027",true,true,true,10L,file,"v",awards);
+        var now=OffsetDateTime.parse("2026-12-31T18:00:00Z");
+        new PublicationRepository(q,null,null).insert(source,3,UUID.randomUUID(),"hash",now);
+        assertThat(q.sizes).containsExactly(200,200,1);
+        assertThat(q.ledger).hasSize(401);
+        for(int i=0;i<401;i++){
+            int id=i<199?i+1:i+2;
+            assertThat(q.ledger.get(i)).containsExactly("SYN"+id,"2026-2027",2L,"SYN",BigDecimal.TEN,
+                java.time.LocalDate.of(2027,1,1),String.valueOf(id),77L,3L,now,now);
+        }
+    }
     @Test void ownResultsUseTwoStatementsEvenForManySignedLists(){
         for(int size:List.of(1,20,50)){
             var q=new Queries(){
