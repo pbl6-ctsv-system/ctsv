@@ -1,0 +1,17 @@
+# Run after compose.aws-snapshot.yaml. Forward 9543 only over SSH.
+services:
+  ctsv-web:
+    ports: !override ["127.0.0.1:9543:443"]
+    environment:
+      WEB_HOST: localhost
+    volumes:
+      - type: bind
+        source: ./caddy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
+  ctsv-api:
+    environment:
+      CTSV_AUTH_ORIGINS: https://localhost:9543
+      CTSV_AUTH_ISSUER: https://localhost:9543

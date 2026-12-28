@@ -28,6 +28,9 @@ try {
     $env:SOURCE_CODE='DEV-SIS-SYNC'
     $env:AUTH_ISSUER="https://$env:WEB_HOST"
     $snapshot=docker compose --env-file .env.example -p ctsv-snapshot-app -f compose.app.yaml -f compose.aws-snapshot.yaml config --no-env-resolution --format json | ConvertFrom-Json
+    $env:WEB_HOST='localhost'
+    $env:AUTH_ISSUER='https://localhost:9543'
+    $tunnel=docker compose --env-file .env.example -p ctsv-tunnel-app -f compose.app.yaml -f compose.aws-snapshot.yaml -f compose.tunnel.yaml config --no-env-resolution --format json | ConvertFrom-Json
 } finally {
     $env:RUNTIME_ROOT=$previousRoot
     foreach($name in 'ctsv.env','sqlserver.env'){
@@ -52,7 +55,7 @@ if($app.name -ne 'ctsv-aws-demo' -or @($app.services.psobject.Properties).Count 
 }
 $sql=$db.services.sqlserver
 if($db.name -ne 'ctsv-aws-db' -or @($db.services.psobject.Properties).Count -ne 1 -or
-   $sql.ports.Count -ne 1 -or $sql.ports.host_ip -ne $env:DB_PRIVATE_IP -or
+   $sql.healthcheck.test[-1] -notmatch 'APPLOCK_MODE' -or $sql.ports.Count -ne 1 -or $sql.ports.host_ip -ne $env:DB_PRIVATE_IP -or
    $sql.ports.published -ne '1433' -or $sql.ports.target -ne 1433 -or $sql.image -ne $env:SQL_IMAGE){
     throw 'Unexpected DB topology'
 }
@@ -71,3 +74,14 @@ if($snapshot.name -ne 'ctsv-snapshot-app' -or $snapshot.services.sqlserver -or
     throw 'Unexpected snapshot topology'
 }
 'Standalone snapshot model OK'
+$localWeb=$tunnel.services.'ctsv-web'
+$localApi=$tunnel.services.'ctsv-api'
+if ($localWeb.ports.Count -ne 1 -or $localWeb.ports.host_ip -ne '127.0.0.1' -or
+    $localWeb.ports.published -ne '9543' -or $localWeb.ports.target -ne 443 -or
+    $localWeb.environment.WEB_HOST -ne 'localhost' -or $localApi.ports -or
+    $localApi.environment.CTSV_AUTH_ORIGINS -ne 'https://localhost:9543' -or
+    $localApi.environment.CTSV_AUTH_ISSUER -ne 'https://localhost:9543' -or
+    !($localWeb.volumes | Where-Object {$_.target -eq '/etc/caddy/Caddyfile' -and $_.read_only -and $_.source.EndsWith('Caddyfile')})){
+    throw 'Unexpected tunnel topology'
+}
+'Tunnel model OK'

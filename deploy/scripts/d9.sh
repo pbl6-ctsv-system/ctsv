@@ -2,7 +2,7 @@
 # Run on one Linux host only. No cloud API, push, pull or schema operations.
 set -euo pipefail
 fail(){ echo "D9: $1" >&2; exit 1; }
-[[ $# == 3 || ( $# == 4 && $4 == snapshot ) ]] || fail 'expected app|db check|config|start|stop|status|rollback runtime-directory [snapshot]'
+[[ $# == 3 || ( $# == 4 && $4 =~ ^(snapshot|tunnel)$ ) ]] || fail 'expected app|db check|config|start|stop|status|rollback runtime-directory [snapshot|tunnel]'
 mode=${4:-demo}
 role=$1
 action=$2
@@ -39,12 +39,16 @@ if grep -Evq "^($keys)=[^[:space:]]+$" "$release"; then fail 'unexpected release
 ip=$(get DB_PRIVATE_IP "$release")
 bash scripts/ec2-db-port.sh "$ip" >/dev/null || fail 'expected a private IPv4'
 args=("RUNTIME_ROOT=$root" "DB_PRIVATE_IP=$ip")
-overlay="compose.aws-$role.yaml"
+overlays=(-f "compose.aws-$role.yaml")
 if [[ $role == app ]]; then
   host=$(get WEB_HOST "$release")
-  [[ ${#host} -le 253 && $host =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'expected DNS name'
-  case "$host" in *.local|*.localhost|*.arpa|*.invalid|*.internal|*.test|*.example) fail 'local DNS suffix';; esac
-  [[ ! $host =~ (^|\.)example\.(com|org|net)$ ]] || fail 'reserved example domain'
+  if [[ $mode == tunnel ]]; then
+    [[ $host == localhost ]] || fail 'expected localhost for SSH'
+  else
+    [[ ${#host} -le 253 && $host =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'expected DNS name'
+    case "$host" in *.local|*.localhost|*.arpa|*.invalid|*.internal|*.test|*.example) fail 'local DNS suffix';; esac
+    [[ ! $host =~ (^|\.)example\.(com|org|net)$ ]] || fail 'reserved example domain'
+  fi
   api=$(get CTSV_IMAGE "$release")
   web=$(get WEB_IMAGE "$release")
   for ref in "$api" "$web"; do
@@ -52,11 +56,16 @@ if [[ $role == app ]]; then
   done
   [[ $api != "$web" ]] || fail 'duplicate application image'
   args+=("WEB_HOST=$host" "WEB_IMAGE=$web" "CTSV_IMAGE=$api" SQL_HOST=sqlserver)
-  if [[ $mode == snapshot ]]; then
+  if [[ $mode != demo ]]; then
     [[ $api == ghcr.io/pbl6-ctsv-system/ctsv-api@* && $web == ghcr.io/pbl6-ctsv-system/ctsv-web@* ]] || fail 'unexpected snapshot registry'
     [[ ${api##*@} != "${web##*@}" ]] || fail 'identical snapshot digests'
     project=ctsv-snapshot-app
-    overlay=compose.aws-snapshot.yaml
+    overlays=(-f compose.aws-snapshot.yaml)
+    if [[ $mode == tunnel ]]; then
+      project=ctsv-tunnel-app
+      overlays+=(-f compose.tunnel.yaml)
+      host=localhost:9543
+    fi
     args+=("AUTH_ISSUER=https://$host" SOURCE_CODE=DEV-SIS-SYNC)
   else
     project=ctsv-aws-demo
@@ -64,7 +73,7 @@ if [[ $role == app ]]; then
   fi
 else
   project=ctsv-aws-db
-  if [[ $mode == snapshot ]]; then project=ctsv-snapshot-db; fi
+  if [[ $mode != demo ]]; then project=ctsv-snapshot-db; fi
   sql=$(get SQL_IMAGE .env.example | tr -d '\r')
   [[ $sql =~ ^mcr\.microsoft\.com/mssql/server@sha256:[a-f0-9]{64}$ ]] || fail 'SQL digest'
   args+=("SQL_IMAGE=$sql")
@@ -73,7 +82,7 @@ if [[ $action == check ]]; then echo "D9 $role input syntax OK"; exit 0; fi
 [[ -S /var/run/docker.sock ]] || fail 'local Linux socket required'
 compose(){
   env -i PATH="$PATH" DEPLOY_PROJECT="$project" "${args[@]}" docker --host unix:///var/run/docker.sock compose \
-    --env-file /dev/null -p "$project" -f "compose.$role.yaml" -f "$overlay" "$@"
+    --env-file /dev/null -p "$project" -f "compose.$role.yaml" "${overlays[@]}" "$@"
 }
 compose config -q
 case "$action" in

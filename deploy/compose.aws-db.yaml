@@ -7,3 +7,11 @@ services:
         published: "1433"
         host_ip: ${DB_PRIVATE_IP:?private SQL IP required}
         protocol: tcp
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          SSL_CERT_FILE=/run/ctsv/sql-ca.crt SQLCMDPASSWORD="$${MSSQL_SA_PASSWORD}"
+          /opt/mssql-tools18/bin/sqlcmd -S tcp:sqlserver,1433 -U sa -N -b -l 3 -t 3
+          -Q "SET NOCOUNT ON; DECLARE @rc int; EXEC @rc=sys.sp_getapplock @Resource=N'S9-Readiness', @LockMode=N'Exclusive', @LockOwner=N'Session', @LockTimeout=500; IF @rc<0 OR ISNULL(APPLOCK_MODE(N'public',N'S9-Readiness',N'Session'),N'')<>N'Exclusive' THROW 52919,'Application lock unavailable',1;"
+          >/dev/null 2>&1

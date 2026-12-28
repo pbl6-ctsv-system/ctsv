@@ -19,6 +19,11 @@ sed -i 's|group/api|pbl6-ctsv-system/ctsv-api|;s|group/web|pbl6-ctsv-system/ctsv
 if bash d9.sh app check "$root" snapshot >/dev/null 2>&1; then exit 1; fi
 sed -i '/^WEB_IMAGE=/s/1$/2/' "$root/release.env"
 bash d9.sh app check "$root" snapshot
+if bash d9.sh app check "$root" tunnel >/dev/null 2>&1; then exit 1; fi
+sed -i 's/^WEB_HOST=.*/WEB_HOST=localhost/' "$root/release.env"
+bash d9.sh app check "$root" tunnel
+if bash d9.sh app check "$root" snapshot >/dev/null 2>&1; then exit 1; fi
+sed -i 's/^WEB_HOST=.*/WEB_HOST=ctsv.school.edu.vn/' "$root/release.env"
 if bash d9.sh app check "$root" typo >/dev/null 2>&1; then exit 1; fi
 sed -i 's|ctsv-web@|ctsv-api@|' "$root/release.env"
 if bash d9.sh app check "$root" snapshot >/dev/null 2>&1; then exit 1; fi
@@ -54,6 +59,7 @@ for file in sqlserver.key sqlserver.crt sql-ca.crt; do echo fixture > "$root/$fi
 printf 'ACCEPT_EULA=Y\nMSSQL_SA_PASSWORD=fixture\n' > "$root/sqlserver.env"
 bash d9.sh db check "$root"
 bash d9.sh db check "$root" snapshot
+bash d9.sh db check "$root" tunnel
 echo DB_PRIVATE_IP=10.0.0.2 >> "$root/release.env"
 reject db
 echo 'D9 and snapshot input tests passed'
